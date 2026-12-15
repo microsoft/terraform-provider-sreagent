@@ -1,0 +1,51 @@
+# Resource Contract Specification: `sreagent_{{.Snake}}`
+
+`sreagent_{{.Snake}}` manages a {{.Noun}} on an Azure SRE Agent data-plane
+instance. Companion data sources are `data.sreagent_{{.Snake}}` (single lookup
+by `name`) and `data.sreagent_{{.PluralSnake}}` (sorted list of all
+{{.PluralNoun}}).
+
+Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
+import validation, external-ownership protection, and retry rules are defined
+in [README.md](README.md).
+
+## Data-Plane API Routes
+
+| Operation | Method and Path |
+|---|---|
+| List | `GET {{.APIPath}}` |
+| Read | `GET {{.APIPath}}/{name}` |
+| Create / Update | `PUT {{.APIPath}}/{name}` (`type: "{{.WireType}}"`) |
+| Delete | `DELETE {{.APIPath}}/{name}` |
+
+### JSON Payload Shape
+
+```json
+{
+  "name": "example-{{.Kebab}}",
+  "type": "{{.WireType}}",
+  "properties": {
+    "description": "TODO: replace with verified live API properties."
+  }
+}
+```
+
+## Resource Schema (`sreagent_{{.Snake}}`)
+
+| Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
+|---|---|---|---|---|---|
+| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. |
+| `description` | `string` | Optional | None | Non-blank | TODO: replace with verified schema attributes. |
+
+## Data Source Schemas
+
+- **`data.sreagent_{{.Snake}}`:** `name` (Required) plus Computed attributes
+  covering all resource attributes and any read-only server fields.
+- **`data.sreagent_{{.PluralSnake}}`:** Computed `{{.PluralSnake}}` list sorted
+  by `name` using the same item attributes.
+
+## Observed Server Behavior (Pending Live Probe)
+
+- TODO: Probe `GET`, `PUT`, and `DELETE` against a dev SRE Agent instance
+  using a `tfprobe-` prefixed name and record verified response shapes, clear
+  semantics, case sensitivity, and status codes here.

@@ -1,0 +1,796 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+var exampleModuleFileRe = regexp.MustCompile(`file\("\$\{path\.module\}/([^"]+)"\)`)
+
+func runCheckCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("check", flag.ContinueOnError)
+	fix := fs.Bool("fix", false, "Apply automatic formatting fixes and accept regenerated docs")
+	race := fs.Bool("race", false, "Enable the Go race detector for unit tests")
+	deps := fs.Bool("deps", false, "Run govulncheck and inspect direct dependency updates")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	repoRoot, err := findRepoRoot(cwd)
+	if err != nil {
+		return err
+	}
+	toolsDir := filepath.Join(repoRoot, "tools")
+
+	steps := []struct {
+		name string
+		fn   func() error
+	}{
+		{
+			name: "Checking required tools",
+			fn: func() error {
+				for _, tool := range []string{"go", "terraform", "golangci-lint"} {
+					if _, err := exec.LookPath(tool); err != nil {
+						return fmt.Errorf("required tool %q was not found on PATH", tool)
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking gofmt (root and tools/)",
+			fn: func() error {
+				if *fix {
+					if err := runStreaming(ctx, repoRoot, nil, "gofmt", "-s", "-w", "."); err != nil {
+						return err
+					}
+				}
+				out, err := runCaptured(ctx, repoRoot, nil, "gofmt", "-s", "-l", ".")
+				if err != nil {
+					return err
+				}
+				var unformatted []string
+				for _, line := range strings.Split(out, "\n") {
+					if trimmed := strings.TrimSpace(line); trimmed != "" {
+						unformatted = append(unformatted, filepath.ToSlash(trimmed))
+					}
+				}
+				if len(unformatted) > 0 {
+					for _, f := range unformatted {
+						fmt.Printf("  unformatted: %s\n", f)
+					}
+					return errors.New("run 'gofmt -s -w .' or 'go run -C tools ./cmd/providertool check -fix' to fix formatting")
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking MIT SPDX headers on all .go files",
+			fn: func() error {
+				missing, err := checkAllGoHeaders(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(missing) > 0 {
+					for _, f := range missing {
+						fmt.Printf("  missing/invalid header: %s\n", f)
+					}
+					return errors.New("one or more .go files are missing the required MIT SPDX header")
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking documentation style",
+			fn: func() error {
+				issues, err := checkDocStyle(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(issues) > 0 {
+					for _, iss := range issues {
+						fmt.Printf("  %s\n", iss.String())
+					}
+					return fmt.Errorf("found %d documentation style issue(s)", len(issues))
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking spec/resources for unresolved TODOs",
+			fn: func() error {
+				todos, err := checkSpecTODOs(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(todos) > 0 {
+					for _, t := range todos {
+						fmt.Printf("  %s\n", t)
+					}
+					return fmt.Errorf("found %d unresolved TODO marker(s) in spec/resources/", len(todos))
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking go.mod for local replace directives (root and tools/)",
+			fn: func() error {
+				violations, err := checkGoModLocalReplaces(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(violations) > 0 {
+					for _, v := range violations {
+						fmt.Printf("  %s\n", v)
+					}
+					return errors.New("remove local filesystem replace directives from go.mod before committing")
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking go.mod tidy (root and tools/)",
+			fn: func() error {
+				if err := runStreaming(ctx, repoRoot, nil, "go", "mod", "tidy", "-diff"); err != nil {
+					return fmt.Errorf("root go.mod is not tidy: %w", err)
+				}
+				if err := runStreaming(ctx, toolsDir, nil, "go", "mod", "tidy", "-diff"); err != nil {
+					return fmt.Errorf("tools/go.mod is not tidy: %w", err)
+				}
+				return nil
+			},
+		},
+		{
+			name: "Running go build ./... (root and tools/)",
+			fn: func() error {
+				if err := runStreaming(ctx, repoRoot, nil, "go", "build", "./..."); err != nil {
+					return err
+				}
+				return runStreaming(ctx, toolsDir, nil, "go", "build", "./...")
+			},
+		},
+		{
+			name: "Running go vet ./... (root and tools/)",
+			fn: func() error {
+				if err := runStreaming(ctx, repoRoot, nil, "go", "vet", "./..."); err != nil {
+					return err
+				}
+				return runStreaming(ctx, toolsDir, nil, "go", "vet", "./...")
+			},
+		},
+		{
+			name: "Running golangci-lint run",
+			fn: func() error {
+				return runStreaming(ctx, repoRoot, nil, "golangci-lint", "run")
+			},
+		},
+		{
+			name: "Running go test (root and tools/)",
+			fn: func() error {
+				testArgs := []string{"test", "-count=1"}
+				if *race {
+					testArgs = append(testArgs, "-race")
+				}
+				testArgs = append(testArgs, "./...")
+				if err := runStreaming(ctx, repoRoot, nil, "go", testArgs...); err != nil {
+					return err
+				}
+				return runStreaming(ctx, toolsDir, nil, "go", testArgs...)
+			},
+		},
+		{
+			name: "Checking Terraform example formatting",
+			fn: func() error {
+				if *fix {
+					if err := runStreaming(ctx, repoRoot, nil, "terraform", "fmt", "-recursive", "examples/"); err != nil {
+						return err
+					}
+				}
+				return runStreaming(ctx, repoRoot, nil, "terraform", "fmt", "-check", "-recursive", "examples/")
+			},
+		},
+		{
+			name: "Generating and validating documentation (tfplugindocs)",
+			fn: func() error {
+				return checkAndValidateDocs(ctx, repoRoot, toolsDir, *fix)
+			},
+		},
+		{
+			name: "Validating Terraform examples against built provider binary",
+			fn: func() error {
+				return validateExamples(ctx, repoRoot)
+			},
+		},
+	}
+
+	if *deps {
+		steps = append(steps, struct {
+			name string
+			fn   func() error
+		}{
+			name: "Checking vulnerabilities and direct dependency updates",
+			fn: func() error {
+				return checkDependencies(ctx, repoRoot)
+			},
+		})
+	}
+
+	for _, step := range steps {
+		fmt.Printf("==> %s\n", step.name)
+		if err := step.fn(); err != nil {
+			return fmt.Errorf("%s: %w", step.name, err)
+		}
+	}
+
+	fmt.Println("All checks passed.")
+	return nil
+}
+
+func checkAndValidateDocs(ctx context.Context, repoRoot, toolsDir string, fix bool) error {
+	docsDir := filepath.Join(repoRoot, "docs")
+	beforeHashes, err := hashDirectory(repoRoot, docsDir)
+	if err != nil {
+		return err
+	}
+
+	if err := runStreaming(ctx, toolsDir, nil, "go", "generate", "./..."); err != nil {
+		return fmt.Errorf("go generate ./... failed in tools/: %w", err)
+	}
+	if err := runStreaming(ctx, toolsDir, nil, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", ".."); err != nil {
+		return fmt.Errorf("tfplugindocs validate failed: %w", err)
+	}
+
+	generatedFiles, err := collectGeneratedDocsMarkdownFiles(repoRoot)
+	if err != nil {
+		return err
+	}
+	docIssues, err := checkDocStyleFiles(repoRoot, generatedFiles)
+	if err != nil {
+		return err
+	}
+	if len(docIssues) > 0 {
+		for _, iss := range docIssues {
+			fmt.Printf("  %s\n", iss.String())
+		}
+		return fmt.Errorf("found %d smart punctuation issue(s) in generated docs/", len(docIssues))
+	}
+
+	if os.Getenv("CI") == "true" {
+		out, err := runCaptured(ctx, repoRoot, nil, "git", "status", "--porcelain", "docs/")
+		if err != nil {
+			return err
+		}
+		var drift []string
+		for _, line := range strings.Split(out, "\n") {
+			if trimmed := strings.TrimSpace(line); trimmed != "" {
+				drift = append(drift, trimmed)
+			}
+		}
+		if len(drift) > 0 {
+			for _, d := range drift {
+				fmt.Printf("  doc drift: %s\n", d)
+			}
+			return errors.New("generated docs/ are out of date; commit the regenerated docs/")
+		}
+		return nil
+	}
+
+	if !fix {
+		afterHashes, err := hashDirectory(repoRoot, docsDir)
+		if err != nil {
+			return err
+		}
+		changed := diffHashMaps(beforeHashes, afterHashes)
+		if len(changed) > 0 {
+			for _, f := range changed {
+				fmt.Printf("  regenerated: %s\n", f)
+			}
+			return errors.New("generated docs/ changed during check; review and commit the updated docs/ (or rerun with -fix)")
+		}
+	}
+
+	return nil
+}
+
+func hashDirectory(repoRoot, dir string) (map[string]string, error) {
+	hashes := make(map[string]string)
+	if _, err := os.Stat(dir); err != nil {
+		if os.IsNotExist(err) {
+			return hashes, nil
+		}
+		return nil, err
+	}
+
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		rel, err := filepath.Rel(repoRoot, p)
+		if err != nil {
+			return err
+		}
+		hashes[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		return nil
+	})
+	return hashes, err
+}
+
+func diffHashMaps(before, after map[string]string) []string {
+	keys := make(map[string]struct{}, len(before)+len(after))
+	for k := range before {
+		keys[k] = struct{}{}
+	}
+	for k := range after {
+		keys[k] = struct{}{}
+	}
+
+	var changed []string
+	for k := range keys {
+		if before[k] != after[k] {
+			changed = append(changed, k)
+		}
+	}
+	sort.Strings(changed)
+	return changed
+}
+
+func validateExamples(ctx context.Context, repoRoot string) error {
+	tempDir, err := os.MkdirTemp("", "sreagent-check-*")
+	if err != nil {
+		return fmt.Errorf("creating temp dir: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tempDir) }()
+
+	binDir := filepath.Join(tempDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		return err
+	}
+
+	binName := "terraform-provider-sreagent"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	binPath := filepath.Join(binDir, binName)
+	if err := runStreaming(ctx, repoRoot, nil, "go", "build", "-o", binPath, "."); err != nil {
+		return fmt.Errorf("building temporary provider binary: %w", err)
+	}
+
+	tfrcPath := filepath.Join(tempDir, "dev.tfrc")
+	tfrc := fmt.Sprintf(`provider_installation {
+  dev_overrides {
+    "registry.terraform.io/microsoft/sreagent" = %q
+  }
+  direct {}
+}
+`, filepath.ToSlash(binDir))
+	if err := os.WriteFile(tfrcPath, []byte(tfrc), 0o600); err != nil {
+		return err
+	}
+
+	exampleDirs, err := findExampleDirs(filepath.Join(repoRoot, "examples"))
+	if err != nil {
+		return err
+	}
+
+	env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+tfrcPath)
+	validateRoot := filepath.Join(tempDir, "validate")
+
+	for i, dir := range exampleDirs {
+		relDir, err := filepath.Rel(repoRoot, dir)
+		if err != nil {
+			relDir = dir
+		}
+		stageDir := filepath.Join(validateRoot, fmt.Sprintf("case-%d", i+1))
+		if err := os.MkdirAll(stageDir, 0o755); err != nil {
+			return err
+		}
+
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+
+		hasRequiredProviders := false
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tf") {
+				continue
+			}
+			srcPath := filepath.Join(dir, entry.Name())
+			raw, err := os.ReadFile(srcPath)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(stageDir, entry.Name()), raw, 0o600); err != nil {
+				return err
+			}
+			content := string(raw)
+			if strings.Contains(content, "required_providers") {
+				hasRequiredProviders = true
+			}
+			for _, match := range exampleModuleFileRe.FindAllStringSubmatch(content, -1) {
+				fixturePath := filepath.Join(stageDir, filepath.FromSlash(match[1]))
+				if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(fixturePath, []byte("# placeholder for terraform validate\n"), 0o600); err != nil {
+					return err
+				}
+			}
+		}
+
+		if !hasRequiredProviders {
+			providerTF := `terraform {
+  required_providers {
+    sreagent = {
+      source = "microsoft/sreagent"
+    }
+  }
+}
+`
+			if err := os.WriteFile(filepath.Join(stageDir, "_provider.tf"), []byte(providerTF), 0o600); err != nil {
+				return err
+			}
+		}
+
+		out, err := runCaptured(ctx, repoRoot, env, "terraform", "-chdir="+stageDir, "validate", "-no-color")
+		if err != nil {
+			fmt.Print(out)
+			return fmt.Errorf("terraform validate failed for %s: %w", filepath.ToSlash(relDir), err)
+		}
+	}
+
+	fmt.Printf("  validated %d example directories\n", len(exampleDirs))
+	return nil
+}
+
+func findExampleDirs(examplesRoot string) ([]string, error) {
+	dirSet := make(map[string]struct{})
+	err := filepath.WalkDir(examplesRoot, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".tf") {
+			dirSet[filepath.Dir(p)] = struct{}{}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	dirs := make([]string, 0, len(dirSet))
+	for d := range dirSet {
+		dirs = append(dirs, d)
+	}
+	sort.Strings(dirs)
+	return dirs, nil
+}
+
+type goListModule struct {
+	Path     string `json:"Path"`
+	Version  string `json:"Version"`
+	Main     bool   `json:"Main"`
+	Indirect bool   `json:"Indirect"`
+	Update   *struct {
+		Version string `json:"Version"`
+	} `json:"Update"`
+}
+
+func checkDependencies(ctx context.Context, repoRoot string) error {
+	var vulnErr error
+	if _, err := exec.LookPath("govulncheck"); err != nil {
+		fmt.Println("  warning: govulncheck not found on PATH; install with 'go install golang.org/x/vuln/cmd/govulncheck@latest'")
+	} else {
+		if err := runStreaming(ctx, repoRoot, nil, "govulncheck", "./..."); err != nil {
+			vulnErr = fmt.Errorf("govulncheck failed: %w", err)
+		}
+	}
+
+	fmt.Println("  checking direct module updates (informational)...")
+	out, _, err := runCapturedStdout(ctx, repoRoot, nil, "go", "list", "-m", "-u", "-json", "all")
+	if err != nil {
+		fmt.Printf("  note: skipped online dependency update check (%v)\n", err)
+		return vulnErr
+	}
+
+	dec := json.NewDecoder(strings.NewReader(out))
+	var direct []goListModule
+	for {
+		var m goListModule
+		if err := dec.Decode(&m); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			fmt.Printf("  note: could not parse module list output (%v)\n", err)
+			return vulnErr
+		}
+		if !m.Main && !m.Indirect {
+			direct = append(direct, m)
+		}
+	}
+
+	sort.Slice(direct, func(i, j int) bool {
+		return direct[i].Path < direct[j].Path
+	})
+
+	updatesAvailable := 0
+	for _, m := range direct {
+		if m.Update != nil && m.Update.Version != "" && m.Update.Version != m.Version {
+			updatesAvailable++
+			fmt.Printf("  update available: %s %s -> %s\n", m.Path, m.Version, m.Update.Version)
+		} else {
+			fmt.Printf("  up to date:       %s %s\n", m.Path, m.Version)
+		}
+	}
+	if updatesAvailable == 0 {
+		fmt.Println("  all direct dependencies are at their latest minor/patch release")
+	}
+	return vulnErr
+}
+
+func runStreaming(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func runCaptured(ctx context.Context, dir string, env []string, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	return buf.String(), err
+}
+
+func runCapturedStdout(ctx context.Context, dir string, env []string, name string, args ...string) (string, string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.String(), stderr.String(), err
+}
+
+func checkSpecTODOs(repoRoot string) ([]string, error) {
+	specDir := filepath.Join(repoRoot, "spec", "resources")
+	entries, err := os.ReadDir(specDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(strings.ToLower(entry.Name()), ".md") {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+
+	var findings []string
+	for _, name := range names {
+		raw, err := os.ReadFile(filepath.Join(specDir, name))
+		if err != nil {
+			return nil, fmt.Errorf("reading spec/resources/%s: %w", name, err)
+		}
+		for idx, rawLine := range strings.Split(string(raw), "\n") {
+			line := strings.TrimSuffix(rawLine, "\r")
+			if strings.Contains(line, "TODO:") {
+				findings = append(findings, fmt.Sprintf("spec/resources/%s:%d: unresolved TODO marker: %s", name, idx+1, strings.TrimSpace(line)))
+			}
+		}
+	}
+	return findings, nil
+}
+
+func checkGoModLocalReplaces(repoRoot string) ([]string, error) {
+	var violations []string
+	for _, rel := range []string{"go.mod", "tools/go.mod"} {
+		absPath := filepath.Join(repoRoot, filepath.FromSlash(rel))
+		if !fileExists(absPath) {
+			continue
+		}
+		found, err := checkGoModFileLocalReplaces(absPath, rel)
+		if err != nil {
+			return nil, err
+		}
+		violations = append(violations, found...)
+	}
+	return violations, nil
+}
+
+func checkGoModFileLocalReplaces(absPath, relPath string) ([]string, error) {
+	raw, err := os.ReadFile(absPath)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", relPath, err)
+	}
+	return scanGoModLocalReplaces(relPath, string(raw)), nil
+}
+
+func scanGoModLocalReplaces(relPath, content string) []string {
+	var violations []string
+	inBlock := false
+
+	checkSpec := func(lineNum int, spec string) {
+		target, ok := parseGoModReplaceTarget(spec)
+		if ok && isLocalGoModPath(target) {
+			violations = append(violations, fmt.Sprintf("%s:%d: local replace directive points to %q", relPath, lineNum, target))
+		}
+	}
+
+	for idx, rawLine := range strings.Split(content, "\n") {
+		lineNum := idx + 1
+		line := strings.TrimSpace(stripGoModComment(strings.TrimSuffix(rawLine, "\r")))
+		if line == "" {
+			continue
+		}
+
+		if inBlock {
+			if closeIdx := strings.IndexByte(line, ')'); closeIdx >= 0 {
+				before := strings.TrimSpace(line[:closeIdx])
+				if before != "" {
+					checkSpec(lineNum, before)
+				}
+				inBlock = false
+				continue
+			}
+			checkSpec(lineNum, line)
+			continue
+		}
+
+		if !strings.HasPrefix(line, "replace") {
+			continue
+		}
+		rest := line[len("replace"):]
+		if rest != "" && rest[0] != ' ' && rest[0] != '\t' && rest[0] != '(' {
+			continue
+		}
+		rest = strings.TrimSpace(rest)
+		if strings.HasPrefix(rest, "(") {
+			inside := strings.TrimSpace(rest[1:])
+			if closeIdx := strings.IndexByte(inside, ')'); closeIdx >= 0 {
+				before := strings.TrimSpace(inside[:closeIdx])
+				if before != "" {
+					checkSpec(lineNum, before)
+				}
+				continue
+			}
+			inBlock = true
+			if inside != "" {
+				checkSpec(lineNum, inside)
+			}
+			continue
+		}
+		checkSpec(lineNum, rest)
+	}
+
+	return violations
+}
+
+func stripGoModComment(line string) string {
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if quote != 0 {
+			if quote == '"' && ch == '\\' && i+1 < len(line) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '"' || ch == '`' {
+			quote = ch
+			continue
+		}
+		if ch == '/' && i+1 < len(line) && line[i+1] == '/' {
+			return line[:i]
+		}
+	}
+	return line
+}
+
+func parseGoModReplaceTarget(spec string) (string, bool) {
+	_, rhs, ok := strings.Cut(spec, "=>")
+	if !ok {
+		return "", false
+	}
+	rhs = strings.TrimSpace(rhs)
+	if rhs == "" {
+		return "", false
+	}
+
+	if rhs[0] == '"' || rhs[0] == '`' {
+		quote := rhs[0]
+		end := 1
+		for end < len(rhs) {
+			if quote == '"' && rhs[end] == '\\' && end+1 < len(rhs) {
+				end += 2
+				continue
+			}
+			if rhs[end] == quote {
+				token := rhs[:end+1]
+				if unquoted, err := strconv.Unquote(token); err == nil {
+					return unquoted, unquoted != ""
+				}
+				return rhs[1:end], end > 1
+			}
+			end++
+		}
+		return rhs[1:], len(rhs) > 1
+	}
+
+	fields := strings.Fields(rhs)
+	if len(fields) == 0 {
+		return "", false
+	}
+	return fields[0], true
+}
+
+func isLocalGoModPath(target string) bool {
+	if target == "." || target == ".." {
+		return true
+	}
+	for _, prefix := range []string{"./", "../", `.\\`, `..\\`, "/", `\`} {
+		if strings.HasPrefix(target, prefix) {
+			return true
+		}
+	}
+	// Single-backslash relative prefixes .\ and ..\
+	if strings.HasPrefix(target, `.\`) || strings.HasPrefix(target, `..\`) {
+		return true
+	}
+	// Windows drive letter path such as C:\foo or C:/foo.
+	if len(target) >= 2 && ((target[0] >= 'A' && target[0] <= 'Z') || (target[0] >= 'a' && target[0] <= 'z')) && target[1] == ':' {
+		return true
+	}
+	return false
+}

@@ -1,0 +1,179 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package {{.Snake}}
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
+	"github.com/microsoft/terraform-provider-sreagent/internal/validators"
+)
+
+var (
+	_ resource.Resource                = (*{{.Pascal}}Resource)(nil)
+	_ resource.ResourceWithConfigure   = (*{{.Pascal}}Resource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*{{.Pascal}}Resource)(nil)
+	_ resource.ResourceWithImportState = (*{{.Pascal}}Resource)(nil)
+)
+
+// {{.Pascal}}Resource manages sreagent_{{.Snake}} resources on the SRE Agent data plane.
+type {{.Pascal}}Resource struct {
+	client *client.Client
+}
+
+// NewResource constructs the sreagent_{{.Snake}} resource.
+func NewResource() resource.Resource {
+	return &{{.Pascal}}Resource{}
+}
+
+func (r *{{.Pascal}}Resource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_{{.Snake}}"
+}
+
+func (r *{{.Pascal}}Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = {{.Camel}}ResourceSchema()
+}
+
+func (r *{{.Pascal}}Resource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
+		r.client = c
+	}
+}
+
+func (r *{{.Pascal}}Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	providerdata.CheckExternalOwnershipModifyPlan(ctx, req, resp, "{{.TitleNoun}}", "sreagent_{{.Snake}}")
+}
+
+func (r *{{.Pascal}}Resource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan {{.Pascal}}ResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	props := toAPIProperties(plan)
+
+	tflog.Debug(ctx, "Creating SRE Agent {{.Noun}}", map[string]any{"name": name})
+
+	created, err := r.client.Create{{.Pascal}}(ctx, name, props)
+	if err != nil {
+		if client.IsAlreadyExists(err) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("name"),
+				"{{.TitlePascalNoun}} Already Exists",
+				fmt.Sprintf("A {{.Noun}} named %q already exists on this SRE Agent. Import it into Terraform state instead of creating a duplicate (for example: `terraform import sreagent_{{.Snake}}.<resource_name> %s`).", name, name),
+			)
+			return
+		}
+		resp.Diagnostics.AddError(
+			"Unable to Create {{.TitlePascalNoun}}",
+			err.Error(),
+		)
+		return
+	}
+
+	state := fromAPIEnvelope(created, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *{{.Pascal}}Resource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state {{.Pascal}}ResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := state.Name.ValueString()
+	tflog.Debug(ctx, "Reading SRE Agent {{.Noun}}", map[string]any{"name": name})
+
+	env, err := r.client.Get{{.Pascal}}(ctx, name)
+	if err != nil {
+		if client.IsNotFound(err) {
+			resp.Diagnostics.AddWarning(
+				"{{.TitlePascalNoun}} Not Found",
+				fmt.Sprintf("{{.TitleNoun}} %q was deleted outside Terraform and will be removed from state.", name),
+			)
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError(
+			"Unable to Read {{.TitlePascalNoun}}",
+			err.Error(),
+		)
+		return
+	}
+
+	if providerdata.HandleExternalOwnershipRead(ctx, resp.Private, &resp.Diagnostics, "{{.TitleNoun}}", "sreagent_{{.Snake}}", name, env.Properties.Detail()) {
+		return
+	}
+
+	refreshed := fromAPIEnvelope(env, state)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
+}
+
+func (r *{{.Pascal}}Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan {{.Pascal}}ResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := plan.Name.ValueString()
+	props := toAPIProperties(plan)
+
+	tflog.Debug(ctx, "Updating SRE Agent {{.Noun}}", map[string]any{"name": name})
+
+	updated, err := r.client.Update{{.Pascal}}(ctx, name, props)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to Update {{.TitlePascalNoun}}",
+			err.Error(),
+		)
+		return
+	}
+
+	newState := fromAPIEnvelope(updated, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
+}
+
+func (r *{{.Pascal}}Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state {{.Pascal}}ResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := state.Name.ValueString()
+	if providerdata.SkipDeleteIfExternallyOwned(ctx, req, resp, "{{.TitleNoun}}", name) {
+		return
+	}
+
+	tflog.Debug(ctx, "Deleting SRE Agent {{.Noun}}", map[string]any{"name": name})
+
+	if err := r.client.Delete{{.Pascal}}(ctx, name); err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to Delete {{.TitlePascalNoun}}",
+			err.Error(),
+		)
+		return
+	}
+}
+
+func (r *{{.Pascal}}Resource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if err := validators.ValidateExtensionName(req.ID, "{{.Noun}}"); err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid Import ID",
+			err.Error(),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), req.ID)...)
+}

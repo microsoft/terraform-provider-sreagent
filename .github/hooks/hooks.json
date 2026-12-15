@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "go run -C tools ./cmd/providertool stop-hook",
+        "cwd": ".",
+        "timeoutSec": 90
+      }
+    ]
+  }
+}

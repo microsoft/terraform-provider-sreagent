@@ -1,0 +1,7 @@
+data "sreagent_{{.Snake}}" "example" {
+  name = "example-{{.Kebab}}"
+}
+
+output "{{.Snake}}_description" {
+  value = data.sreagent_{{.Snake}}.example.description
+}
