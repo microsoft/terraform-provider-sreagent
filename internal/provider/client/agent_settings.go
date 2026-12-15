@@ -1,0 +1,241 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+const (
+	// AgentSettingsSingletonName is the fixed name of the singleton global settings object.
+	AgentSettingsSingletonName = "default"
+	agentSettingsPath          = "/api/v2/extendedAgent/globalSettings/default"
+	agentSettingsWireType      = "GlobalSettings"
+)
+
+// AgentSettingsEnvelope represents the singleton globalSettings/default envelope on the SRE Agent data plane.
+type AgentSettingsEnvelope = ExtensionEnvelope[AgentSettingsProperties]
+
+// AgentSettingsProperties holds the configuration of the agent-wide globalSettings/default object.
+type AgentSettingsProperties struct {
+	CustomInstructions        string                     `json:"customInstructions"`
+	ToolPermissions           *ToolPermissions           `json:"toolPermissions,omitempty"`
+	ToolStatuses              []StatusEntry              `json:"toolStatuses"`
+	SkillStatuses             []StatusEntry              `json:"skillStatuses"`
+	ApprovalExpirationSetting *ApprovalExpirationSetting `json:"approvalExpirationSetting,omitempty"`
+	OwnershipFields
+}
+
+// ToolPermissions holds allow, ask, and deny tool permission lists.
+// The server requires all three arrays to be present whenever toolPermissions is sent.
+type ToolPermissions struct {
+	Allow []string `json:"allow"`
+	Ask   []string `json:"ask"`
+	Deny  []string `json:"deny"`
+}
+
+// StatusEntry represents a single tool or skill enabled/disabled entry on the data plane.
+type StatusEntry struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+// ApprovalExpirationSetting controls automatic expiration of pending tool-approval prompts.
+type ApprovalExpirationSetting struct {
+	Enabled                     bool   `json:"enabled"`
+	ApprovalExpirationInMinutes *int64 `json:"approvalExpirationInMinutes"`
+}
+
+// AgentSettingsUpdate describes the desired modeled settings and status overrides for a
+// read-modify-write PUT to /api/v2/extendedAgent/globalSettings/default.
+type AgentSettingsUpdate struct {
+	CustomInstructions        string
+	ToolPermissions           ToolPermissions
+	ApprovalExpirationSetting ApprovalExpirationSetting
+	ToolStatusOverrides       map[string]bool
+	SkillStatusOverrides      map[string]bool
+}
+
+// GetAgentSettings fetches the singleton globalSettings/default object from the data plane.
+// Returns ErrNotFound on a confirmed non-HTML 404 and ErrRouteUnavailable on an HTML response.
+func (c *Client) GetAgentSettings(ctx context.Context) (*AgentSettingsEnvelope, error) {
+	raw, err := c.doRaw(ctx, http.MethodGet, agentSettingsPath, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("GET %s returned an empty response body", agentSettingsPath)
+	}
+
+	var env AgentSettingsEnvelope
+	if err := json.Unmarshal(trimmed, &env); err != nil {
+		return nil, fmt.Errorf("decoding GET agent settings response: %w", err)
+	}
+	if strings.TrimSpace(env.Name) == "" {
+		env.Name = AgentSettingsSingletonName
+	}
+	return &env, nil
+}
+
+// GetAgentSettingsRaw fetches the raw JSON response body of GET /api/v2/extendedAgent/globalSettings/default.
+func (c *Client) GetAgentSettingsRaw(ctx context.Context) (json.RawMessage, error) {
+	raw, err := c.doRaw(ctx, http.MethodGet, agentSettingsPath, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("GET %s returned an empty response body", agentSettingsPath)
+	}
+	return json.RawMessage(append([]byte(nil), trimmed...)), nil
+}
+
+// PutAgentSettingsRaw writes a raw JSON payload directly to PUT /api/v2/extendedAgent/globalSettings/default.
+// Any top-level "tags" key (returned as null by GET but rejected by PUT) is stripped before sending.
+func (c *Client) PutAgentSettingsRaw(ctx context.Context, payload json.RawMessage) error {
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(bytes.TrimSpace(payload), &envelope); err == nil {
+		if _, hasTags := envelope["tags"]; hasTags {
+			delete(envelope, "tags")
+			cleaned, marshalErr := json.Marshal(envelope)
+			if marshalErr != nil {
+				return fmt.Errorf("encoding cleaned agent settings payload: %w", marshalErr)
+			}
+			payload = json.RawMessage(cleaned)
+		}
+	}
+	_, err := c.doRaw(ctx, http.MethodPut, agentSettingsPath, payload)
+	return err
+}
+
+// UpdateAgentSettings performs a read-modify-write PUT against /api/v2/extendedAgent/globalSettings/default.
+// It preserves unmodeled top-level properties (excluding ownership and read-only metadata) and
+// merges ToolStatusOverrides and SkillStatusOverrides onto the server's existing status entries
+// so server-seeded tools and skills are never dropped. Any error on the pre-PUT GET, including
+// HTTP 404, aborts without issuing PUT so a transient 404 can never wipe server-seeded statuses.
+func (c *Client) UpdateAgentSettings(ctx context.Context, update AgentSettingsUpdate) (*AgentSettingsEnvelope, error) {
+	rawExisting, err := c.doRaw(ctx, http.MethodGet, agentSettingsPath, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	trimmedExisting := bytes.TrimSpace(rawExisting)
+	if len(trimmedExisting) == 0 {
+		return nil, fmt.Errorf("GET %s before PUT returned an empty response body", agentSettingsPath)
+	}
+
+	var existingEnv AgentSettingsEnvelope
+	if err := json.Unmarshal(trimmedExisting, &existingEnv); err != nil {
+		return nil, fmt.Errorf("decoding existing agent settings before PUT: %w", err)
+	}
+
+	tp := normalizeToolPermissions(update.ToolPermissions)
+	aes := update.ApprovalExpirationSetting
+	props := AgentSettingsProperties{
+		CustomInstructions:        update.CustomInstructions,
+		ToolPermissions:           &tp,
+		ToolStatuses:              mergeStatusEntries(existingEnv.Properties.ToolStatuses, update.ToolStatusOverrides),
+		SkillStatuses:             mergeStatusEntries(existingEnv.Properties.SkillStatuses, update.SkillStatusOverrides),
+		ApprovalExpirationSetting: &aes,
+	}
+
+	typedPayload := AgentSettingsEnvelope{
+		Name:       AgentSettingsSingletonName,
+		Type:       agentSettingsWireType,
+		Properties: props,
+	}
+
+	mergedProps, err := mergeUnmodeledProperties(trimmedExisting, props)
+	if err != nil {
+		return nil, fmt.Errorf("merging unmodeled agent settings properties: %w", err)
+	}
+	reqPayload := rawExtensionEnvelope{
+		Name:       AgentSettingsSingletonName,
+		Type:       agentSettingsWireType,
+		Properties: mergedProps,
+	}
+
+	raw, err := c.doRaw(ctx, http.MethodPut, agentSettingsPath, reqPayload)
+	if err != nil {
+		return nil, err
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return &typedPayload, nil
+	}
+
+	var respEnv AgentSettingsEnvelope
+	if err := json.Unmarshal(trimmed, &respEnv); err != nil {
+		return nil, fmt.Errorf("decoding PUT agent settings response: %w", err)
+	}
+	if strings.TrimSpace(respEnv.Name) == "" {
+		respEnv.Name = AgentSettingsSingletonName
+	}
+	return &respEnv, nil
+}
+
+func normalizeToolPermissions(tp ToolPermissions) ToolPermissions {
+	allow := tp.Allow
+	if allow == nil {
+		allow = []string{}
+	}
+	ask := tp.Ask
+	if ask == nil {
+		ask = []string{}
+	}
+	deny := tp.Deny
+	if deny == nil {
+		deny = []string{}
+	}
+	return ToolPermissions{
+		Allow: allow,
+		Ask:   ask,
+		Deny:  deny,
+	}
+}
+
+func mergeStatusEntries(existing []StatusEntry, overrides map[string]bool) []StatusEntry {
+	merged := make([]StatusEntry, len(existing))
+	copy(merged, existing)
+
+	if len(overrides) == 0 {
+		return merged
+	}
+
+	index := make(map[string]int, len(merged))
+	for i, entry := range merged {
+		index[entry.Name] = i
+	}
+
+	keys := make([]string, 0, len(overrides))
+	for k := range overrides {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	for _, name := range keys {
+		enabled := overrides[name]
+		if idx, ok := index[name]; ok {
+			merged[idx].Enabled = enabled
+		} else {
+			index[name] = len(merged)
+			merged = append(merged, StatusEntry{
+				Name:    name,
+				Enabled: enabled,
+			})
+		}
+	}
+
+	return merged
+}

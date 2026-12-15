@@ -1,0 +1,107 @@
+# Copilot Instructions: Terraform Provider for Azure SRE Agent
+
+This repository builds the Terraform provider
+`registry.terraform.io/microsoft/sreagent` in Go using Terraform Plugin
+Framework (protocol v6) and Microsoft Entra ID (`azidentity`).
+
+## Sources of Truth
+
+When sources disagree, follow this order:
+
+1. **Live API:** Real HTTP responses from a target SRE Agent instance win over
+   any document, comment, or schema.
+2. **Resource contract specs:** `spec/resources/README.md` (shared behaviors)
+   and `spec/resources/<name>.md` (per-resource wire shape and schema).
+3. **ARM REST spec (`2026-07-01`):** Public control-plane spec linked in
+   `internal/provider/client/arm.go` for `Microsoft.App/agents` endpoint
+   discovery only. No public OpenAPI spec covers `/api/v2/...` data-plane
+   routes.
+
+## Probe the Live API
+
+When working on data-plane behavior, verify against a dev SRE Agent instance
+rather than guessing:
+
+- Run read-only `GET` requests anytime to confirm payloads, defaults, casing,
+  and error responses.
+- For write probes (`PUT` and `DELETE`), use a dev agent only, prefix test
+  object names with `tfprobe-`, and delete every probe object immediately after
+  testing.
+- When the live server disagrees with documented expectations or returns a
+  server bug, draft an upstream bug note containing HTTP method, path, status
+  code, response body, and `x-ms-request-id`.
+
+## HashiCorp Terraform Agent Skills
+
+Use HashiCorp's official skills for general Plugin Framework, docs, style, and
+testing patterns. Install them locally instead of vendoring them here (this
+repository is MIT-licensed and `hashicorp/agent-skills` is MPL-2.0):
+
+```sh
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-resources
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-configuration
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-test-patterns
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-docs
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/run-acceptance-tests
+npx skills add hashicorp/agent-skills/plugins/terraform/skills/terraform-style-guide
+```
+
+## Verification Gate
+
+Run the single deterministic Go CLI before finishing any change:
+
+```sh
+go run -C tools ./cmd/providertool check
+```
+
+Pass `-fix` to format Go and Terraform files and accept regenerated docs. Pass
+`-deps` to run `govulncheck` and inspect direct module updates. `make check`
+calls the same command, and CI runs
+`go run -C tools ./cmd/providertool check -race`. The gate enforces formatting,
+MIT SPDX headers, documentation style, `go.mod` tidiness (root and `tools/`),
+`go build`, `go vet`, and `golangci-lint` (including `depguard`). It also runs
+unit and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
+`terraform validate` across `examples/`.
+
+To scaffold a new named resource, run
+`go run -C tools ./cmd/providertool scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType>`.
+To print a local `dev_overrides` config snippet, run
+`go run -C tools ./cmd/providertool dev-overrides -build`.
+
+Live acceptance tests require `TF_ACC=1` and either `SREAGENT_ENDPOINT` or ARM
+discovery variables (`SREAGENT_SUBSCRIPTION_ID`, `SREAGENT_RESOURCE_GROUP_NAME`,
+`SREAGENT_AGENT_NAME`).
+
+## Provider Invariants
+
+Keep these invariants intact; everything else in layout, helpers, and tests is
+engineering judgment:
+
+1. **HTTP stays in `internal/provider/client/`.** Service packages call typed
+   `*client.Client` methods and never import `net/http` outside tests.
+2. **HTML before HTTP 404.** Classify `text/html` or `<!DOCTYPE`/`<html`
+   responses as `ErrRouteUnavailable` before checking for HTTP 404. Never drop
+   Terraform state on an HTML response.
+3. **Pre-flight GET on Create, preserve unmodeled keys on Update.** `Create`
+   checks `GET` before `PUT` and fails with an import hint if the object
+   exists. `Update` reads raw `properties` first and keeps unmodeled server
+   keys, excluding ownership and read-only metadata.
+4. **External-ownership guard on all resources.** Every resource uses
+   `internal/providerdata/ownership.go`. When ownership markers are present,
+   `Read` warns and writes `external_owner` into private state, `ModifyPlan`
+   blocks modifying plans, and `Delete` skips the remote `DELETE` call.
+5. **Loopback-only cleartext HTTP.** Reject `http://` endpoints unless the host
+   is `localhost`, `127.0.0.1`, or `::1`.
+6. **Configuration precedence and defaults.** Resolve settings in order: HCL
+   attribute, `SREAGENT_*` variable, then `ARM_*` fallback. Default to Azure
+   Public Cloud (`https://management.azure.com` and
+   `https://azuresre.dev/.default`).
+
+## Scoped Instructions
+
+- `.github/instructions/client-standards.instructions.md` for
+  `internal/provider/client/**`
+- `.github/instructions/docs-style.instructions.md` for `**/*.md`
+- `.github/instructions/resource-standards.instructions.md` for
+  `internal/services/**`
+- `.github/instructions/testing-standards.instructions.md` for `**/*_test.go`

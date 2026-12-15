@@ -1,0 +1,32 @@
+---
+page_title: "Provider: SRE Agent"
+description: |-
+  Configure Azure SRE Agent data-plane resources using Microsoft Entra authentication.
+---
+
+# SRE Agent Provider
+
+The SRE Agent provider (`registry.terraform.io/microsoft/sreagent`) interacts
+with the Azure SRE Agent data plane using Terraform Plugin Framework
+(protocol v6) and Microsoft Entra authentication.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Authentication Precedence
+
+When multiple authentication options are configured or available in the
+environment, the provider selects a credential in this order:
+
+1. Managed Identity (`use_msi`)
+2. OpenID Connect (`use_oidc`)
+3. Azure Developer CLI (`use_dev_cli`)
+4. Azure CLI (`use_cli`, default when no other method is configured)
+5. Client Certificate (`client_certificate`)
+6. Client Secret (`client_secret`)
+
+Environment variables prefixed with `SREAGENT_*` take precedence over `ARM_*`
+fallbacks. Explicit HCL attributes take precedence over environment variables.
+
+{{ .SchemaMarkdown | trimspace }}

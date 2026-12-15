@@ -1,0 +1,94 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+func main() {
+	if err := run(context.Background(), os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "providertool: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		printUsage(os.Stderr)
+		return errors.New("subcommand is required")
+	}
+
+	switch args[0] {
+	case "check":
+		return runCheckCmd(ctx, args[1:])
+	case "stop-hook":
+		return runStopHookCmd(ctx, args[1:])
+	case "scaffold":
+		return runScaffoldCmd(args[1:])
+	case "dev-overrides":
+		return runDevOverridesCmd(ctx, args[1:])
+	case "-h", "--help", "help":
+		printUsage(os.Stdout)
+		return nil
+	default:
+		printUsage(os.Stderr)
+		return fmt.Errorf("unknown subcommand %q", args[0])
+	}
+}
+
+func printUsage(w *os.File) {
+	_, _ = fmt.Fprintln(w, `Usage: go run -C tools ./cmd/providertool <subcommand> [flags]
+
+Subcommands:
+  check [-fix] [-race] [-deps]
+      Run formatting, license header, documentation style, lint, test, doc generation,
+      and Terraform example validation checks.
+  stop-hook
+      Run targeted fast verification on modified files for GitHub Copilot agentStop hooks.
+  scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType> [-dir <repo_root>]
+      Generate boilerplate files for a new named data-plane resource and companion data sources.
+  dev-overrides [-build]
+      Optionally build the provider binary and print a Terraform CLI dev_overrides snippet.`)
+}
+
+// findRepoRoot locates the repository root starting from startDir by walking up
+// until a directory containing both go.mod and tools/go.mod (or .git) is found.
+func findRepoRoot(startDir string) (string, error) {
+	dir, err := filepath.Abs(startDir)
+	if err != nil {
+		return "", fmt.Errorf("resolving working directory: %w", err)
+	}
+
+	var gitFallback string
+	for {
+		if fileExists(filepath.Join(dir, "go.mod")) && fileExists(filepath.Join(dir, "tools", "go.mod")) {
+			return dir, nil
+		}
+		if gitFallback == "" {
+			if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+				gitFallback = dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+
+	if gitFallback != "" {
+		return gitFallback, nil
+	}
+	return "", fmt.Errorf("could not locate repository root from %q", startDir)
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}

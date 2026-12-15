@@ -1,0 +1,57 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package {{.Snake}}
+
+import (
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
+)
+
+// {{.Pascal}}ResourceModel maps the sreagent_{{.Snake}} resource schema.
+type {{.Pascal}}ResourceModel struct {
+	Name        types.String `tfsdk:"name"`
+	Description types.String `tfsdk:"description"`
+}
+
+// {{.Pascal}}DataSourceModel maps both data.sreagent_{{.Snake}} and items in
+// data.sreagent_{{.PluralSnake}}.{{.PluralSnake}}.
+type {{.Pascal}}DataSourceModel struct {
+	Name        types.String `tfsdk:"name"`
+	Description types.String `tfsdk:"description"`
+}
+
+// {{.PluralPascal}}ListDataSourceModel maps the data.sreagent_{{.PluralSnake}} list data source schema.
+type {{.PluralPascal}}ListDataSourceModel struct {
+	{{.PluralPascal}} types.List `tfsdk:"{{.PluralSnake}}"`
+}
+
+func {{.Camel}}DataSourceAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"name":        types.StringType,
+		"description": types.StringType,
+	}
+}
+
+func {{.Camel}}DataSourceObjectType() types.ObjectType {
+	return types.ObjectType{AttrTypes: {{.Camel}}DataSourceAttrTypes()}
+}
+
+func toAPIProperties(plan {{.Pascal}}ResourceModel) client.{{.Pascal}}Properties {
+	return client.{{.Pascal}}Properties{
+		Description: tfconv.ClearableStringPtr(plan.Description),
+	}
+}
+
+func fromAPIEnvelope(env *client.{{.Pascal}}Envelope, prior {{.Pascal}}ResourceModel) {{.Pascal}}ResourceModel {
+	return {{.Pascal}}ResourceModel{
+		Name:        tfconv.PreserveCaseName(env.Name, prior.Name),
+		Description: tfconv.NormalizeOptionalString(env.Properties.Description),
+	}
+}
+
+func mapEnvelopeToDataSourceModel(env *client.{{.Pascal}}Envelope) {{.Pascal}}DataSourceModel {
+	return {{.Pascal}}DataSourceModel(fromAPIEnvelope(env, {{.Pascal}}ResourceModel{}))
+}

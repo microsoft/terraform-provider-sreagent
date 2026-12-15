@@ -1,0 +1,94 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, Lint, Test, Docs, and Example Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16
+          install-only: true
+
+      - name: Run providertool check
+        run: go run -C tools ./cmd/providertool check -race
+
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  testacc:
+    name: Nightly Acceptance Tests
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Run acceptance tests
+        env:
+          TF_ACC: "1"
+          SREAGENT_USE_OIDC: "true"
+          SREAGENT_ENDPOINT: ${{ vars.SREAGENT_ACC_ENDPOINT }}
+          SREAGENT_TENANT_ID: ${{ vars.SREAGENT_ACC_TENANT_ID }}
+          SREAGENT_CLIENT_ID: ${{ vars.SREAGENT_ACC_CLIENT_ID }}
+        run: |
+          if [ -z "$SREAGENT_ENDPOINT" ] || [ -z "$SREAGENT_TENANT_ID" ] || [ -z "$SREAGENT_CLIENT_ID" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Missing required acceptance environment variables (SREAGENT_ACC_ENDPOINT, SREAGENT_ACC_TENANT_ID, SREAGENT_ACC_CLIENT_ID)."
+              exit 1
+            fi
+            echo "::warning::Skipping scheduled acceptance run because SREAGENT_ACC_ENDPOINT, SREAGENT_ACC_TENANT_ID, or SREAGENT_ACC_CLIENT_ID is not set."
+            exit 0
+          fi
+          go test -v -count=1 -timeout 60m ./...

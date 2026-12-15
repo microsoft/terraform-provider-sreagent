@@ -1,0 +1,214 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package {{.Snake}}_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
+	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
+)
+
+func stringPtr(v string) *string { return &v }
+
+type mock{{.Pascal}}Server struct {
+	mu          sync.Mutex
+	items       map[string]client.{{.Pascal}}Envelope
+	deleteCount int
+	server      *httptest.Server
+}
+
+func newMock{{.Pascal}}Server(t *testing.T) *mock{{.Pascal}}Server {
+	t.Helper()
+	m := &mock{{.Pascal}}Server{
+		items: make(map[string]client.{{.Pascal}}Envelope),
+	}
+	m.server = httptest.NewServer(http.HandlerFunc(m.handle))
+	t.Cleanup(m.server.Close)
+	return m
+}
+
+func (m *mock{{.Pascal}}Server) handle(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer "+providertest.MockToken {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	const prefix = "{{.APIPath}}"
+	if r.URL.Path == prefix && r.Method == http.MethodGet {
+		m.mu.Lock()
+		items := make([]client.{{.Pascal}}Envelope, 0, len(m.items))
+		for _, item := range m.items {
+			items = append(items, item)
+		}
+		m.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"value": items})
+		return
+	}
+
+	if !strings.HasPrefix(r.URL.Path, prefix+"/") {
+		http.NotFound(w, r)
+		return
+	}
+
+	name := strings.TrimPrefix(r.URL.Path, prefix+"/")
+	key := strings.ToLower(name)
+
+	switch r.Method {
+	case http.MethodGet:
+		m.mu.Lock()
+		item, ok := m.items[key]
+		m.mu.Unlock()
+		if !ok {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"title":"Not Found","status":404}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(item)
+	case http.MethodPut:
+		var env client.{{.Pascal}}Envelope
+		if err := json.NewDecoder(r.Body).Decode(&env); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		env.Name = name
+		m.mu.Lock()
+		m.items[key] = env
+		m.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(env)
+	case http.MethodDelete:
+		m.mu.Lock()
+		m.deleteCount++
+		delete(m.items, key)
+		m.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestUnit_{{.Pascal}}Resource_LifecycleContract(t *testing.T) {
+	t.Parallel()
+
+	srv := newMock{{.Pascal}}Server(t)
+
+	createCfg := providertest.ProviderBlock(srv.server.URL) + `
+resource "sreagent_{{.Snake}}" "test" {
+  name        = "example-{{.Kebab}}"
+  description = "Initial {{.Noun}} description."
+}
+`
+	updateCfg := providertest.ProviderBlock(srv.server.URL) + `
+resource "sreagent_{{.Snake}}" "test" {
+  name        = "example-{{.Kebab}}"
+  description = "Updated {{.Noun}} description."
+}
+
+data "sreagent_{{.Snake}}" "read" {
+  name       = sreagent_{{.Snake}}.test.name
+  depends_on = [sreagent_{{.Snake}}.test]
+}
+
+data "sreagent_{{.PluralSnake}}" "all" {
+  depends_on = [sreagent_{{.Snake}}.test]
+}
+`
+	replaceCfg := providertest.ProviderBlock(srv.server.URL) + `
+resource "sreagent_{{.Snake}}" "test" {
+  name        = "example-{{.Kebab}}-v2"
+  description = "Replaced {{.Noun}} description."
+}
+`
+
+	contract.RunLifecycleContract(t, contract.LifecycleConfig{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ResourceAddress:          "sreagent_{{.Snake}}.test",
+		CreateConfig:             createCfg,
+		CreateChecks: []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "name", "example-{{.Kebab}}"),
+			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "description", "Initial {{.Noun}} description."),
+		},
+		UpdateConfig: updateCfg,
+		UpdateChecks: []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "name", "example-{{.Kebab}}"),
+			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "description", "Updated {{.Noun}} description."),
+			resource.TestCheckResourceAttr("data.sreagent_{{.Snake}}.read", "name", "example-{{.Kebab}}"),
+			resource.TestCheckResourceAttr("data.sreagent_{{.PluralSnake}}.all", "{{.PluralSnake}}.#", "1"),
+		},
+		ImportStateID:                        "example-{{.Kebab}}",
+		ImportStateVerifyIdentifierAttribute: "name",
+		MutateOutOfBand: func() {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			env := srv.items["example-{{.Kebab}}"]
+			env.Properties.Description = stringPtr("Drifted outside Terraform.")
+			srv.items["example-{{.Kebab}}"] = env
+		},
+		DeleteOutOfBand: func() {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			delete(srv.items, "example-{{.Kebab}}")
+		},
+		ReplaceConfig: replaceCfg,
+		ReplaceChecks: []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "name", "example-{{.Kebab}}-v2"),
+		},
+		CheckDestroy: func(_ *terraform.State) error {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			if len(srv.items) != 0 {
+				return fmt.Errorf("expected 0 remaining {{.PluralNoun}}, found %d", len(srv.items))
+			}
+			return nil
+		},
+	})
+}
+
+func TestUnit_{{.Pascal}}Resource_ExternalOwnershipGuard(t *testing.T) {
+	t.Parallel()
+
+	srv := newMock{{.Pascal}}Server(t)
+	srv.mu.Lock()
+	srv.items["owned-{{.Kebab}}"] = client.{{.Pascal}}Envelope{
+		Name: "owned-{{.Kebab}}",
+		Type: "{{.WireType}}",
+		Properties: client.{{.Pascal}}Properties{
+			Description: stringPtr("Plugin-managed {{.Noun}}."),
+			OwnershipFields: client.OwnershipFields{
+				SourcePluginInstallation: "contoso/sre-plugin@1.0.0",
+			},
+		},
+	}
+	srv.mu.Unlock()
+
+	cfg := providertest.ProviderBlock(srv.server.URL) + `
+resource "sreagent_{{.Snake}}" "owned" {
+  name        = "owned-{{.Kebab}}"
+  description = "Attempted Terraform update."
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      cfg,
+				ExpectError: regexp.MustCompile(`Already Exists`),
+			},
+		},
+	})
+}

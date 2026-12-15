@@ -1,0 +1,122 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestScanGoModLocalReplaces(t *testing.T) {
+	t.Parallel()
+
+	t.Run("allows clean go.mod and remote replaces", func(t *testing.T) {
+		t.Parallel()
+		content := strings.Join([]string{
+			"module example.com/provider",
+			"",
+			"go 1.27.5",
+			"",
+			"replace github.com/example/old => github.com/example/new v1.2.3",
+			"",
+			"replace (",
+			"\t// github.com/example/commented => ../local-ignored",
+			"\tgithub.com/example/a v0.1.0 => github.com/example/b v0.2.0",
+			")",
+		}, "\n")
+
+		got := scanGoModLocalReplaces("go.mod", content)
+		if len(got) != 0 {
+			t.Fatalf("expected 0 violations, got %v", got)
+		}
+	})
+
+	t.Run("flags local filesystem paths across single and block replaces", func(t *testing.T) {
+		t.Parallel()
+		content := strings.Join([]string{
+			"module example.com/provider",
+			"",
+			"replace example.com/dot => ./local",
+			"replace example.com/parent v1.0.0 => ../sibling",
+			"replace example.com/abs => /tmp/local-mod",
+			`replace example.com/unc => \server\share\mod`,
+			`replace example.com/win => C:\dev\local-mod`,
+			`replace example.com/win-slash => "D:/dev/my mod"`,
+			"replace (",
+			"\texample.com/ok => github.com/example/ok v1.0.0",
+			"\texample.com/block-local => ../in-block // trailing comment",
+			")",
+		}, "\n")
+
+		got := scanGoModLocalReplaces("go.mod", content)
+		wantTargets := []string{
+			`go.mod:3: local replace directive points to "./local"`,
+			`go.mod:4: local replace directive points to "../sibling"`,
+			`go.mod:5: local replace directive points to "/tmp/local-mod"`,
+			`go.mod:6: local replace directive points to "\\server\\share\\mod"`,
+			`go.mod:7: local replace directive points to "C:\\dev\\local-mod"`,
+			`go.mod:8: local replace directive points to "D:/dev/my mod"`,
+			`go.mod:11: local replace directive points to "../in-block"`,
+		}
+		if len(got) != len(wantTargets) {
+			t.Fatalf("got %d violations (%v), want %d (%v)", len(got), got, len(wantTargets), wantTargets)
+		}
+		for i, want := range wantTargets {
+			if got[i] != want {
+				t.Errorf("violation[%d] = %q, want %q", i, got[i], want)
+			}
+		}
+	})
+}
+
+func TestCheckGoModLocalReplaces_BothRootAndTools(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	toolsDir := filepath.Join(tmp, "tools")
+	if err := os.MkdirAll(toolsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module example.com/root\n\ngo 1.27\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(toolsDir, "go.mod"), []byte("module example.com/tools\n\ngo 1.27\n\nreplace example.com/local => ./sub\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := checkGoModLocalReplaces(tmp)
+	if err != nil {
+		t.Fatalf("checkGoModLocalReplaces() error: %v", err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `tools/go.mod:5: local replace directive points to "./sub"`) {
+		t.Fatalf("got %v, want single tools/go.mod violation", got)
+	}
+}
+
+func TestCheckSpecTODOs(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	specDir := filepath.Join(tmp, "spec", "resources")
+	if err := os.MkdirAll(specDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(specDir, "clean.md"), []byte("# Clean Spec\n\nVerified.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(specDir, "pending.md"), []byte("# Pending\n\n- TODO: probe live endpoint\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := checkSpecTODOs(tmp)
+	if err != nil {
+		t.Fatalf("checkSpecTODOs() error: %v", err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "spec/resources/pending.md:3:") {
+		t.Fatalf("got %v, want single pending.md:3 finding", got)
+	}
+}

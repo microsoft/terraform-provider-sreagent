@@ -1,0 +1,470 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package provider_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	tfprovider "github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/microsoft/terraform-provider-sreagent/internal/provider"
+	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("unable to determine caller path")
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+}
+
+func assertFileExists(t *testing.T, root string, parts ...string) {
+	t.Helper()
+	full := filepath.Join(append([]string{root}, parts...)...)
+	info, err := os.Stat(full)
+	if err != nil || info.IsDir() {
+		t.Errorf("expected file %s to exist", filepath.Join(parts...))
+	}
+}
+
+func checkResourceAttributes(t *testing.T, owner string, attrs map[string]rschema.Attribute) {
+	t.Helper()
+	for name, attr := range attrs {
+		full := owner + "." + name
+		if strings.TrimSpace(attr.GetMarkdownDescription()) == "" {
+			t.Errorf("attribute %s has empty MarkdownDescription", full)
+		}
+		switch a := attr.(type) {
+		case rschema.SingleNestedAttribute:
+			checkResourceAttributes(t, full, a.Attributes)
+		case rschema.ListNestedAttribute:
+			checkResourceAttributes(t, full+"[]", a.NestedObject.Attributes)
+		case rschema.SetNestedAttribute:
+			checkResourceAttributes(t, full+"[]", a.NestedObject.Attributes)
+		case rschema.MapNestedAttribute:
+			checkResourceAttributes(t, full+"{}", a.NestedObject.Attributes)
+		}
+	}
+}
+
+func checkResourceBlocks(t *testing.T, owner string, blocks map[string]rschema.Block) {
+	t.Helper()
+	for name, blk := range blocks {
+		full := owner + "." + name
+		if strings.TrimSpace(blk.GetMarkdownDescription()) == "" {
+			t.Errorf("block %s has empty MarkdownDescription", full)
+		}
+		switch b := blk.(type) {
+		case rschema.SingleNestedBlock:
+			checkResourceAttributes(t, full, b.Attributes)
+			checkResourceBlocks(t, full, b.Blocks)
+		case rschema.ListNestedBlock:
+			checkResourceAttributes(t, full+"[]", b.NestedObject.Attributes)
+			checkResourceBlocks(t, full+"[]", b.NestedObject.Blocks)
+		case rschema.SetNestedBlock:
+			checkResourceAttributes(t, full+"[]", b.NestedObject.Attributes)
+			checkResourceBlocks(t, full+"[]", b.NestedObject.Blocks)
+		}
+	}
+}
+
+func checkDataSourceAttributes(t *testing.T, owner string, attrs map[string]dschema.Attribute) {
+	t.Helper()
+	for name, attr := range attrs {
+		full := owner + "." + name
+		if strings.TrimSpace(attr.GetMarkdownDescription()) == "" {
+			t.Errorf("attribute %s has empty MarkdownDescription", full)
+		}
+		switch a := attr.(type) {
+		case dschema.SingleNestedAttribute:
+			checkDataSourceAttributes(t, full, a.Attributes)
+		case dschema.ListNestedAttribute:
+			checkDataSourceAttributes(t, full+"[]", a.NestedObject.Attributes)
+		case dschema.SetNestedAttribute:
+			checkDataSourceAttributes(t, full+"[]", a.NestedObject.Attributes)
+		case dschema.MapNestedAttribute:
+			checkDataSourceAttributes(t, full+"{}", a.NestedObject.Attributes)
+		}
+	}
+}
+
+func checkDataSourceBlocks(t *testing.T, owner string, blocks map[string]dschema.Block) {
+	t.Helper()
+	for name, blk := range blocks {
+		full := owner + "." + name
+		if strings.TrimSpace(blk.GetMarkdownDescription()) == "" {
+			t.Errorf("block %s has empty MarkdownDescription", full)
+		}
+		switch b := blk.(type) {
+		case dschema.SingleNestedBlock:
+			checkDataSourceAttributes(t, full, b.Attributes)
+			checkDataSourceBlocks(t, full, b.Blocks)
+		case dschema.ListNestedBlock:
+			checkDataSourceAttributes(t, full+"[]", b.NestedObject.Attributes)
+			checkDataSourceBlocks(t, full+"[]", b.NestedObject.Blocks)
+		case dschema.SetNestedBlock:
+			checkDataSourceAttributes(t, full+"[]", b.NestedObject.Attributes)
+			checkDataSourceBlocks(t, full+"[]", b.NestedObject.Blocks)
+		}
+	}
+}
+
+// singletonResources explicitly allowlists singleton resources that have no `name` key
+// or plural list data source, while still enforcing descriptions, Configure, ModifyPlan,
+// singleton ImportState ("default"), singular data-source parity, and docs/spec/examples.
+var singletonResources = map[string]bool{
+	"sreagent_agent_settings": true,
+}
+
+func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	root := repoRoot(t)
+	p := provider.New("conformance")()
+
+	var pMeta tfprovider.MetadataResponse
+	p.Metadata(ctx, tfprovider.MetadataRequest{}, &pMeta)
+	if pMeta.TypeName != providerconfig.ProviderName {
+		t.Fatalf("provider TypeName = %q, want %q", pMeta.TypeName, providerconfig.ProviderName)
+	}
+
+	var pSchema tfprovider.SchemaResponse
+	p.Schema(ctx, tfprovider.SchemaRequest{}, &pSchema)
+	if strings.TrimSpace(pSchema.Schema.MarkdownDescription) == "" {
+		t.Error("provider schema has empty MarkdownDescription")
+	}
+	for attrName, attr := range pSchema.Schema.Attributes {
+		if strings.TrimSpace(attr.GetMarkdownDescription()) == "" {
+			t.Errorf("provider attribute %q has empty MarkdownDescription", attrName)
+		}
+	}
+
+	// Build map of all registered data sources and their schemas.
+	dsSchemas := make(map[string]dschema.Schema)
+	for _, ctor := range p.DataSources(ctx) {
+		ds := ctor()
+		var meta datasource.MetadataResponse
+		ds.Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: pMeta.TypeName}, &meta)
+		typeName := meta.TypeName
+		shortName := strings.TrimPrefix(typeName, pMeta.TypeName+"_")
+
+		var sResp datasource.SchemaResponse
+		ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
+		if sResp.Diagnostics.HasError() {
+			t.Errorf("data source %s Schema() returned errors: %v", typeName, sResp.Diagnostics)
+			continue
+		}
+		if strings.TrimSpace(sResp.Schema.MarkdownDescription) == "" {
+			t.Errorf("data source %s has empty MarkdownDescription", typeName)
+		}
+		checkDataSourceAttributes(t, "data."+typeName, sResp.Schema.Attributes)
+		checkDataSourceBlocks(t, "data."+typeName, sResp.Schema.Blocks)
+		dsSchemas[typeName] = sResp.Schema
+
+		// Configure with wrong ProviderData type must return an error diagnostic.
+		if configurable, ok := ds.(datasource.DataSourceWithConfigure); ok {
+			var cfgResp datasource.ConfigureResponse
+			configurable.Configure(ctx, datasource.ConfigureRequest{ProviderData: "wrong-type"}, &cfgResp)
+			if !cfgResp.Diagnostics.HasError() {
+				t.Errorf("data source %s Configure() with wrong ProviderData type expected error", typeName)
+			}
+		} else {
+			t.Errorf("data source %s does not implement DataSourceWithConfigure", typeName)
+		}
+
+		assertFileExists(t, root, "examples", "data-sources", typeName, "data-source.tf")
+		assertFileExists(t, root, "docs", "data-sources", shortName+".md")
+	}
+
+	registeredResources := make(map[string]struct{})
+	for _, ctor := range p.Resources(ctx) {
+		res := ctor()
+		var meta resource.MetadataResponse
+		res.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: pMeta.TypeName}, &meta)
+		typeName := meta.TypeName
+		shortName := strings.TrimPrefix(typeName, pMeta.TypeName+"_")
+		registeredResources[shortName] = struct{}{}
+
+		var sResp resource.SchemaResponse
+		res.Schema(ctx, resource.SchemaRequest{}, &sResp)
+		if sResp.Diagnostics.HasError() {
+			t.Errorf("resource %s Schema() returned errors: %v", typeName, sResp.Diagnostics)
+			continue
+		}
+		if strings.TrimSpace(sResp.Schema.MarkdownDescription) == "" {
+			t.Errorf("resource %s has empty MarkdownDescription", typeName)
+		}
+		checkResourceAttributes(t, typeName, sResp.Schema.Attributes)
+		checkResourceBlocks(t, typeName, sResp.Schema.Blocks)
+
+		isSingleton := singletonResources[typeName]
+
+		if isSingleton {
+			rawIDAttr, hasID := sResp.Schema.Attributes["id"]
+			if !hasID {
+				t.Errorf("singleton resource %s missing computed `id` attribute", typeName)
+			} else if idAttr, ok := rawIDAttr.(rschema.StringAttribute); !ok || !idAttr.IsComputed() {
+				t.Errorf("singleton resource %s `id` attribute must be a Computed StringAttribute", typeName)
+			}
+		} else {
+			// Verify `name` attribute is Required, has RequiresReplace, and validates via ExtensionName.
+			rawNameAttr, hasName := sResp.Schema.Attributes["name"]
+			if !hasName {
+				t.Errorf("resource %s missing required `name` attribute", typeName)
+			} else {
+				nameAttr, ok := rawNameAttr.(rschema.StringAttribute)
+				if !ok {
+					t.Errorf("resource %s `name` attribute is %T, want StringAttribute", typeName, rawNameAttr)
+				} else {
+					if !nameAttr.IsRequired() {
+						t.Errorf("resource %s `name` attribute must be Required", typeName)
+					}
+
+					hasRequiresReplace := false
+					schemaType := sResp.Schema.Type().TerraformType(ctx)
+					nonNullRaw := nonNullObjectValue(schemaType)
+					for _, pm := range nameAttr.PlanModifiers {
+						var pmResp planmodifier.StringResponse
+						pm.PlanModifyString(ctx, planmodifier.StringRequest{
+							Path:        path.Root("name"),
+							State:       tfsdk.State{Schema: sResp.Schema, Raw: nonNullRaw},
+							Plan:        tfsdk.Plan{Schema: sResp.Schema, Raw: nonNullRaw},
+							StateValue:  types.StringValue("old-name"),
+							PlanValue:   types.StringValue("new-name"),
+							ConfigValue: types.StringValue("new-name"),
+						}, &pmResp)
+						if pmResp.RequiresReplace {
+							hasRequiresReplace = true
+							break
+						}
+					}
+					if !hasRequiresReplace {
+						t.Errorf("resource %s `name` attribute must have RequiresReplace plan modifier", typeName)
+					}
+
+					// Verify ExtensionName validation rejects bad names and accepts ok-name.
+					for _, bad := range []string{"", "../x", "a/b"} {
+						hasErr := false
+						for _, v := range nameAttr.Validators {
+							var vResp validator.StringResponse
+							v.ValidateString(ctx, validator.StringRequest{
+								Path:        path.Root("name"),
+								ConfigValue: types.StringValue(bad),
+							}, &vResp)
+							if vResp.Diagnostics.HasError() {
+								hasErr = true
+								break
+							}
+						}
+						if !hasErr {
+							t.Errorf("resource %s `name` validators did not reject %q", typeName, bad)
+						}
+					}
+					for _, v := range nameAttr.Validators {
+						var vResp validator.StringResponse
+						v.ValidateString(ctx, validator.StringRequest{
+							Path:        path.Root("name"),
+							ConfigValue: types.StringValue("ok-name"),
+						}, &vResp)
+						if vResp.Diagnostics.HasError() {
+							t.Errorf("resource %s `name` validator rejected valid name %q: %v", typeName, "ok-name", vResp.Diagnostics)
+						}
+					}
+				}
+			}
+		}
+
+		// Verify ResourceWithConfigure rejects wrong ProviderData type.
+		if configurable, ok := res.(resource.ResourceWithConfigure); ok {
+			var cfgResp resource.ConfigureResponse
+			configurable.Configure(ctx, resource.ConfigureRequest{ProviderData: "wrong-type"}, &cfgResp)
+			if !cfgResp.Diagnostics.HasError() {
+				t.Errorf("resource %s Configure() with wrong ProviderData type expected error", typeName)
+			}
+		} else {
+			t.Errorf("resource %s does not implement ResourceWithConfigure", typeName)
+		}
+
+		// Verify ResourceWithModifyPlan is implemented (for external ownership protection).
+		if _, ok := res.(resource.ResourceWithModifyPlan); !ok {
+			t.Errorf("resource %s does not implement ResourceWithModifyPlan", typeName)
+		}
+
+		// Verify ResourceWithImportState rejects invalid IDs and accepts valid IDs.
+		importer, ok := res.(resource.ResourceWithImportState)
+		switch {
+		case !ok:
+			t.Errorf("resource %s does not implement ResourceWithImportState", typeName)
+		case isSingleton:
+			for _, badID := range []string{"", "../x", "a/b", "other"} {
+				var impResp resource.ImportStateResponse
+				importer.ImportState(ctx, resource.ImportStateRequest{ID: badID}, &impResp)
+				if !impResp.Diagnostics.HasError() {
+					t.Errorf("singleton resource %s ImportState(%q) expected error, got none", typeName, badID)
+				}
+			}
+			schemaType := sResp.Schema.Type().TerraformType(ctx)
+			okResp := resource.ImportStateResponse{
+				State: tfsdk.State{
+					Schema: sResp.Schema,
+					Raw:    tftypes.NewValue(schemaType, nil),
+				},
+			}
+			importer.ImportState(ctx, resource.ImportStateRequest{ID: "default"}, &okResp)
+			if okResp.Diagnostics.HasError() {
+				t.Errorf("singleton resource %s ImportState(%q) unexpected error: %v", typeName, "default", okResp.Diagnostics)
+			}
+			var importedID types.String
+			if diags := okResp.State.GetAttribute(ctx, path.Root("id"), &importedID); diags.HasError() || importedID.ValueString() != "default" {
+				t.Errorf("singleton resource %s ImportState(%q) state.id = %v (diags: %v), want default", typeName, "default", importedID, diags)
+			}
+		default:
+			for _, badID := range []string{"", "../x", "a/b"} {
+				var impResp resource.ImportStateResponse
+				importer.ImportState(ctx, resource.ImportStateRequest{ID: badID}, &impResp)
+				if !impResp.Diagnostics.HasError() {
+					t.Errorf("resource %s ImportState(%q) expected error, got none", typeName, badID)
+				}
+			}
+			schemaType := sResp.Schema.Type().TerraformType(ctx)
+			okResp := resource.ImportStateResponse{
+				State: tfsdk.State{
+					Schema: sResp.Schema,
+					Raw:    tftypes.NewValue(schemaType, nil),
+				},
+			}
+			importer.ImportState(ctx, resource.ImportStateRequest{ID: "ok-name"}, &okResp)
+			if okResp.Diagnostics.HasError() {
+				t.Errorf("resource %s ImportState(%q) unexpected error: %v", typeName, "ok-name", okResp.Diagnostics)
+			}
+			var importedName types.String
+			if diags := okResp.State.GetAttribute(ctx, path.Root("name"), &importedName); diags.HasError() || importedName.ValueString() != "ok-name" {
+				t.Errorf("resource %s ImportState(%q) state.name = %v (diags: %v), want ok-name", typeName, "ok-name", importedName, diags)
+			}
+		}
+
+		// Verify matching singular data source covers every resource attribute.
+		singularSchema, hasSingular := dsSchemas[typeName]
+		if !hasSingular {
+			t.Errorf("resource %s is missing singular data source data.%s", typeName, typeName)
+		} else {
+			for attrName := range sResp.Schema.Attributes {
+				if _, ok := singularSchema.Attributes[attrName]; !ok {
+					t.Errorf("data.%s missing resource attribute %q", typeName, attrName)
+				}
+			}
+		}
+
+		// Non-singleton resources must also provide a plural list data source.
+		if !isSingleton {
+			pluralShort := pluralizeResourceName(shortName)
+			pluralType := pMeta.TypeName + "_" + pluralShort
+			pluralListAttr := pluralShort
+			pluralSchema, hasPlural := dsSchemas[pluralType]
+			if !hasPlural {
+				t.Errorf("resource %s is missing plural data source data.%s", typeName, pluralType)
+			} else {
+				rawListAttr, ok := pluralSchema.Attributes[pluralListAttr]
+				if !ok {
+					t.Errorf("data.%s missing list attribute %q", pluralType, pluralListAttr)
+				} else if listNested, ok := rawListAttr.(dschema.ListNestedAttribute); !ok {
+					t.Errorf("data.%s.%s is %T, want ListNestedAttribute", pluralType, pluralListAttr, rawListAttr)
+				} else {
+					for attrName := range sResp.Schema.Attributes {
+						if _, ok := listNested.NestedObject.Attributes[attrName]; !ok {
+							t.Errorf("data.%s.%s[] missing resource attribute %q", pluralType, pluralListAttr, attrName)
+						}
+					}
+				}
+			}
+		}
+
+		// Verify spec, examples, and generated docs exist for every resource.
+		assertFileExists(t, root, "spec", "resources", shortName+".md")
+		assertFileExists(t, root, "examples", "resources", typeName, "resource.tf")
+		assertFileExists(t, root, "examples", "resources", typeName, "import.sh")
+		assertFileExists(t, root, "docs", "resources", shortName+".md")
+	}
+
+	// Verify internal/services/* directories match registered resources 1:1.
+	entries, err := os.ReadDir(filepath.Join(root, "internal", "services"))
+	if err != nil {
+		t.Fatalf("reading internal/services: %v", err)
+	}
+	var serviceDirs []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			serviceDirs = append(serviceDirs, entry.Name())
+		}
+	}
+	var registeredList []string
+	for name := range registeredResources {
+		registeredList = append(registeredList, name)
+	}
+	sort.Strings(serviceDirs)
+	sort.Strings(registeredList)
+	if strings.Join(serviceDirs, ",") != strings.Join(registeredList, ",") {
+		t.Errorf("internal/services directories %v do not match registered resources %v", serviceDirs, registeredList)
+	}
+}
+
+func pluralizeResourceName(name string) string {
+	if name == "" {
+		return name
+	}
+	parts := strings.Split(name, "_")
+	last := parts[len(parts)-1]
+	if len(last) >= 2 && strings.HasSuffix(last, "y") {
+		switch last[len(last)-2] {
+		case 'a', 'e', 'i', 'o', 'u':
+			last += "s"
+		default:
+			last = last[:len(last)-1] + "ies"
+		}
+	} else {
+		matched := false
+		for _, suffix := range []string{"s", "x", "z", "ch", "sh"} {
+			if strings.HasSuffix(last, suffix) {
+				last += "es"
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			last += "s"
+		}
+	}
+	parts[len(parts)-1] = last
+	return strings.Join(parts, "_")
+}
+
+func nonNullObjectValue(t tftypes.Type) tftypes.Value {
+	objType, ok := t.(tftypes.Object)
+	if !ok {
+		return tftypes.NewValue(t, tftypes.UnknownValue)
+	}
+	vals := make(map[string]tftypes.Value, len(objType.AttributeTypes))
+	for k, attrType := range objType.AttributeTypes {
+		vals[k] = tftypes.NewValue(attrType, nil)
+	}
+	return tftypes.NewValue(objType, vals)
+}

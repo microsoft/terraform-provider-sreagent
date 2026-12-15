@@ -1,0 +1,100 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+// Package {{.Snake}} implements the sreagent_{{.Snake}} resource and {{.Noun}} data sources.
+package {{.Snake}}
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
+)
+
+var (
+	_ datasource.DataSource              = (*{{.Pascal}}DataSource)(nil)
+	_ datasource.DataSourceWithConfigure = (*{{.Pascal}}DataSource)(nil)
+)
+
+// {{.Pascal}}DataSource reads a single {{.Noun}} by name from the SRE Agent data plane.
+type {{.Pascal}}DataSource struct {
+	client *client.Client
+}
+
+// NewDataSource constructs the sreagent_{{.Snake}} data source.
+func NewDataSource() datasource.DataSource {
+	return &{{.Pascal}}DataSource{}
+}
+
+func (d *{{.Pascal}}DataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_{{.Snake}}"
+}
+
+func {{.Camel}}DataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
+	nameAttr := dschema.StringAttribute{
+		Computed:            true,
+		MarkdownDescription: "Unique name of the {{.Noun}}.",
+	}
+	if nameRequired {
+		nameAttr = dschema.StringAttribute{
+			Required:            true,
+			MarkdownDescription: "Unique name of the {{.Noun}} to look up.",
+			Validators:          {{.Camel}}NameValidators(),
+		}
+	}
+
+	return map[string]dschema.Attribute{
+		"name": nameAttr,
+		"description": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Optional human-readable description of the {{.Noun}}.",
+		},
+	}
+}
+
+func (d *{{.Pascal}}DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = dschema.Schema{
+		MarkdownDescription: "Reads a single {{.Noun}} by name from the configured Azure SRE Agent data-plane instance.",
+		Attributes:          {{.Camel}}DataSourceAttributes(true),
+	}
+}
+
+func (d *{{.Pascal}}DataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if c := providerdata.ClientFromProviderData(req.ProviderData, "Data Source", &resp.Diagnostics); c != nil {
+		d.client = c
+	}
+}
+
+func (d *{{.Pascal}}DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var data {{.Pascal}}DataSourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := data.Name.ValueString()
+	tflog.Debug(ctx, "Reading SRE Agent {{.Noun}} data source", map[string]any{"name": name})
+
+	env, err := d.client.Get{{.Pascal}}(ctx, name)
+	if err != nil {
+		if client.IsNotFound(err) {
+			resp.Diagnostics.AddError(
+				"{{.TitlePascalNoun}} Not Found",
+				fmt.Sprintf("{{.TitleNoun}} %q was not found on endpoint %q.", name, d.client.Endpoint()),
+			)
+			return
+		}
+		resp.Diagnostics.AddError(
+			"Unable to Read {{.TitlePascalNoun}}",
+			err.Error(),
+		)
+		return
+	}
+
+	mapped := mapEnvelopeToDataSourceModel(env)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &mapped)...)
+}

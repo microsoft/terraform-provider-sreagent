@@ -1,0 +1,46 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - depguard
+    - errcheck
+    - gocritic
+    - govet
+    - ineffassign
+    - misspell
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+  settings:
+    depguard:
+      rules:
+        no-sdkv2:
+          list-mode: lax
+          deny:
+            - pkg: github.com/hashicorp/terraform-plugin-sdk/v2
+              desc: Use terraform-plugin-framework (protocol v6) instead of legacy terraform-plugin-sdk/v2.
+        no-http-in-services:
+          list-mode: lax
+          files:
+            - "**/internal/services/**"
+            - "!**/*_test.go"
+          deny:
+            - pkg: net/http
+              desc: Keep all HTTP transport logic inside internal/provider/client/; service packages must call typed *client.Client methods.
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

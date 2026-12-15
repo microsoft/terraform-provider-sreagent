@@ -1,0 +1,145 @@
+// Copyright Microsoft Corporation 2026
+// SPDX-License-Identifier: MIT
+
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func Test{{.PluralPascal}}Client_ListGetCreateUpdateDelete(t *testing.T) {
+	t.Parallel()
+
+	var stored map[string]any
+	var lastPutProps map[string]any
+	var putCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "{{.APIPath}}":
+			w.Header().Set("Content-Type", "application/json")
+			items := make([]any, 0, 1)
+			if stored != nil {
+				items = append(items, stored)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"value": items})
+		case r.URL.Path == "{{.APIPath}}/html404":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("<!DOCTYPE html><html><body>SPA fallback</body></html>"))
+		case r.URL.Path == "{{.APIPath}}/empty":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(" \n "))
+		case r.URL.Path == "{{.APIPath}}/example-{{.Kebab}}":
+			switch r.Method {
+			case http.MethodGet:
+				if stored == nil {
+					w.Header().Set("Content-Type", "application/problem+json")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(`{"title":"Not Found","status":404}`))
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(stored)
+			case http.MethodPut:
+				putCalls.Add(1)
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				if props, ok := body["properties"].(map[string]any); ok {
+					lastPutProps = props
+				}
+				stored = body
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(stored)
+			case http.MethodDelete:
+				if stored == nil {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				stored = nil
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				http.NotFound(w, r)
+			}
+		default:
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"title":"Not Found","status":404}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := New(Options{
+		Endpoint:      srv.URL,
+		TokenScope:    "https://azuresre.dev/.default",
+		RetryBackoffs: []time.Duration{time.Millisecond},
+		Credential:    &staticCredential{token: "t"},
+	})
+	if err != nil {
+		t.Fatalf("New() error: %v", err)
+	}
+
+	if _, err := c.Get{{.Pascal}}(context.Background(), "html404"); !errors.Is(err, ErrRouteUnavailable) || IsNotFound(err) {
+		t.Fatalf("Get{{.Pascal}}(html404) err = %v, want ErrRouteUnavailable", err)
+	}
+	if _, err := c.Get{{.Pascal}}(context.Background(), "empty"); err == nil || !strings.Contains(err.Error(), "empty response body") {
+		t.Fatalf("Get{{.Pascal}}(empty) err = %v, want empty response body error", err)
+	}
+
+	created, err := c.Create{{.Pascal}}(context.Background(), "example-{{.Kebab}}", {{.Pascal}}Properties{
+		Description: stringPtr("Initial description."),
+	})
+	if err != nil {
+		t.Fatalf("Create{{.Pascal}}() error: %v", err)
+	}
+	if created.Type != "{{.WireType}}" || created.Name != "example-{{.Kebab}}" {
+		t.Fatalf("unexpected created envelope: %+v", created)
+	}
+
+	beforePuts := putCalls.Load()
+	if _, err := c.Create{{.Pascal}}(context.Background(), "example-{{.Kebab}}", {{.Pascal}}Properties{}); !IsAlreadyExists(err) {
+		t.Fatalf("duplicate Create{{.Pascal}}() err = %v, want ErrAlreadyExists", err)
+	}
+	if putCalls.Load() != beforePuts {
+		t.Fatalf("duplicate Create{{.Pascal}}() issued PUT despite existing object")
+	}
+
+	stored["properties"].(map[string]any)["unmodeledServerKey"] = "keep-me"
+	stored["properties"].(map[string]any)["sourcePluginInstallation"] = "strip-me"
+
+	if _, err := c.Update{{.Pascal}}(context.Background(), "example-{{.Kebab}}", {{.Pascal}}Properties{
+		Description: stringPtr("Updated description."),
+	}); err != nil {
+		t.Fatalf("Update{{.Pascal}}() error: %v", err)
+	}
+	if _, ok := lastPutProps["unmodeledServerKey"]; !ok {
+		t.Fatalf("Update{{.Pascal}}() dropped unmodeled server key: %v", lastPutProps)
+	}
+	if _, leaked := lastPutProps["sourcePluginInstallation"]; leaked {
+		t.Fatalf("Update{{.Pascal}}() leaked ownership metadata into PUT payload")
+	}
+
+	items, err := c.List{{.PluralPascal}}(context.Background())
+	if err != nil || len(items) != 1 {
+		t.Fatalf("List{{.PluralPascal}}() = (%+v, %v), want 1 item", items, err)
+	}
+
+	if err := c.Delete{{.Pascal}}(context.Background(), "example-{{.Kebab}}"); err != nil {
+		t.Fatalf("first Delete{{.Pascal}}() error: %v", err)
+	}
+	if err := c.Delete{{.Pascal}}(context.Background(), "example-{{.Kebab}}"); err != nil {
+		t.Fatalf("second Delete{{.Pascal}}() should be idempotent, got: %v", err)
+	}
+}

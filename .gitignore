@@ -1,34 +1,76 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
+# Built binaries and debug artifacts
+terraform-provider-sreagent
+terraform-provider-sreagent.exe
+terraform-provider-sreagent_v*
 *.exe
-*.exe~
 *.dll
 *.so
 *.dylib
+bin/
+build/
+__debug_bin*
+*.prof
+*.pprof
 
-# Test binary, built with `go test -c`
-*.test
-
-# Code coverage profiles and other test artifacts
-*.out
-coverage.html
-coverage.txt
-coverage.xml
-*.coverprofile
-profile.cov
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
+# Go workspaces, test, and coverage artifacts
 go.work
 go.work.sum
+*.test
+*.out
+coverage.*
+.coverdata/
 
-# env file
+# GoReleaser output
+dist/
+
+# Terraform runtime and local files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.tfrc
+*.lock.info
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Secrets and signing keys
 .env
+.env.*
+*.env
+*.key
+*.pem
+*.crt
+*.pfx
+*.p12
+*.asc
+*.sig
 
-# Editor/IDE
-# .idea/
-# .vscode/
+# Local scratch, smoke test, and agent directories
+.smoke-test/
+.check-tmp/
+.providertool-tmp/
+.dev/
+_dev/
+testresults.*
+.github/copilot/settings.local.json
+.claude/settings.local.json
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.vs/
+*.iml
+*.swp
+*.log
+*.bak
