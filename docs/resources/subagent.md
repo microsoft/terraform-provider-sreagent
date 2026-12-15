@@ -26,6 +26,14 @@ resource "sreagent_subagent" "incident_investigator" {
     "RunAzCliReadCommands",
   ]
 
+  common_prompts = [
+    "citation-rules",
+  ]
+
+  connectors = [
+    "kusto-prod",
+  ]
+
   allowed_skills = [
     "incident-triage",
   ]
@@ -70,9 +78,10 @@ resource "sreagent_subagent" "incident_investigator" {
 - `allow_as_top_level_agent` (Boolean) Whether this agent can be invoked as a top-level agent. When omitted, adopts the server default.
 - `allow_parallel_tool_calls` (Boolean) Whether the subagent may invoke multiple tools in parallel. When omitted, adopts the server default.
 - `allowed_skills` (Set of String) Unordered set of skill names (`sreagent_skill.name`) that this subagent is permitted to use.
+- `common_prompts` (Set of String) Unordered set of common prompt names (`sreagent_common_prompt.name`) attached to the subagent. Referenced prompts must exist before creating or updating the subagent.
 - `common_tools` (Set of String) Unordered set of common tool names enabled for the subagent.
+- `connectors` (Set of String) Unordered set of connector names enabled for the subagent.
 - `enable_skills` (Boolean) Whether skills are enabled for this subagent. When omitted, adopts the server default.
-- `handoffs` (Set of String) Unordered set of other subagent names that this subagent may hand off work to.
 - `hooks` (Attributes) Optional per-subagent lifecycle hooks grouped by event (`start`, `pre_tool_use`, `post_tool_use`, and `stop`). Entries within each event execute in list order. Omit to clear all subagent hooks. (see [below for nested schema](#nestedatt--hooks))
 - `llm_model_name` (String) Optional LLM model name override for the subagent.
 - `mcp_tools` (Set of String) Unordered set of MCP tool names enabled for the subagent.

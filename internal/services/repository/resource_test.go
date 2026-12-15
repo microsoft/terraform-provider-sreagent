@@ -16,8 +16,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
@@ -28,6 +31,7 @@ func boolPtr(v bool) *bool       { return &v }
 
 type mockRepoRecord struct {
 	env           client.RepositoryEnvelope
+	storedFeeds   []client.RepositoryFeedCredential
 	unmodeled     map[string]json.RawMessage
 	getCountSince int
 }
@@ -303,10 +307,33 @@ func (m *mockRepoServer) handle(w http.ResponseWriter, r *http.Request) {
 		props.LastSuccessfulSync = nil
 		props.ErrorMessage = nil
 
-		unmodeled := make(map[string]json.RawMessage)
-		if rawFeeds, ok := rawEnv.Properties["feedCredentials"]; ok {
-			unmodeled["feedCredentials"] = rawFeeds
+		// Simulate live CodeRepoView semantics:
+		// - Omitting feedCredentials preserves stored feeds.
+		// - Sending feedCredentials=[] clears stored feeds.
+		// - Sending feed with empty pat preserves stored pat for the same feedUrl.
+		// - GET / PUT responses ALWAYS omit feedCredentials (null) for security!
+		var storedFeeds []client.RepositoryFeedCredential
+		if prev != nil {
+			storedFeeds = append(storedFeeds, prev.storedFeeds...)
 		}
+		if props.FeedCredentials != nil {
+			nextFeeds := make([]client.RepositoryFeedCredential, 0, len(*props.FeedCredentials))
+			for _, f := range *props.FeedCredentials {
+				if f.PAT == "" {
+					for _, old := range storedFeeds {
+						if strings.EqualFold(old.FeedURL, f.FeedURL) {
+							f.PAT = old.PAT
+							break
+						}
+					}
+				}
+				nextFeeds = append(nextFeeds, f)
+			}
+			storedFeeds = nextFeeds
+		}
+		props.FeedCredentials = nil
+
+		unmodeled := make(map[string]json.RawMessage)
 		if rawConn, ok := rawEnv.Properties["authConnectorName"]; ok {
 			unmodeled["authConnectorName"] = rawConn
 		}
@@ -317,6 +344,7 @@ func (m *mockRepoServer) handle(w http.ResponseWriter, r *http.Request) {
 				Type:       "CodeRepo",
 				Properties: props,
 			},
+			storedFeeds:   storedFeeds,
 			unmodeled:     unmodeled,
 			getCountSince: 0,
 		}
@@ -528,15 +556,18 @@ resource "sreagent_repository" "test" {
 					mock.mu.Lock()
 					defer mock.mu.Unlock()
 					rec := mock.repos["with-feeds"]
-					rec.unmodeled["feedCredentials"] = json.RawMessage(`[{"orgName":"contoso","feedUrl":"https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json","feedType":"NuGet","pat":"secret"}]`)
+					rec.unmodeled["authConnectorName"] = json.RawMessage(`"custom-conn"`)
 				},
 				Config: updateCfg,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("sreagent_repository.test", "description", "v2"),
 					func(_ *terraform.State) error {
 						props := mock.lastPutProps()
-						if _, ok := props["feedCredentials"]; !ok {
-							return fmt.Errorf("expected feedCredentials to be preserved in Update PUT, got %v", props)
+						if _, ok := props["authConnectorName"]; !ok {
+							return fmt.Errorf("expected unmodeled authConnectorName to be preserved in Update PUT, got %v", props)
+						}
+						if _, sentFeeds := props["feedCredentials"]; sentFeeds {
+							return fmt.Errorf("expected metadata-only Update PUT to omit feedCredentials key, got %v", props)
 						}
 						for _, leaked := range []string{"cloneStatus", "localPath", "latestCommit", "lastSuccessfulSync", "errorMessage"} {
 							if _, found := props[leaked]; found {
@@ -881,6 +912,238 @@ data "sreagent_repository" "missing" {
 				),
 			},
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Repository Not Found`)),
+		},
+	})
+}
+
+func assertNoRepoSecretInState(forbidden ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		raw, err := json.Marshal(s)
+		if err != nil {
+			return fmt.Errorf("marshaling state: %w", err)
+		}
+		text := string(raw)
+		for _, secret := range forbidden {
+			if strings.Contains(text, secret) {
+				return fmt.Errorf("write-only feed PAT leaked into Terraform state")
+			}
+		}
+		return nil
+	}
+}
+
+func TestUnit_RepositoryResource_WriteOnlyFeedCredentials(t *testing.T) {
+	t.Parallel()
+	mock := newMockRepoServer(t)
+
+	const (
+		nugetPatV1 = "feed_unit_nuget_secret_v1"
+		nugetPatV2 = "feed_unit_nuget_secret_v2"
+		npmPatV1   = "feed_unit_npm_secret_v1"
+	)
+
+	createCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_repository" "svc" {
+  name        = "svc-feeds"
+  url         = "https://github.com/contoso/svc-feeds"
+  description = "v1"
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 1
+    }
+  ]
+}
+`, mock.url(), nugetPatV1)
+
+	metaUpdateCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_repository" "svc" {
+  name        = "svc-feeds"
+  url         = "https://github.com/contoso/svc-feeds"
+  description = "v2 metadata only"
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 1
+    }
+  ]
+}
+`, mock.url(), nugetPatV1)
+
+	addAndRotateCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_repository" "svc" {
+  name        = "svc-feeds"
+  url         = "https://github.com/contoso/svc-feeds"
+  description = "v3 rotated and added npm"
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 2
+    },
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/web/npm/registry/"
+      feed_type      = "Npm"
+      pat_wo         = %q
+      pat_wo_version = 1
+    }
+  ]
+}
+`, mock.url(), nugetPatV2, npmPatV1)
+
+	clearFeedsCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_repository" "svc" {
+  name        = "svc-feeds"
+  url         = "https://github.com/contoso/svc-feeds"
+  description = "v4 cleared"
+}
+`, mock.url())
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockProviderFactories(),
+		Steps: []resource.TestStep{
+			// Create with NuGet feed: server omits feedCredentials on GET, yet Terraform state preserves
+			// non-secret metadata and keeps pat_wo strictly null.
+			{
+				Config: createCfg,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_repository.svc", tfjsonpath.New("feed_credentials").AtSliceIndex(0).AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.#", "1"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.0.org_name", "contoso"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.0.feed_type", "NuGet"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.0.source_name", "contoso-main"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.0.pat_wo_version", "1"),
+					resource.TestCheckNoResourceAttr("sreagent_repository.svc", "feed_credentials.0.pat_wo"),
+					assertNoRepoSecretInState(nugetPatV1, nugetPatV2, npmPatV1),
+					func(_ *terraform.State) error {
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						feeds := mock.repos["svc-feeds"].storedFeeds
+						if len(feeds) != 1 || feeds[0].PAT != nugetPatV1 {
+							return fmt.Errorf("expected server to store NuGet PAT v1, got %+v", feeds)
+						}
+						return nil
+					},
+				),
+			},
+			// Refresh / empty re-plan proves Read preserves non-secret metadata despite server omitting feedCredentials!
+			contract.EmptyPlanStep(createCfg),
+			// Metadata-only Update omits feedCredentials on PUT and preserves stored feed PAT on server.
+			{
+				Config: metaUpdateCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_repository.svc", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "description", "v2 metadata only"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.#", "1"),
+					assertNoRepoSecretInState(nugetPatV1, nugetPatV2, npmPatV1),
+					func(_ *terraform.State) error {
+						props := mock.lastPutProps()
+						if _, sent := props["feedCredentials"]; sent {
+							return fmt.Errorf("metadata-only update should omit feedCredentials on PUT, got %v", props)
+						}
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						feeds := mock.repos["svc-feeds"].storedFeeds
+						if len(feeds) != 1 || feeds[0].PAT != nugetPatV1 {
+							return fmt.Errorf("expected stored NuGet PAT v1 to remain preserved on server")
+						}
+						return nil
+					},
+				),
+			},
+			// Rotate NuGet PAT and add Npm feed.
+			{
+				Config: addAndRotateCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_repository.svc", plancheck.ResourceActionUpdate),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_repository.svc", tfjsonpath.New("feed_credentials").AtSliceIndex(0).AtMapKey("pat_wo"), knownvalue.Null()),
+					statecheck.ExpectKnownValue("sreagent_repository.svc", tfjsonpath.New("feed_credentials").AtSliceIndex(1).AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.#", "2"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.0.pat_wo_version", "2"),
+					resource.TestCheckResourceAttr("sreagent_repository.svc", "feed_credentials.1.feed_type", "Npm"),
+					assertNoRepoSecretInState(nugetPatV1, nugetPatV2, npmPatV1),
+					func(_ *terraform.State) error {
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						feeds := mock.repos["svc-feeds"].storedFeeds
+						if len(feeds) != 2 || feeds[0].PAT != nugetPatV2 || feeds[1].PAT != npmPatV1 {
+							return fmt.Errorf("expected rotated NuGet v2 and Npm v1 PATs on server, got %+v", feeds)
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(addAndRotateCfg),
+			// Clear feed_credentials: sends explicit feedCredentials=[].
+			{
+				Config: clearFeedsCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_repository.svc", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("sreagent_repository.svc", "feed_credentials.#"),
+					assertNoRepoSecretInState(nugetPatV1, nugetPatV2, npmPatV1),
+					func(_ *terraform.State) error {
+						props := mock.lastPutProps()
+						raw, ok := props["feedCredentials"]
+						if !ok || strings.TrimSpace(string(raw)) != "[]" {
+							return fmt.Errorf("expected explicit feedCredentials=[] on clear PUT, got %q", string(raw))
+						}
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						if len(mock.repos["svc-feeds"].storedFeeds) != 0 {
+							return fmt.Errorf("expected server storedFeeds to be cleared")
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(clearFeedsCfg),
 		},
 	})
 }

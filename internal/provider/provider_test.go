@@ -58,6 +58,7 @@ func TestProviderSchema(t *testing.T) {
 		"use_cli",
 		"use_dev_cli",
 		"use_msi",
+		"preview",
 	}
 
 	for _, name := range expectedAttrs {
@@ -179,6 +180,65 @@ func TestProviderConfigureSuccess(t *testing.T) {
 	if apiClient.UserAgent() != "terraform-provider-sreagent/1.2.3" {
 		t.Fatalf("UserAgent() = %q, want %q", apiClient.UserAgent(), "terraform-provider-sreagent/1.2.3")
 	}
+	if apiClient.PreviewEnabled() {
+		t.Fatal("PreviewEnabled() = true, want false by default")
+	}
+}
+
+func TestProviderConfigurePreviewOptIn(t *testing.T) {
+	t.Parallel()
+
+	t.Run("via SREAGENT_PREVIEW env var", func(t *testing.T) {
+		t.Parallel()
+
+		env := mapLookup(map[string]string{
+			providerconfig.EnvEndpoint: "https://sreagent.example.com",
+			providerconfig.EnvPreview:  "true",
+		})
+		p := NewWithCredential("1.0.0", stubCredential{}, env)()
+		var schemaResp provider.SchemaResponse
+		p.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+		raw := newProviderConfigValue(t, schemaResp.Schema, nil)
+		var cfgResp provider.ConfigureResponse
+		p.Configure(context.Background(), provider.ConfigureRequest{
+			Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
+		}, &cfgResp)
+		if cfgResp.Diagnostics.HasError() {
+			t.Fatalf("Configure() unexpected error: %v", cfgResp.Diagnostics)
+		}
+		apiClient := cfgResp.ResourceData.(*client.Client)
+		if !apiClient.PreviewEnabled() {
+			t.Fatal("PreviewEnabled() = false, want true when SREAGENT_PREVIEW=true")
+		}
+	})
+
+	t.Run("HCL preview=false overrides SREAGENT_PREVIEW=true", func(t *testing.T) {
+		t.Parallel()
+
+		env := mapLookup(map[string]string{
+			providerconfig.EnvEndpoint: "https://sreagent.example.com",
+			providerconfig.EnvPreview:  "true",
+		})
+		p := NewWithCredential("1.0.0", stubCredential{}, env)()
+		var schemaResp provider.SchemaResponse
+		p.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+		raw := newProviderConfigValue(t, schemaResp.Schema, map[string]tftypes.Value{
+			"preview": tftypes.NewValue(tftypes.Bool, false),
+		})
+		var cfgResp provider.ConfigureResponse
+		p.Configure(context.Background(), provider.ConfigureRequest{
+			Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
+		}, &cfgResp)
+		if cfgResp.Diagnostics.HasError() {
+			t.Fatalf("Configure() unexpected error: %v", cfgResp.Diagnostics)
+		}
+		apiClient := cfgResp.ResourceData.(*client.Client)
+		if apiClient.PreviewEnabled() {
+			t.Fatal("PreviewEnabled() = true, want false when HCL explicitly sets preview=false")
+		}
+	})
 }
 
 func TestConfigResolveEnvPrecedence(t *testing.T) {

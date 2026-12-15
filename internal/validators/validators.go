@@ -7,6 +7,8 @@ package validators
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"regexp"
 	"strings"
 	"unicode"
@@ -14,7 +16,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
-var extensionNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var (
+	extensionNamePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	lowercaseUUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	a2aOutgoingNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+	dnsLabelPattern        = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	nilUUIDString          = "00000000-0000-0000-0000-000000000000"
+	maxResourceIDLen       = 2048
+)
 
 // ValidateExtensionName verifies that value is a safe SRE Agent extension resource name
 // without path separators, traversal segments, or control characters.
@@ -99,4 +108,196 @@ func capitalizeWord(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// ValidateLowercaseUUID verifies that value is a non-nil lowercase canonical GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).
+func ValidateLowercaseUUID(value, field string) error {
+	if !lowercaseUUIDPattern.MatchString(value) || value == nilUUIDString {
+		return fmt.Errorf("%s %q must be a non-empty lowercase UUID (for example `11111111-1111-1111-1111-111111111111`)", field, value)
+	}
+	return nil
+}
+
+// LowercaseUUID returns a string validator enforcing ValidateLowercaseUUID.
+func LowercaseUUID(field string) validator.String {
+	return stringRuleValidator{
+		summary: fmt.Sprintf("Invalid %s", capitalizeWord(field)),
+		desc:    fmt.Sprintf("value must be a non-empty lowercase UUID for %s", field),
+		check: func(v string) error {
+			return ValidateLowercaseUUID(v, field)
+		},
+	}
+}
+
+// ValidateA2ACallerKey verifies the canonical incoming A2A caller key (<lowercase_tenant_uuid>_<lowercase_object_uuid>).
+func ValidateA2ACallerKey(value string) error {
+	if len(value) != 73 || value[36] != '_' {
+		return fmt.Errorf("A2A incoming connection caller key %q must be `<lowercase_tenant_id>_<lowercase_object_id>`", value)
+	}
+	if err := ValidateLowercaseUUID(value[:36], "tenant_id"); err != nil {
+		return fmt.Errorf("A2A incoming connection caller key %q: %w", value, err)
+	}
+	if err := ValidateLowercaseUUID(value[37:], "object_id"); err != nil {
+		return fmt.Errorf("A2A incoming connection caller key %q: %w", value, err)
+	}
+	return nil
+}
+
+// A2ACallerKey returns a string validator enforcing ValidateA2ACallerKey.
+func A2ACallerKey() validator.String {
+	return stringRuleValidator{
+		summary: "Invalid A2A Incoming Connection Key",
+		desc:    "value must be `<lowercase_tenant_id>_<lowercase_object_id>`",
+		check:   ValidateA2ACallerKey,
+	}
+}
+
+// ValidateA2AOutgoingName verifies that value matches the server's outgoing connection name pattern (^[A-Za-z0-9_-]{1,128}$).
+func ValidateA2AOutgoingName(value string) error {
+	if !a2aOutgoingNamePattern.MatchString(value) {
+		return fmt.Errorf("A2A outgoing connection name %q must contain 1 to 128 ASCII letters, digits, underscores, or hyphens", value)
+	}
+	return nil
+}
+
+// A2AOutgoingName returns a string validator enforcing ValidateA2AOutgoingName.
+func A2AOutgoingName() validator.String {
+	return stringRuleValidator{
+		summary: "Invalid A2A Outgoing Connection Name",
+		desc:    "value must contain 1 to 128 ASCII letters, digits, underscores, or hyphens",
+		check:   ValidateA2AOutgoingName,
+	}
+}
+
+// ValidateA2AAgentCardURL verifies that value is an absolute HTTPS DNS URL on the default port
+// without credentials, fragments, backslashes, control characters, or dot traversal segments.
+func ValidateA2AAgentCardURL(value string) error {
+	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\\') {
+		return fmt.Errorf("agent_card_url %q must be a valid absolute HTTPS DNS URL", value)
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return fmt.Errorf("agent_card_url %q must not contain whitespace or control characters", value)
+		}
+	}
+	u, err := url.Parse(value)
+	if err != nil || !u.IsAbs() || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Port() != "" {
+		return fmt.Errorf("agent_card_url %q must be an absolute HTTPS URL on the default port without credentials or fragments", value)
+	}
+	host := u.Hostname()
+	if host == "" || net.ParseIP(host) != nil {
+		return fmt.Errorf("agent_card_url %q must target a DNS hostname", value)
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return fmt.Errorf("agent_card_url %q must use a fully qualified DNS hostname", value)
+	}
+	for _, label := range labels {
+		if !dnsLabelPattern.MatchString(label) {
+			return fmt.Errorf("agent_card_url %q contains an invalid DNS label %q", value, label)
+		}
+	}
+	decodedPath, err := url.PathUnescape(u.EscapedPath())
+	if err != nil {
+		return fmt.Errorf("agent_card_url %q has an invalid URL path: %w", value, err)
+	}
+	for _, seg := range strings.FieldsFunc(decodedPath, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if seg == "." || seg == ".." {
+			return fmt.Errorf("agent_card_url %q must not contain dot traversal path segments", value)
+		}
+	}
+	return nil
+}
+
+// A2AAgentCardURL returns a string validator enforcing ValidateA2AAgentCardURL.
+func A2AAgentCardURL() validator.String {
+	return stringRuleValidator{
+		summary: "Invalid Agent Card URL",
+		desc:    "value must be an absolute HTTPS DNS URL on the default port without credentials, fragments, or dot traversal segments",
+		check:   ValidateA2AAgentCardURL,
+	}
+}
+
+// ValidateA2AManagedIdentityReference verifies an Azure managed identity resource ID against the
+// runtime's A2AConnectionPolicy.IsValidManagedIdentityReference rules.
+func ValidateA2AManagedIdentityReference(miType, resourceID string) error {
+	if miType != "systemAssigned" && miType != "userAssigned" {
+		return fmt.Errorf("managed_identity_reference.type %q must be `systemAssigned` or `userAssigned`", miType)
+	}
+	if strings.TrimSpace(resourceID) == "" || len(resourceID) > maxResourceIDLen {
+		return fmt.Errorf("managed_identity_reference.resource_id must be a non-empty Azure resource ID of at most %d characters", maxResourceIDLen)
+	}
+	for _, r := range resourceID {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("?#%\\", r) {
+			return fmt.Errorf("managed_identity_reference.resource_id %q contains invalid characters", resourceID)
+		}
+	}
+	segments := strings.Split(resourceID, "/")
+	if len(segments) < 9 || len(segments)%2 != 1 || segments[0] != "" {
+		return fmt.Errorf("managed_identity_reference.resource_id %q must be a valid Azure resource ID", resourceID)
+	}
+	if !strings.EqualFold(segments[1], "subscriptions") ||
+		ValidateLowercaseUUID(strings.ToLower(segments[2]), "subscription ID") != nil ||
+		!strings.EqualFold(segments[3], "resourceGroups") ||
+		!strings.EqualFold(segments[5], "providers") {
+		return fmt.Errorf("managed_identity_reference.resource_id %q must start with `/subscriptions/<subscription_id>/resourceGroups/<rg>/providers/...`", resourceID)
+	}
+	for _, seg := range segments[1:] {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("managed_identity_reference.resource_id %q contains empty or traversal path segments", resourceID)
+		}
+	}
+	if miType == "userAssigned" {
+		if len(segments) != 9 ||
+			!strings.EqualFold(segments[6], "Microsoft.ManagedIdentity") ||
+			!strings.EqualFold(segments[7], "userAssignedIdentities") {
+			return fmt.Errorf("managed_identity_reference.resource_id %q must reference a `Microsoft.ManagedIdentity/userAssignedIdentities` resource when type is `userAssigned`", resourceID)
+		}
+	}
+	return nil
+}
+
+// ValidateA2ADisplayName verifies an optional caller display name (max 128 characters, no control chars or line separators).
+func ValidateA2ADisplayName(value string) error {
+	if len([]rune(value)) > 128 || len(value) > 128 {
+		return fmt.Errorf("caller_display_name must be at most 128 characters")
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return fmt.Errorf("caller_display_name must not contain line breaks or control characters")
+		}
+	}
+	return nil
+}
+
+// A2ADisplayName returns a string validator enforcing ValidateA2ADisplayName.
+func A2ADisplayName() validator.String {
+	return stringRuleValidator{
+		summary: "Invalid Caller Display Name",
+		desc:    "value must be at most 128 characters without line breaks or control characters",
+		check:   ValidateA2ADisplayName,
+	}
+}
+
+type stringRuleValidator struct {
+	summary string
+	desc    string
+	check   func(string) error
+}
+
+func (v stringRuleValidator) Description(_ context.Context) string {
+	return v.desc
+}
+
+func (v stringRuleValidator) MarkdownDescription(_ context.Context) string {
+	return v.desc
+}
+
+func (v stringRuleValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if err := v.check(req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, v.summary, err.Error())
+	}
 }

@@ -50,8 +50,9 @@ type SubagentProperties struct {
 	Tools                  []string       `json:"tools"`
 	MCPTools               []string       `json:"mcpTools"`
 	CommonTools            []string       `json:"commonTools"`
+	CommonPrompts          []string       `json:"commonPrompts"`
+	Connectors             []string       `json:"connectors"`
 	AllowedSkills          []string       `json:"allowedSkills"`
-	Handoffs               []string       `json:"handoffs"`
 	AllowParallelToolCalls *bool          `json:"allowParallelToolCalls,omitempty"`
 	AllowAsSubagent        *bool          `json:"allowAsSubagent,omitempty"`
 	AllowAsTopLevelAgent   *bool          `json:"allowAsTopLevelAgent,omitempty"`
@@ -93,11 +94,14 @@ func (c *Client) subagents() extensionClient[SubagentProperties] {
 			if p.CommonTools == nil {
 				p.CommonTools = []string{}
 			}
+			if p.CommonPrompts == nil {
+				p.CommonPrompts = []string{}
+			}
+			if p.Connectors == nil {
+				p.Connectors = []string{}
+			}
 			if p.AllowedSkills == nil {
 				p.AllowedSkills = []string{}
-			}
-			if p.Handoffs == nil {
-				p.Handoffs = []string{}
 			}
 			if p.Hooks != nil {
 				if p.Hooks.IsEmpty() {

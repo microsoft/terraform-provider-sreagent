@@ -14,7 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
@@ -196,6 +199,81 @@ resource "sreagent_plugin_marketplace" "test" {
 				}
 			}
 			return nil
+		},
+	})
+}
+
+func TestAcc_PluginMarketplaceResource_HostDefaultCredentials(t *testing.T) {
+	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	name := "tfacc-mp-cred-" + suffix
+
+	cfgHostDefault := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_plugin_marketplace" "test" {
+  name        = %q
+  source_type = "github"
+  source_url  = "github/plugin-marketplace-starter"
+  description = "Acceptance test with explicit host-default credentials."
+
+  credentials = {
+    auth_method = "host-default"
+  }
+}
+
+data "sreagent_plugin_marketplace" "read" {
+  name       = sreagent_plugin_marketplace.test.name
+  depends_on = [sreagent_plugin_marketplace.test]
+}
+`, name)
+
+	cfgCleared := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_plugin_marketplace" "test" {
+  name        = %q
+  source_type = "github"
+  source_url  = "github/plugin-marketplace-starter"
+  description = "Acceptance test with credentials block omitted."
+}
+`, name)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProviderFactories(),
+		CheckDestroy: func(_ *terraform.State) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			apiClient, err := newAccClient(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = apiClient.GetPluginMarketplace(ctx, name)
+			if err == nil {
+				return fmt.Errorf("plugin marketplace %q still exists after destroy", name)
+			}
+			if !client.IsNotFound(err) {
+				return err
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: cfgHostDefault,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_plugin_marketplace.test", tfjsonpath.New("credentials").AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.test", "credentials.auth_method", "host-default"),
+					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.read", "credentials.auth_method", "host-default"),
+				),
+			},
+			contract.EmptyPlanStep(cfgHostDefault),
+			{
+				Config: cfgCleared,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.test", "credentials.auth_method"),
+			},
+			contract.EmptyPlanStep(cfgCleared),
 		},
 	})
 }

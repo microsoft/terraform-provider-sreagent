@@ -16,6 +16,15 @@ type PluginMarketplaceOwner struct {
 	Email *string `json:"email,omitempty"`
 }
 
+// PluginMarketplaceCredentials holds optional per-marketplace Git credential override settings.
+// On PUT, omitting Credentials (nil) preserves any stored PAT; sending AuthMethod="host-default"
+// explicitly clears a stored PAT; sending AuthMethod="pat" with a non-empty PAT sets or rotates it.
+// On GET, the server always redacts PAT (empty/omitted).
+type PluginMarketplaceCredentials struct {
+	AuthMethod string `json:"authMethod"`
+	PAT        string `json:"pat,omitempty"`
+}
+
 // PluginMarketplaceAuthenticationConnection holds read-only host connection health metadata
 // returned by the server for a plugin marketplace.
 type PluginMarketplaceAuthenticationConnection struct {
@@ -38,10 +47,11 @@ type PluginMarketplaceAuthentication struct {
 // PluginMarketplaceProperties holds the configuration, read-only runtime status, and optional
 // ownership markers of a connected plugin marketplace.
 type PluginMarketplaceProperties struct {
-	SourceType  string                  `json:"sourceType"`
-	SourceURL   string                  `json:"sourceUrl"`
-	Description *string                 `json:"description,omitempty"`
-	Owner       *PluginMarketplaceOwner `json:"owner,omitempty"`
+	SourceType  string                        `json:"sourceType"`
+	SourceURL   string                        `json:"sourceUrl"`
+	Description *string                       `json:"description,omitempty"`
+	Owner       *PluginMarketplaceOwner       `json:"owner,omitempty"`
+	Credentials *PluginMarketplaceCredentials `json:"credentials,omitempty"`
 
 	// Server-owned read-only runtime fields. Modeled here so Update's unmodeled-property merge
 	// does not copy stale async clone or connection health state back into outgoing PUT payloads,

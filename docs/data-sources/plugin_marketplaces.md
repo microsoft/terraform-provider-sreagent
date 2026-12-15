@@ -37,11 +37,20 @@ Read-Only:
 - `authentication_provider` (String) Connected host authentication provider reported by the agent (for example `gitHub` or `azureDevOps`), or null when unset.
 - `clone_operation_id` (String) Identifier of the latest background Git clone operation reported by the agent.
 - `clone_status` (String) Point-in-time Git clone status reported by the agent (for example `Cloning`, `Ready`, or `Failed`).
+- `credentials` (Attributes) Read-only per-marketplace credential metadata reported by the agent, or null when unset. Never exposes stored tokens. (see [below for nested schema](#nestedatt--plugin_marketplaces--credentials))
 - `description` (String) Optional human-readable description of the plugin marketplace.
 - `name` (String) Unique name of the plugin marketplace.
 - `owner` (Attributes) Optional owner metadata for the plugin marketplace, or null when unset. (see [below for nested schema](#nestedatt--plugin_marketplaces--owner))
 - `source_type` (String) Plugin marketplace source type (`github` or `git-url`).
 - `source_url` (String) Git repository location (`owner/repo` shorthand or `https://` clone URL).
+
+<a id="nestedatt--plugin_marketplaces--credentials"></a>
+### Nested Schema for `plugin_marketplaces.credentials`
+
+Read-Only:
+
+- `auth_method` (String) Configured per-marketplace credential mode (`host-default` or `pat`).
+
 
 <a id="nestedatt--plugin_marketplaces--owner"></a>
 ### Nested Schema for `plugin_marketplaces.owner`

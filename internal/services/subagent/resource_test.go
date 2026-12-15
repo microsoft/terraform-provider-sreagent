@@ -254,9 +254,10 @@ func (m *mockSubagentServer) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// Record whether unmodeled portal/CLI properties (such as "connectors" or "permissions") were sent on PUT.
+		// Record whether unmodeled server properties (such as grandfathered "handoffs" / "agentsAsTools",
+		// "instructionsOverride", "customExtensionMeta", or "permissions") were sent on PUT.
 		newExtras := make(map[string]json.RawMessage)
-		for _, extraKey := range []string{"connectors", "permissions"} {
+		for _, extraKey := range []string{"handoffs", "agentsAsTools", "instructionsOverride", "customExtensionMeta", "permissions"} {
 			if val, ok := rawBody.Properties[extraKey]; ok {
 				newExtras[extraKey] = val
 			}
@@ -324,7 +325,6 @@ resource "sreagent_subagent" "investigator" {
   mcp_tools                 = ["kusto_query"]
   common_tools              = ["SearchDocs"]
   allowed_skills            = ["incident-triage", "deployment-correlation"]
-  handoffs                  = ["remediation-advisor"]
   allow_parallel_tool_calls = false
   allow_as_top_level_agent  = false
   enable_skills             = true
@@ -366,7 +366,6 @@ resource "sreagent_subagent" "investigator" {
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "mcp_tools.#", "1"),
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "common_tools.#", "1"),
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "allowed_skills.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "handoffs.#", "1"),
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "allow_parallel_tool_calls", "false"),
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "allow_as_top_level_agent", "false"),
 			resource.TestCheckResourceAttr("sreagent_subagent.investigator", "llm_model_name", "gpt-4.1"),
@@ -673,7 +672,8 @@ resource "sreagent_subagent" "portal" {
 			},
 			{
 				PreConfig: func() {
-					srv.setUnmodeledProp("portal-subagent", "connectors", json.RawMessage(`["kusto-connector"]`))
+					srv.setUnmodeledProp("portal-subagent", "instructionsOverride", json.RawMessage(`"override-template"`))
+					srv.setUnmodeledProp("portal-subagent", "customExtensionMeta", json.RawMessage(`{"owner":"platform"}`))
 					srv.setUnmodeledProp("portal-subagent", "permissions", json.RawMessage(`{"allow":["ReadFile"]}`))
 				},
 				Config: updatedCfg,
@@ -685,13 +685,185 @@ resource "sreagent_subagent" "portal" {
 		},
 	})
 
-	connectorsRaw, ok := srv.getUnmodeledProp("portal-subagent", "connectors")
-	if !ok || !strings.Contains(string(connectorsRaw), "kusto-connector") {
-		t.Fatalf("expected unmodeled connectors property to survive Terraform update, got ok=%v raw=%s", ok, string(connectorsRaw))
+	overrideRaw, ok := srv.getUnmodeledProp("portal-subagent", "instructionsOverride")
+	if !ok || !strings.Contains(string(overrideRaw), "override-template") {
+		t.Fatalf("expected unmodeled instructionsOverride property to survive Terraform update, got ok=%v raw=%s", ok, string(overrideRaw))
+	}
+	metaRaw, ok := srv.getUnmodeledProp("portal-subagent", "customExtensionMeta")
+	if !ok || !strings.Contains(string(metaRaw), "platform") {
+		t.Fatalf("expected unmodeled customExtensionMeta property to survive Terraform update, got ok=%v raw=%s", ok, string(metaRaw))
 	}
 	permissionsRaw, ok := srv.getUnmodeledProp("portal-subagent", "permissions")
 	if !ok || !strings.Contains(string(permissionsRaw), "ReadFile") {
 		t.Fatalf("expected unmodeled permissions property to survive Terraform update, got ok=%v raw=%s", ok, string(permissionsRaw))
+	}
+}
+
+func TestUnit_SubagentResource_UpdatePreservesGrandfatheredHandoffsAndAgentsAsTools(t *testing.T) {
+	srv := newMockSubagentServer(t)
+
+	initialCfg := providerBlock(srv.url()) + `
+resource "sreagent_subagent" "legacy" {
+  name                = "legacy-subagent"
+  instructions        = "Initial instructions long enough to satisfy the minimum 50 character validation."
+  handoff_description = "Initial handoff description."
+}
+`
+
+	updatedCfg := providerBlock(srv.url()) + `
+resource "sreagent_subagent" "legacy" {
+  name                = "legacy-subagent"
+  instructions        = "Updated instructions long enough to satisfy the minimum 50 character validation."
+  handoff_description = "Updated handoff description."
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: initialCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_subagent.legacy", "name", "legacy-subagent"),
+			},
+			{
+				PreConfig: func() {
+					srv.setUnmodeledProp("legacy-subagent", "handoffs", json.RawMessage(`["legacy-target"]`))
+					srv.setUnmodeledProp("legacy-subagent", "agentsAsTools", json.RawMessage(`[{"agentName":"legacy-helper","toolName":"help","toolDescription":"Legacy helper"}]`))
+				},
+				Config: updatedCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_subagent.legacy", "handoff_description", "Updated handoff description."),
+			},
+		},
+	})
+
+	handoffsRaw, ok := srv.getUnmodeledProp("legacy-subagent", "handoffs")
+	if !ok || !strings.Contains(string(handoffsRaw), "legacy-target") {
+		t.Fatalf("expected grandfathered unmodeled handoffs property to survive Terraform update, got ok=%v raw=%s", ok, string(handoffsRaw))
+	}
+	agentsAsToolsRaw, ok := srv.getUnmodeledProp("legacy-subagent", "agentsAsTools")
+	if !ok || !strings.Contains(string(agentsAsToolsRaw), "legacy-helper") {
+		t.Fatalf("expected grandfathered unmodeled agentsAsTools property to survive Terraform update, got ok=%v raw=%s", ok, string(agentsAsToolsRaw))
+	}
+}
+
+func TestUnit_SubagentResource_V2DeclarativeFieldsLifecycleAndClear(t *testing.T) {
+	srv := newMockSubagentServer(t)
+
+	createCfg := providerBlock(srv.url()) + `
+resource "sreagent_subagent" "v2" {
+  name                = "v2-investigator"
+  instructions        = "You are a V2 declarative subagent specialist. Inspect Azure resources with read-only tools and report findings."
+  handoff_description = "Use for V2 declarative field lifecycle tests."
+  common_prompts      = ["citation-rules"]
+  connectors          = ["kusto-prod"]
+}
+`
+
+	updateCfg := providerBlock(srv.url()) + `
+resource "sreagent_subagent" "v2" {
+  name                = "v2-investigator"
+  instructions        = "You are a V2 declarative subagent specialist. Inspect Azure resources with read-only tools and report findings."
+  handoff_description = "Use for V2 declarative field lifecycle tests."
+  common_prompts      = ["citation-rules", "escalation-format"]
+  connectors          = ["kusto-prod", "metrics-prod"]
+}
+`
+
+	clearCfg := providerBlock(srv.url()) + `
+resource "sreagent_subagent" "v2" {
+  name                = "v2-investigator"
+  instructions        = "You are a V2 declarative subagent specialist. Inspect Azure resources with read-only tools and report findings."
+  handoff_description = "Use for V2 declarative field lifecycle tests."
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: createCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_subagent.v2", "common_prompts.#", "1"),
+					resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "common_prompts.*", "citation-rules"),
+					resource.TestCheckResourceAttr("sreagent_subagent.v2", "connectors.#", "1"),
+					resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "connectors.*", "kusto-prod"),
+				),
+			},
+			contract.EmptyPlanStep(createCfg),
+			contract.ExpectActionStep(updateCfg, "sreagent_subagent.v2", plancheck.ResourceActionUpdate,
+				resource.TestCheckResourceAttr("sreagent_subagent.v2", "common_prompts.#", "2"),
+				resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "common_prompts.*", "escalation-format"),
+				resource.TestCheckResourceAttr("sreagent_subagent.v2", "connectors.#", "2"),
+				resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "connectors.*", "metrics-prod"),
+			),
+			contract.EmptyPlanStep(updateCfg),
+			{
+				ResourceName:                         "sreagent_subagent.v2",
+				ImportState:                          true,
+				ImportStateId:                        "v2-investigator",
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "name",
+			},
+			// Clearing optional V2 set fields removes them in place on the server and yields an empty follow-up plan.
+			contract.ExpectActionStep(clearCfg, "sreagent_subagent.v2", plancheck.ResourceActionUpdate,
+				resource.TestCheckNoResourceAttr("sreagent_subagent.v2", "common_prompts"),
+				resource.TestCheckNoResourceAttr("sreagent_subagent.v2", "connectors"),
+				func(_ *terraform.State) error {
+					env, ok := srv.get("v2-investigator")
+					if !ok {
+						return fmt.Errorf("expected v2-investigator to exist after clearing")
+					}
+					if len(env.Properties.CommonPrompts) != 0 || len(env.Properties.Connectors) != 0 {
+						return fmt.Errorf("expected cleared V2 properties on server, got %+v", env.Properties)
+					}
+					return nil
+				},
+			),
+			contract.EmptyPlanStep(clearCfg),
+		},
+	})
+}
+
+func TestUnit_SubagentResource_V2DeclarativeFieldsValidation(t *testing.T) {
+	srv := newMockSubagentServer(t)
+
+	base := func(extraHCL string) string {
+		return providerBlock(srv.url()) + fmt.Sprintf(`
+resource "sreagent_subagent" "invalid" {
+  name                = "invalid-v2-subagent"
+  instructions        = "Subagent instructions long enough to satisfy the minimum 50 character validation."
+  handoff_description = "Tests V2 declarative field validation."
+%s
+}
+`, extraHCL)
+	}
+
+	cases := []struct {
+		name      string
+		extraHCL  string
+		wantError string
+	}{
+		{
+			name:      "blank common_prompts element",
+			extraHCL:  `  common_prompts = ["  "]`,
+			wantError: `Invalid Blank Value`,
+		},
+		{
+			name:      "blank connectors element",
+			extraHCL:  `  connectors = [""]`,
+			wantError: `Invalid Blank Value`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testProviderFactories(),
+				Steps: []resource.TestStep{
+					contract.ExpectErrorStep(base(tc.extraHCL), regexp.MustCompile(tc.wantError)),
+				},
+			})
+		})
 	}
 }
 
@@ -1017,8 +1189,9 @@ func TestUnit_SubagentDataSources(t *testing.T) {
 			HandoffDescription:     "Alpha handoff description",
 			Tools:                  []string{"RunAzCliReadCommands", "ReadFile"},
 			MCPTools:               []string{"kusto_query"},
+			CommonPrompts:          []string{"citation-rules"},
+			Connectors:             []string{"kusto-prod"},
 			AllowedSkills:          []string{"incident-triage"},
-			Handoffs:               []string{"zeta-agent"},
 			AllowParallelToolCalls: boolPtr(true),
 			AllowAsSubagent:        boolPtr(true),
 			AllowAsTopLevelAgent:   boolPtr(false),
@@ -1066,8 +1239,11 @@ data "sreagent_subagents" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "handoff_description", "Alpha handoff description"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "tools.#", "2"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "mcp_tools.#", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "common_prompts.#", "1"),
+					resource.TestCheckTypeSetElemAttr("data.sreagent_subagent.one", "common_prompts.*", "citation-rules"),
+					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "connectors.#", "1"),
+					resource.TestCheckTypeSetElemAttr("data.sreagent_subagent.one", "connectors.*", "kusto-prod"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "allowed_skills.#", "1"),
-					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "handoffs.#", "1"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "allow_parallel_tool_calls", "true"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "allow_as_top_level_agent", "false"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "enable_skills", "true"),
@@ -1083,9 +1259,13 @@ data "sreagent_subagents" "all" {}
 					// sreagent_subagents returns deterministically sorted list by name.
 					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.#", "2"),
 					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.name", "alpha-agent"),
+					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.common_prompts.#", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.connectors.#", "1"),
 					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.hooks.pre_tool_use.#", "1"),
 					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.hooks.stop.#", "1"),
 					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.name", "zeta-agent"),
+					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.common_prompts.#", "0"),
+					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.connectors.#", "0"),
 					resource.TestCheckNoResourceAttr("data.sreagent_subagents.all", "subagents.1.hooks"),
 				),
 			},

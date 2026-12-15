@@ -10,6 +10,16 @@ const repositoriesBasePath = "/api/v2/repos"
 // RepositoryEnvelope represents the top-level code repository resource envelope on the SRE Agent data plane.
 type RepositoryEnvelope = ExtensionEnvelope[RepositoryProperties]
 
+// RepositoryFeedCredential holds package feed credential configuration for a code repository.
+// GET /api/v2/repos/{name} always omits feedCredentials for security.
+type RepositoryFeedCredential struct {
+	OrgName    string  `json:"orgName"`
+	FeedURL    string  `json:"feedUrl"`
+	FeedType   string  `json:"feedType"`
+	SourceName *string `json:"sourceName,omitempty"`
+	PAT        string  `json:"pat"`
+}
+
 // RepositoryProperties holds the configuration, read-only runtime status, and optional ownership markers
 // of a connected code repository.
 type RepositoryProperties struct {
@@ -19,6 +29,10 @@ type RepositoryProperties struct {
 	Branch              *string  `json:"branch,omitempty"`
 	SparseCheckoutPaths []string `json:"sparseCheckoutPaths"`
 	AutoRegisterSkills  *bool    `json:"autoRegisterSkills,omitempty"`
+
+	// Pointer to slice distinguishes omitted (nil -> preserve stored feed credentials on server)
+	// from explicit empty slice (&[]RepositoryFeedCredential{} -> clear stored feed credentials).
+	FeedCredentials *[]RepositoryFeedCredential `json:"feedCredentials,omitempty"`
 
 	// Server-owned read-only runtime fields. Modeled here so Update's unmodeled-property merge
 	// does not copy stale async clone state back into outgoing PUT payloads, while still allowing

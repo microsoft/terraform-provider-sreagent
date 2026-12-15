@@ -52,6 +52,7 @@ const (
 	EnvUseMSI                            = "SREAGENT_USE_MSI"
 	EnvArmUseMSI                         = "ARM_USE_MSI"
 	EnvTokenScope                        = "SREAGENT_TOKEN_SCOPE"
+	EnvPreview                           = "SREAGENT_PREVIEW"
 )
 
 // EnvLookup resolves an environment variable value, matching os.LookupEnv.

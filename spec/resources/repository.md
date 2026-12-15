@@ -9,17 +9,22 @@ Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
 in [README.md](README.md).
 
-## Authentication Prerequisites and Deferred Fields
+## Authentication Prerequisites and Write-Only Feed Credentials
 
 - **Host and organization credentials:** Private repositories require host or
-  organization credentials (such as GitHub OAuth/PAT or Azure DevOps
-  organization authentication) to be configured on the agent before the
+  organization credentials (such as `sreagent_github_auth` or
+  `sreagent_azure_devops_auth`) to be configured on the agent before the
   background Git clone can succeed. Public repositories clone without host
   credentials.
-- **Deferred `feedCredentials`:** Package feed credentials (`feedCredentials`
-  containing secret PATs) are deferred for v0.1. Because `extensionClient.Update`
-  merges unmodeled server keys on `PUT`, any `feedCredentials` configured out
-  of band are preserved automatically during Terraform updates.
+- **Write-only `feed_credentials` (Terraform 1.11+):** Each element configures
+  an Azure DevOps package feed (`NuGet`, `Npm`, or `Pip`) using `pat_wo`
+  (`WriteOnly: true`) paired with `pat_wo_version` (`>= 1`) so PATs are never
+  written to Terraform plan or state. Because `GET /api/v2/repos/{name}`
+  intentionally omits `feedCredentials` (`null`) for security, the provider
+  preserves non-secret feed metadata and `pat_wo_version` from prior Terraform
+  state on `Read`, omits `feedCredentials` on metadata-only `Update` calls,
+  sends `pat: ""` for unchanged feeds when a sibling feed changes, and sends
+  `feedCredentials: []` when clearing all feed credentials.
 
 ## Data-Plane API Routes
 
@@ -57,6 +62,7 @@ in [README.md](README.md).
 | `branch` | `string` | Optional | None | Non-blank | Git branch to check out; omit for the default branch. Cleared in-place by sending `""`. |
 | `sparse_checkout_paths` | `set(string)` | Optional | None | Non-blank elements | Repository-relative paths for Git sparse checkout. Mutually exclusive with `auto_register_skills = true`. Cleared in-place by sending `[]`. |
 | `auto_register_skills` | `bool` | Optional, Computed | Default `false` | Mutually exclusive with non-empty `sparse_checkout_paths` | Static constant default. |
+| `feed_credentials` | `list(object({ org_name = string, feed_url = string, feed_type = string, source_name = optional(string), pat_wo = optional(string), pat_wo_version = int64 }))` | Optional | None | HTTPS `feed_url`, `feed_type` in `NuGet`/`Npm`/`Pip`, `pat_wo` is `WriteOnly`, `pat_wo_version >= 1` | Non-secret metadata preserved from state on `Read` because server `GET` omits `feedCredentials`. Cleared in-place by sending `[]`. |
 
 Volatile async clone and scan fields (`cloneStatus`, `localPath`,
 `latestCommit`, `lastSuccessfulSync`, `errorMessage`, `scanStatus`,
@@ -67,8 +73,9 @@ schema so background Git cloning never causes drift on a subsequent
 ## Data Source Schemas
 
 - **`data.sreagent_repository`:** `name` (Required), Computed attributes
-  covering every resource attribute above, plus point-in-time read-only status
-  attributes: `clone_status`, `local_path`, `latest_commit`,
+  covering every non-write-only resource attribute above (`feed_credentials` is
+  omitted because the server never returns it on `GET`), plus point-in-time
+  read-only status attributes: `clone_status`, `local_path`, `latest_commit`,
   `last_successful_sync`, and `scan_status`.
 - **`data.sreagent_repositories`:** Computed `repositories` list sorted by
   `name` using the same item attributes.
@@ -85,9 +92,12 @@ schema so background Git cloning never causes drift on a subsequent
 - `ValidateConfig` rejects `auto_register_skills = true` combined with non-empty
   `sparse_checkout_paths` at plan time.
 - `Update` sends `""` for cleared `description` and `branch` and `[]` for
-  cleared `sparse_checkout_paths`, while preserving unmodeled keys such as
-  `feedCredentials` and `authConnectorName` and omitting read-only runtime
-  status fields.
+  cleared `sparse_checkout_paths`, omits `feedCredentials` on metadata-only
+  updates (and when `feed_credentials` is omitted in HCL) so stored or
+  out-of-band feed PATs remain intact, sends `pat: ""` for unchanged feeds when
+  a sibling feed changes, sends `feedCredentials: []` when clearing all feed
+  credentials, preserves unmodeled keys such as `authConnectorName`, and omits
+  read-only runtime status fields.
 - Preserves prior `name` casing whenever `env.Name` matches case-insensitively.
 
 ## Observed Server Behavior (Verified 2026-12-14)
@@ -118,5 +128,11 @@ schema so background Git cloning never causes drift on a subsequent
   progress output even when `cloneStatus` is `Ready`).
 - Sending `authConnectorName` on `PUT` is ignored by the server (returned as
   `null`) when no matching connector binding applies.
+- `GET /api/v2/repos/{name}` always omits `feedCredentials` (`null`) for
+  security. On `PUT /api/v2/repos/{name}`, omitting `feedCredentials` preserves
+  the existing stored feed list, sending `feedCredentials: []` clears all
+  stored feeds, and sending a feed entry with an empty or null `pat` preserves
+  the previously stored PAT for the matching `feedUrl` (matched
+  case-insensitively).
 - `DELETE /api/v2/repos/{name}` returns HTTP `204` on first delete and HTTP
   `404` on repeat delete.

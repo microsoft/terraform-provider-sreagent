@@ -378,12 +378,12 @@ func TestRepositoriesClient_CreatePreFlightUpdatePreservesFeedCredentialsAndDele
 		t.Fatalf("second CreateRepository() issued PUT despite existing resource")
 	}
 
-	// Inject out-of-band feedCredentials and volatile runtime status into server state;
-	// UpdateRepository must preserve feedCredentials while NOT echoing stale runtime keys or ownership keys.
+	// Inject an unmodeled key, null feedCredentials (matching GET), and volatile runtime status into server state;
+	// UpdateRepository with FeedCredentials == nil must omit feedCredentials (preserving stored credentials on the server),
+	// preserve unmodeled keys, and NOT echo stale runtime or ownership keys.
 	storedProps := stored["properties"].(map[string]any)
-	storedProps["feedCredentials"] = []map[string]any{
-		{"orgName": "contoso", "feedUrl": "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json", "feedType": "NuGet", "pat": "secret"},
-	}
+	storedProps["authConnectorName"] = "custom-conn"
+	storedProps["feedCredentials"] = nil
 	storedProps["cloneStatus"] = "Ready"
 	storedProps["localPath"] = "/root/sreagent/terminalRoot/codeRefs/service-app"
 	storedProps["latestCommit"] = "abc123"
@@ -400,13 +400,35 @@ func TestRepositoriesClient_CreatePreFlightUpdatePreservesFeedCredentialsAndDele
 	}
 
 	updatedProps := putBody["properties"].(map[string]any)
-	if _, preserved := updatedProps["feedCredentials"]; !preserved {
-		t.Fatalf("UpdateRepository() dropped unmodeled feedCredentials: %v", updatedProps)
+	if updatedProps["authConnectorName"] != "custom-conn" {
+		t.Fatalf("UpdateRepository() dropped unmodeled authConnectorName: %v", updatedProps)
+	}
+	if _, sentFeeds := updatedProps["feedCredentials"]; sentFeeds {
+		t.Fatalf("UpdateRepository() with nil FeedCredentials should omit feedCredentials key: %v", updatedProps)
 	}
 	for _, forbidden := range []string{"localPath", "latestCommit", "errorMessage", "sourcePluginInstallation"} {
 		if _, leaked := updatedProps[forbidden]; leaked {
 			t.Fatalf("UpdateRepository() leaked read-only/ownership key %q into PUT payload: %v", forbidden, updatedProps)
 		}
+	}
+
+	// Clearing feedCredentials sends an explicit empty JSON array [].
+	emptyFeeds := []RepositoryFeedCredential{}
+	_, err = c.UpdateRepository(context.Background(), "service-app", RepositoryProperties{
+		URL:                "https://github.com/contoso/service-app",
+		AutoRegisterSkills: boolPtr(true),
+		FeedCredentials:    &emptyFeeds,
+	})
+	if err != nil {
+		t.Fatalf("UpdateRepository(clear feeds) error: %v", err)
+	}
+	clearedProps := putBody["properties"].(map[string]any)
+	rawFeeds, hasFeeds := clearedProps["feedCredentials"]
+	if !hasFeeds {
+		t.Fatalf("expected explicit feedCredentials=[] on clear PUT, got %v", clearedProps)
+	}
+	if feedSlice, ok := rawFeeds.([]any); !ok || len(feedSlice) != 0 {
+		t.Fatalf("expected empty feedCredentials slice, got %T %v", rawFeeds, rawFeeds)
 	}
 
 	if err := c.DeleteRepository(context.Background(), "service-app"); err != nil {

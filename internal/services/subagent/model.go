@@ -44,8 +44,9 @@ type SubagentResourceModel struct {
 	Tools                  types.Set     `tfsdk:"tools"`
 	MCPTools               types.Set     `tfsdk:"mcp_tools"`
 	CommonTools            types.Set     `tfsdk:"common_tools"`
+	CommonPrompts          types.Set     `tfsdk:"common_prompts"`
+	Connectors             types.Set     `tfsdk:"connectors"`
 	AllowedSkills          types.Set     `tfsdk:"allowed_skills"`
-	Handoffs               types.Set     `tfsdk:"handoffs"`
 	AllowParallelToolCalls types.Bool    `tfsdk:"allow_parallel_tool_calls"`
 	AllowAsSubagent        types.Bool    `tfsdk:"allow_as_subagent"`
 	AllowAsTopLevelAgent   types.Bool    `tfsdk:"allow_as_top_level_agent"`
@@ -63,8 +64,9 @@ type SubagentDataSourceModel struct {
 	Tools                  types.Set     `tfsdk:"tools"`
 	MCPTools               types.Set     `tfsdk:"mcp_tools"`
 	CommonTools            types.Set     `tfsdk:"common_tools"`
+	CommonPrompts          types.Set     `tfsdk:"common_prompts"`
+	Connectors             types.Set     `tfsdk:"connectors"`
 	AllowedSkills          types.Set     `tfsdk:"allowed_skills"`
-	Handoffs               types.Set     `tfsdk:"handoffs"`
 	AllowParallelToolCalls types.Bool    `tfsdk:"allow_parallel_tool_calls"`
 	AllowAsSubagent        types.Bool    `tfsdk:"allow_as_subagent"`
 	AllowAsTopLevelAgent   types.Bool    `tfsdk:"allow_as_top_level_agent"`
@@ -120,8 +122,9 @@ func subagentDataSourceAttrTypes() map[string]attr.Type {
 		"tools":                     types.SetType{ElemType: types.StringType},
 		"mcp_tools":                 types.SetType{ElemType: types.StringType},
 		"common_tools":              types.SetType{ElemType: types.StringType},
+		"common_prompts":            types.SetType{ElemType: types.StringType},
+		"connectors":                types.SetType{ElemType: types.StringType},
 		"allowed_skills":            types.SetType{ElemType: types.StringType},
-		"handoffs":                  types.SetType{ElemType: types.StringType},
 		"allow_parallel_tool_calls": types.BoolType,
 		"allow_as_subagent":         types.BoolType,
 		"allow_as_top_level_agent":  types.BoolType,
@@ -317,9 +320,11 @@ func toAPIProperties(ctx context.Context, plan SubagentResourceModel) (client.Su
 	diags.Append(d...)
 	commonTools, d := tfconv.StringSetToSorted(ctx, plan.CommonTools)
 	diags.Append(d...)
-	allowedSkills, d := tfconv.StringSetToSorted(ctx, plan.AllowedSkills)
+	commonPrompts, d := tfconv.StringSetToSorted(ctx, plan.CommonPrompts)
 	diags.Append(d...)
-	handoffs, d := tfconv.StringSetToSorted(ctx, plan.Handoffs)
+	connectors, d := tfconv.StringSetToSorted(ctx, plan.Connectors)
+	diags.Append(d...)
+	allowedSkills, d := tfconv.StringSetToSorted(ctx, plan.AllowedSkills)
 	diags.Append(d...)
 	hooks, d := hooksToAPI(ctx, plan.Hooks)
 	diags.Append(d...)
@@ -333,8 +338,9 @@ func toAPIProperties(ctx context.Context, plan SubagentResourceModel) (client.Su
 		Tools:                  tools,
 		MCPTools:               mcpTools,
 		CommonTools:            commonTools,
+		CommonPrompts:          commonPrompts,
+		Connectors:             connectors,
 		AllowedSkills:          allowedSkills,
-		Handoffs:               handoffs,
 		AllowParallelToolCalls: tfconv.OptionalBoolPtr(plan.AllowParallelToolCalls),
 		AllowAsSubagent:        tfconv.OptionalBoolPtr(plan.AllowAsSubagent),
 		AllowAsTopLevelAgent:   tfconv.OptionalBoolPtr(plan.AllowAsTopLevelAgent),
@@ -356,9 +362,11 @@ func fromAPIEnvelope(ctx context.Context, env *client.SubagentEnvelope, prior Su
 	diags.Append(d...)
 	commonTools, d := tfconv.StringSetFromAPI(ctx, env.Properties.CommonTools, prior.CommonTools)
 	diags.Append(d...)
-	allowedSkills, d := tfconv.StringSetFromAPI(ctx, env.Properties.AllowedSkills, prior.AllowedSkills)
+	commonPrompts, d := tfconv.StringSetFromAPI(ctx, env.Properties.CommonPrompts, prior.CommonPrompts)
 	diags.Append(d...)
-	handoffs, d := tfconv.StringSetFromAPI(ctx, env.Properties.Handoffs, prior.Handoffs)
+	connectors, d := tfconv.StringSetFromAPI(ctx, env.Properties.Connectors, prior.Connectors)
+	diags.Append(d...)
+	allowedSkills, d := tfconv.StringSetFromAPI(ctx, env.Properties.AllowedSkills, prior.AllowedSkills)
 	diags.Append(d...)
 	hooks, d := hooksFromAPI(ctx, env.Properties.Hooks, prior.Hooks)
 	diags.Append(d...)
@@ -370,8 +378,9 @@ func fromAPIEnvelope(ctx context.Context, env *client.SubagentEnvelope, prior Su
 		Tools:                  tools,
 		MCPTools:               mcpTools,
 		CommonTools:            commonTools,
+		CommonPrompts:          commonPrompts,
+		Connectors:             connectors,
 		AllowedSkills:          allowedSkills,
-		Handoffs:               handoffs,
 		AllowParallelToolCalls: types.BoolPointerValue(env.Properties.AllowParallelToolCalls),
 		AllowAsSubagent:        types.BoolPointerValue(env.Properties.AllowAsSubagent),
 		AllowAsTopLevelAgent:   types.BoolPointerValue(env.Properties.AllowAsTopLevelAgent),
@@ -388,8 +397,9 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.SubagentEnvel
 		Tools:         emptySet,
 		MCPTools:      emptySet,
 		CommonTools:   emptySet,
+		CommonPrompts: emptySet,
+		Connectors:    emptySet,
 		AllowedSkills: emptySet,
-		Handoffs:      emptySet,
 		Hooks:         types.ObjectNull(subagentHooksAttrTypes()),
 	}
 	m, diags := fromAPIEnvelope(ctx, env, prior)

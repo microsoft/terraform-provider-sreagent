@@ -119,15 +119,20 @@ func subagentDataSourceAttributes(nameRequired bool) map[string]dschema.Attribut
 			Computed:            true,
 			MarkdownDescription: "Unordered set of common tool names enabled for the subagent.",
 		},
+		"common_prompts": dschema.SetAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Unordered set of common prompt names attached to the subagent.",
+		},
+		"connectors": dschema.SetAttribute{
+			ElementType:         types.StringType,
+			Computed:            true,
+			MarkdownDescription: "Unordered set of connector names enabled for the subagent.",
+		},
 		"allowed_skills": dschema.SetAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
 			MarkdownDescription: "Unordered set of skill names permitted for the subagent.",
-		},
-		"handoffs": dschema.SetAttribute{
-			ElementType:         types.StringType,
-			Computed:            true,
-			MarkdownDescription: "Unordered set of other subagent names this subagent can hand off work to.",
 		},
 		"allow_parallel_tool_calls": dschema.BoolAttribute{
 			Computed:            true,

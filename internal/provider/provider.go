@@ -16,12 +16,17 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_incoming_connection"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_outgoing_connection"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/agent_settings"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/azure_devops_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/hook"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/http_trigger"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/kusto_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/link_tool"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_installation"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_marketplace"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/python_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/repository"
@@ -177,6 +182,10 @@ func (p *SREAgentProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional:            true,
 				MarkdownDescription: "Enable Azure Managed Identity authentication. Can also be set with `SREAGENT_USE_MSI` or `ARM_USE_MSI`.",
 			},
+			"preview": schema.BoolAttribute{
+				Optional:            true,
+				MarkdownDescription: "Enable preview resources and data sources. Defaults to `false`. Can also be set with the `SREAGENT_PREVIEW` environment variable.",
+			},
 		},
 	}
 }
@@ -254,6 +263,7 @@ func (p *SREAgentProvider) Configure(ctx context.Context, req provider.Configure
 		Timeout:         resolved.Timeout,
 		RetryBackoffs:   p.retryBackoffs,
 		Credential:      cred,
+		Preview:         resolved.Preview,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -266,6 +276,7 @@ func (p *SREAgentProvider) Configure(ctx context.Context, req provider.Configure
 	tflog.Debug(ctx, "Configured SRE Agent provider", map[string]any{
 		"endpoint":    apiClient.Endpoint(),
 		"auth_method": string(method),
+		"preview":     apiClient.PreviewEnabled(),
 	})
 
 	resp.DataSourceData = apiClient
@@ -274,12 +285,17 @@ func (p *SREAgentProvider) Configure(ctx context.Context, req provider.Configure
 
 func (p *SREAgentProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		a2a_incoming_connection.NewResource,
+		a2a_outgoing_connection.NewResource,
 		agent_settings.NewResource,
+		azure_devops_auth.NewResource,
 		common_prompt.NewResource,
+		github_auth.NewResource,
 		hook.NewResource,
 		http_trigger.NewResource,
 		kusto_tool.NewResource,
 		link_tool.NewResource,
+		plugin_installation.NewResource,
 		plugin_marketplace.NewResource,
 		python_tool.NewResource,
 		repository.NewResource,
@@ -292,9 +308,17 @@ func (p *SREAgentProvider) Resources(_ context.Context) []func() resource.Resour
 
 func (p *SREAgentProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		a2a_incoming_connection.NewDataSource,
+		a2a_incoming_connection.NewListDataSource,
+		a2a_outgoing_connection.NewDataSource,
+		a2a_outgoing_connection.NewListDataSource,
 		agent_settings.NewDataSource,
+		azure_devops_auth.NewDataSource,
+		azure_devops_auth.NewListDataSource,
 		common_prompt.NewDataSource,
 		common_prompt.NewListDataSource,
+		github_auth.NewDataSource,
+		github_auth.NewListDataSource,
 		hook.NewDataSource,
 		hook.NewListDataSource,
 		http_trigger.NewDataSource,
@@ -303,6 +327,8 @@ func (p *SREAgentProvider) DataSources(_ context.Context) []func() datasource.Da
 		kusto_tool.NewListDataSource,
 		link_tool.NewDataSource,
 		link_tool.NewListDataSource,
+		plugin_installation.NewDataSource,
+		plugin_installation.NewListDataSource,
 		plugin_marketplace.NewDataSource,
 		plugin_marketplace.NewListDataSource,
 		python_tool.NewDataSource,
@@ -345,6 +371,7 @@ func checkUnknowns(data providerconfig.ProviderModel, resp *provider.ConfigureRe
 		{"use_cli", data.UseCLI.IsUnknown()},
 		{"use_dev_cli", data.UseDevCLI.IsUnknown()},
 		{"use_msi", data.UseMSI.IsUnknown()},
+		{"preview", data.Preview.IsUnknown()},
 	}
 
 	for _, f := range unknownFields {

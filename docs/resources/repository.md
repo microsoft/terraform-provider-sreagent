@@ -22,11 +22,28 @@ resource "sreagent_repository" "service_app" {
   auto_register_skills  = false
 }
 
+variable "nuget_feed_pat" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 resource "sreagent_repository" "shared_runbooks" {
   name                 = "shared-runbooks"
   url                  = "https://dev.azure.com/contoso/operations/_git/shared-runbooks"
   description          = "Shared operational skills and runbooks."
   auto_register_skills = true
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = var.nuget_feed_pat
+      pat_wo_version = 1
+    }
+  ]
 }
 ```
 
@@ -43,11 +60,27 @@ resource "sreagent_repository" "shared_runbooks" {
 - `auto_register_skills` (Boolean) Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty.
 - `branch` (String) Optional Git branch name to check out. Omit to track the repository's default branch.
 - `description` (String) Optional human-readable description of the repository.
+- `feed_credentials` (Attributes List) Optional list of Azure DevOps package feed credentials (NuGet, npm, or pip) used when restoring dependencies in this repository. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so PATs are never stored in Terraform plan or state. Because the server omits `feedCredentials` from `GET` responses for security, non-secret feed metadata and `pat_wo_version` are preserved from prior Terraform state on refresh. (see [below for nested schema](#nestedatt--feed_credentials))
 - `sparse_checkout_paths` (Set of String) Optional unordered set of repository-relative paths to check out using Git sparse checkout (for example `["src", "deploy"]`). Cannot be combined with `auto_register_skills = true`.
 
 ### Read-Only
 
 - `type` (String) Repository host type derived by the SRE Agent data plane from `url` (`GitHub`, `AzureDevOps`, or `GitLab`).
+
+<a id="nestedatt--feed_credentials"></a>
+### Nested Schema for `feed_credentials`
+
+Required:
+
+- `feed_type` (String) Package manager type for the feed. Allowed values are `NuGet`, `Npm`, and `Pip`.
+- `feed_url` (String) Full `https://` URL of the package feed (for example `https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json`). Must not contain embedded credentials.
+- `org_name` (String) Azure DevOps organization name hosting the package feed.
+- `pat_wo_version` (Number) Monotonically increasing integer version (`>= 1`) paired with `pat_wo` to trigger package feed PAT rotation on update.
+
+Optional:
+
+- `pat_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only Personal Access Token with packaging read scope for this feed. Requires Terraform 1.11+ and is never stored in Terraform plan or state. Must be paired with `pat_wo_version`.
+- `source_name` (String) Optional package source key name (primarily used for NuGet feeds).
 
 ## Import
 

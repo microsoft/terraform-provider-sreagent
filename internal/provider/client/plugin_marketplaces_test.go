@@ -374,10 +374,12 @@ func TestPluginMarketplacesClient_CreatePreFlightUpdatePreservesCredentialsAndDe
 		t.Fatalf("second CreatePluginMarketplace() issued PUT despite existing resource")
 	}
 
-	// Inject out-of-band credentials and volatile runtime status into server state;
-	// UpdatePluginMarketplace must preserve credentials while omitting stale runtime and ownership keys.
+	// Inject an unmodeled key, redacted credentials, and volatile runtime status into server state;
+	// UpdatePluginMarketplace with Credentials == nil must omit credentials (so the server preserves
+	// any stored PAT), preserve unmodeled keys, and omit stale runtime and ownership keys.
 	storedProps := stored["properties"].(map[string]any)
-	storedProps["credentials"] = map[string]any{"pat": "placeholder-secret"}
+	storedProps["sourceFormat"] = "auto"
+	storedProps["credentials"] = map[string]any{"authMethod": "pat"}
 	storedProps["cloneStatus"] = "Ready"
 	storedProps["cloneOperationId"] = "11111111-2222-3333-4444-555555555555"
 	storedProps["authentication"] = map[string]any{"mode": "shared"}
@@ -393,13 +395,34 @@ func TestPluginMarketplacesClient_CreatePreFlightUpdatePreservesCredentialsAndDe
 	}
 
 	updatedProps := putBody
-	if _, preserved := updatedProps["credentials"]; !preserved {
-		t.Fatalf("UpdatePluginMarketplace() dropped unmodeled credentials: %v", updatedProps)
+	if updatedProps["sourceFormat"] != "auto" {
+		t.Fatalf("UpdatePluginMarketplace() dropped unmodeled sourceFormat: %v", updatedProps)
+	}
+	if _, sentCreds := updatedProps["credentials"]; sentCreds {
+		t.Fatalf("UpdatePluginMarketplace() with nil Credentials should omit credentials key on metadata-only PUT: %v", updatedProps)
 	}
 	for _, forbidden := range []string{"cloneStatus", "cloneOperationId", "authentication", "sourcePluginInstallation"} {
 		if _, leaked := updatedProps[forbidden]; leaked {
 			t.Fatalf("UpdatePluginMarketplace() leaked read-only/ownership key %q into PUT payload: %v", forbidden, updatedProps)
 		}
+	}
+
+	// Clearing credentials sends explicit {"authMethod": "host-default"}.
+	_, err = c.UpdatePluginMarketplace(context.Background(), "contoso-plugins", PluginMarketplaceProperties{
+		SourceType:  "github",
+		SourceURL:   "contoso/sre-plugins",
+		Description: stringPtr("Cleared credentials."),
+		Credentials: &PluginMarketplaceCredentials{AuthMethod: "host-default"},
+	})
+	if err != nil {
+		t.Fatalf("UpdatePluginMarketplace(host-default) error: %v", err)
+	}
+	clearedCreds, ok := putBody["credentials"].(map[string]any)
+	if !ok || clearedCreds["authMethod"] != "host-default" {
+		t.Fatalf("expected credentials={authMethod: host-default} on clear PUT, got %v", putBody["credentials"])
+	}
+	if _, hasPat := clearedCreds["pat"]; hasPat {
+		t.Fatalf("host-default clear payload must not include pat: %v", clearedCreds)
 	}
 
 	if err := c.DeletePluginMarketplace(context.Background(), "contoso-plugins"); err != nil {
