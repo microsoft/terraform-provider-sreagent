@@ -25,8 +25,12 @@ additional questions or comments.
    `go run -C tools ./cmd/providertool scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType>`.
 3. Add MIT license headers to all new Go files (`// Copyright Microsoft Corporation 2026`
    and `// SPDX-License-Identifier: MIT`).
-4. Run the full verification gate before opening a PR:
+4. Optional: install the repo-local Git `pre-push` hook to catch formatting,
+   license, hygiene, and vulnerability issues before pushing:
+   - `go run -C tools ./cmd/providertool install-hooks`
+5. Run the full verification gate before opening a PR:
    - `go run -C tools ./cmd/providertool check`
    - Pass `-fix` to format Go/Terraform files and accept regenerated docs.
-   - Pass `-deps` to run `govulncheck` and check direct module updates.
-5. Ensure `git diff docs/` is clean after running doc generation.
+   - Pass `-deps` to run `govulncheck` (root and `tools/`) and check direct
+     module updates.
+6. Ensure `git diff docs/` is clean after running doc generation.

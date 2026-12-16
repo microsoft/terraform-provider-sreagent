@@ -55,13 +55,19 @@ go run -C tools ./cmd/providertool check
 ```
 
 Pass `-fix` to format Go and Terraform files and accept regenerated docs. Pass
-`-deps` to run `govulncheck` and inspect direct module updates. `make check`
-calls the same command, and CI runs
-`go run -C tools ./cmd/providertool check -race`. The gate enforces formatting,
-MIT SPDX headers, documentation style, `go.mod` tidiness (root and `tools/`),
-`go build`, `go vet`, and `golangci-lint` (including `depguard`). It also runs
-unit and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
-`terraform validate` across `examples/`.
+`-deps` to run `govulncheck` (both root and `tools/`) and inspect direct module
+updates. `make check` calls the same command, and CI runs
+`go run -C tools ./cmd/providertool check -race` plus `goreleaser check`,
+`govulncheck` on both modules, `dependency-review-action`, and `zizmor`. The
+gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection, public
+hygiene, documentation style, `go.mod` tidiness (root and `tools/`), `go build`,
+`go vet`, and `golangci-lint` (root and `tools/`, including `depguard`). It
+also runs unit and conformance tests, `terraform fmt`, `tfplugindocs` drift
+checks, and `terraform validate` across `examples/`.
+
+To install optional repo-local Git `pre-push` hooks (fast format, license,
+hygiene, tidy, vet, and `govulncheck` checks before pushing), run
+`go run -C tools ./cmd/providertool install-hooks`.
 
 To scaffold a new named resource, run
 `go run -C tools ./cmd/providertool scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType>`.
@@ -102,6 +108,17 @@ engineering judgment:
 - `.github/instructions/client-standards.instructions.md` for
   `internal/provider/client/**`
 - `.github/instructions/docs-style.instructions.md` for `**/*.md`
+- `.github/instructions/examples-standards.instructions.md` for `examples/**`
 - `.github/instructions/resource-standards.instructions.md` for
   `internal/services/**`
+- `.github/instructions/spec-standards.instructions.md` for `spec/**`
 - `.github/instructions/testing-standards.instructions.md` for `**/*_test.go`
+- `.github/instructions/tools-standards.instructions.md` for `tools/**`
+- `.github/instructions/workflows-standards.instructions.md` for
+  `.github/workflows/**`
+
+## Repo Skills and Agents
+
+- `.github/skills/add-sreagent-resource/SKILL.md` for adding new resources
+- `.github/skills/release-provider/SKILL.md` for cutting releases
+- `.github/agents/provider-reviewer.agent.md` for read-only invariant review

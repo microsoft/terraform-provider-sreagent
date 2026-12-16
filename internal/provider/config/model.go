@@ -16,6 +16,7 @@ import (
 // ProviderModel represents the Terraform HCL schema for the sreagent provider block.
 type ProviderModel struct {
 	Endpoint                       types.String `tfsdk:"endpoint"`
+	AgentResourceID                types.String `tfsdk:"agent_resource_id"`
 	SubscriptionID                 types.String `tfsdk:"subscription_id"`
 	ResourceGroupName              types.String `tfsdk:"resource_group_name"`
 	AgentName                      types.String `tfsdk:"agent_name"`
@@ -60,6 +61,44 @@ func Resolve(model ProviderModel, lookup EnvLookup) (Resolved, diag.Diagnostics)
 	out.SubscriptionID = resolveString(model.SubscriptionID, lookup, EnvSubscriptionID, EnvArmSubscriptionID)
 	out.ResourceGroupName = resolveString(model.ResourceGroupName, lookup, EnvResourceGroupName)
 	out.AgentName = resolveString(model.AgentName, lookup, EnvAgentName)
+
+	if agentResourceID := resolveString(model.AgentResourceID, lookup, EnvAgentResourceID); agentResourceID != "" {
+		sub, rg, name, err := ParseAgentResourceID(agentResourceID)
+		if err != nil {
+			diags.AddError("Invalid agent_resource_id", err.Error())
+			return out, diags
+		}
+		if out.SubscriptionID != "" && !strings.EqualFold(out.SubscriptionID, sub) {
+			diags.AddError(
+				"Conflicting SRE Agent ARM Coordinates",
+				fmt.Sprintf("subscription_id %q does not match agent_resource_id subscription %q.", out.SubscriptionID, sub),
+			)
+			return out, diags
+		}
+		if out.ResourceGroupName != "" && !strings.EqualFold(out.ResourceGroupName, rg) {
+			diags.AddError(
+				"Conflicting SRE Agent ARM Coordinates",
+				fmt.Sprintf("resource_group_name %q does not match agent_resource_id resource group %q.", out.ResourceGroupName, rg),
+			)
+			return out, diags
+		}
+		if out.AgentName != "" && !strings.EqualFold(out.AgentName, name) {
+			diags.AddError(
+				"Conflicting SRE Agent ARM Coordinates",
+				fmt.Sprintf("agent_name %q does not match agent_resource_id agent %q.", out.AgentName, name),
+			)
+			return out, diags
+		}
+		if out.SubscriptionID == "" {
+			out.SubscriptionID = sub
+		}
+		if out.ResourceGroupName == "" {
+			out.ResourceGroupName = rg
+		}
+		if out.AgentName == "" {
+			out.AgentName = name
+		}
+	}
 
 	timeout, err := resolveDuration(model.Timeout, lookup, DefaultTimeout, EnvTimeout)
 	if err != nil {
@@ -163,4 +202,26 @@ func resolveDuration(attr types.String, lookup EnvLookup, fallback time.Duration
 		return d, nil
 	}
 	return fallback, nil
+}
+
+// ParseAgentResourceID parses an Azure SRE Agent ARM resource ID of the form
+// /subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>.
+func ParseAgentResourceID(raw string) (subscriptionID, resourceGroupName, agentName string, err error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.ContainsAny(trimmed, "?#") {
+		return "", "", "", fmt.Errorf("agent_resource_id %q must be a valid ARM resource ID (/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>)", raw)
+	}
+	parts := strings.Split(strings.TrimPrefix(trimmed, "/"), "/")
+	if len(parts) != 8 ||
+		!strings.EqualFold(parts[0], "subscriptions") ||
+		!strings.EqualFold(parts[2], "resourceGroups") ||
+		!strings.EqualFold(parts[4], "providers") ||
+		!strings.EqualFold(parts[5], "Microsoft.App") ||
+		!strings.EqualFold(parts[6], "agents") ||
+		strings.TrimSpace(parts[1]) == "" ||
+		strings.TrimSpace(parts[3]) == "" ||
+		strings.TrimSpace(parts[7]) == "" {
+		return "", "", "", fmt.Errorf("agent_resource_id %q must match /subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>", raw)
+	}
+	return strings.TrimSpace(parts[1]), strings.TrimSpace(parts[3]), strings.TrimSpace(parts[7]), nil
 }

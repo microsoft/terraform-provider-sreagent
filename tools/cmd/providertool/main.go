@@ -29,6 +29,14 @@ func run(ctx context.Context, args []string) error {
 		return runCheckCmd(ctx, args[1:])
 	case "stop-hook":
 		return runStopHookCmd(ctx, args[1:])
+	case "pre-tool-hook":
+		return runPreToolHookCmd(ctx, args[1:])
+	case "post-tool-hook":
+		return runPostToolHookCmd(ctx, args[1:])
+	case "pre-push":
+		return runPrePushCmd(ctx, args[1:])
+	case "install-hooks":
+		return runInstallHooksCmd(ctx, args[1:])
 	case "scaffold":
 		return runScaffoldCmd(args[1:])
 	case "dev-overrides":
@@ -51,6 +59,14 @@ Subcommands:
       and Terraform example validation checks.
   stop-hook
       Run targeted fast verification on modified files for GitHub Copilot agentStop hooks.
+  pre-tool-hook
+      Run fast pre-push/pre-PR guardrails for GitHub Copilot preToolUse hooks.
+  post-tool-hook
+      Return contextual follow-up nudges for GitHub Copilot postToolUse hooks.
+  pre-push
+      Run fast local formatting, license, hygiene, vet, tidy, and vulnerability checks before git push.
+  install-hooks
+      Configure repo-local Git hooks (core.hooksPath=.githooks) for pre-push verification.
   scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType> [-dir <repo_root>]
       Generate boilerplate files for a new named data-plane resource and companion data sources.
   dev-overrides [-build]

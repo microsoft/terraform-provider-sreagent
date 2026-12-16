@@ -1,0 +1,28 @@
+---
+name: release-provider
+description: Procedure for cutting and publishing a SemVer release of registry.terraform.io/microsoft/sreagent.
+---
+
+# Release `microsoft/sreagent`
+
+1. Confirm `Test`, `CodeQL`, and `Dependency Graph` succeeded on `origin/main`,
+   open Dependabot/Code Scanning/Secret Scanning alert counts are 0, and
+   GitHub detects `MIT` on `LICENSE`.
+2. Run local checks:
+   ```sh
+   go run -C tools ./cmd/providertool check -deps
+   goreleaser check
+   ```
+3. Confirm the repository is public, the `release` GitHub environment has
+   `GPG_PRIVATE_KEY` and `PASSPHRASE`, and `terraform-registry-manifest.json`
+   declares protocol `6.0`.
+4. Push an annotated SemVer tag:
+   ```sh
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+5. Wait for `.github/workflows/release.yml` to build the draft GitHub Release
+   (`.goreleaser.yml` sets `release.draft: true`).
+6. Verify the `.zip` archives, `_SHA256SUMS`, `_SHA256SUMS.sig`,
+   `_manifest.json`, and SBOMs, then publish the draft release so the
+   Terraform Public Registry indexes `vX.Y.Z`.

@@ -120,3 +120,43 @@ func TestCheckSpecTODOs(t *testing.T) {
 		t.Fatalf("got %v, want single pending.md:3 finding", got)
 	}
 }
+
+func TestCheckLicenseFile(t *testing.T) {
+	t.Parallel()
+
+	t.Run("accepts MIT License first line", func(t *testing.T) {
+		t.Parallel()
+		tmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "LICENSE"), []byte("MIT License\n\nCopyright (c) Microsoft Corporation.\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkLicenseFile(tmp); err != nil {
+			t.Fatalf("checkLicenseFile() unexpected error: %v", err)
+		}
+	})
+
+	t.Run("rejects custom title line above MIT License", func(t *testing.T) {
+		t.Parallel()
+		tmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "LICENSE"), []byte("Project Title\n\nMIT License\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkLicenseFile(tmp); err == nil {
+			t.Fatal("checkLicenseFile() expected error for custom title line, got nil")
+		}
+	})
+}
+
+func TestScanPublicHygieneContent(t *testing.T) {
+	t.Parallel()
+
+	if got := scanPublicHygieneContent("README.md", "Public docs for registry.terraform.io/microsoft/sreagent\n"); len(got) != 0 {
+		t.Fatalf("expected 0 findings on clean content, got %v", got)
+	}
+	if got := scanPublicHygieneContent("spec/resources/demo.md", "See Controller.cs for details\n"); len(got) != 1 {
+		t.Fatalf("expected 1 finding for .cs filename in spec/, got %v", got)
+	}
+	if got := scanPublicHygieneContent("README.md", "Clone from https://msft.ghe.com/org/repo\n"); len(got) != 1 {
+		t.Fatalf("expected 1 finding for internal host, got %v", got)
+	}
+}

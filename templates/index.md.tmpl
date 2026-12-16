@@ -29,6 +29,30 @@ environment, the provider selects a credential in this order:
 Environment variables prefixed with `SREAGENT_*` take precedence over `ARM_*`
 fallbacks. Explicit HCL attributes take precedence over environment variables.
 
+## Using with `azurerm_sre_agent`
+
+You can connect this provider to a control-plane agent managed by `azurerm`
+using either its exported endpoint or its ARM resource ID:
+
+```terraform
+provider "sreagent" {
+  agent_resource_id = azurerm_sre_agent.example.id
+  # Or pass the data-plane URL directly once known:
+  # endpoint = azurerm_sre_agent.example.endpoint
+}
+```
+
+Keep two deployment rules in mind:
+
+1. Apply the control-plane agent first. Terraform requires provider attributes
+   to be known during planning, so place `azurerm_sre_agent` and `sreagent_*`
+   resources in separate state stacks or create the agent first
+   (`terraform apply -target=azurerm_sre_agent.example`).
+2. Assign RBAC separately. `azurerm_sre_agent` does not create data-plane role
+   assignments, so grant the caller principal the `SRE Agent Administrator`
+   role on the agent resource (for example with `azurerm_role_assignment`)
+   before running `sreagent` plans or applies.
+
 ## Preview Resources and Data Sources
 
 Resources and data sources that manage preview Azure SRE Agent capabilities

@@ -79,6 +79,7 @@ func TestCheckDocStyleContent_FlagsTypographyAndPhrases(t *testing.T) {
 		"This feature works seamlessly and is a game-changer.",
 		"At its core, it is worth noting that we delve into best-in-class tools.",
 		"In today's fast-paced environments, cutting-edge and world-class claims fail.",
+		"It's not just a tool, it's a paradigm shift when it comes to synergy.",
 	}, "\n")
 
 	issues := checkDocStyleContent("README.md", content)
@@ -99,6 +100,10 @@ func TestCheckDocStyleContent_FlagsTypographyAndPhrases(t *testing.T) {
 		`docs-style: README.md:10: avoid promotional or filler phrase "cutting-edge"`,
 		`docs-style: README.md:10: avoid promotional or filler phrase "world-class"`,
 		`docs-style: README.md:10: avoid promotional or filler phrase "in today's fast-paced"`,
+		`docs-style: README.md:11: avoid promotional or filler phrase "paradigm shift"`,
+		`docs-style: README.md:11: avoid promotional or filler phrase "when it comes to"`,
+		`docs-style: README.md:11: avoid promotional or filler phrase "synergy"`,
+		`docs-style: README.md:11: avoid promotional or filler phrase "not X, it's Y construction"`,
 	}
 
 	rendered := make([]string, len(issues))

@@ -5,6 +5,9 @@ package provider_test
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -547,4 +550,120 @@ func nonNullObjectValue(t tftypes.Type) tftypes.Value {
 		vals[k] = tftypes.NewValue(attrType, nil)
 	}
 	return tftypes.NewValue(objType, vals)
+}
+
+// noOwnershipReadAllowlist lists service packages whose wire payloads cannot carry
+// server ownership markers (and therefore do not call HandleExternalOwnershipRead).
+// Every other service package must wire the full ownership triplet.
+var noOwnershipReadAllowlist = map[string]string{
+	"a2a_outgoing_connection": "server enforces strict JSON schema without ownership fields",
+	"plugin_installation":     "installation manifest route does not expose ownership markers",
+}
+
+// TestConformance_ServiceInvariants statically verifies provider invariants across
+// every registered service package so regressions fail go test automatically.
+func TestConformance_ServiceInvariants(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	p := provider.New("test")()
+	root := repoRoot(t)
+
+	var pMeta tfprovider.MetadataResponse
+	p.Metadata(ctx, tfprovider.MetadataRequest{}, &pMeta)
+
+	previewResources := make(map[string]bool)
+	for _, rf := range p.Resources(ctx) {
+		res := rf()
+		var meta resource.MetadataResponse
+		res.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: pMeta.TypeName}, &meta)
+		var sResp resource.SchemaResponse
+		res.Schema(ctx, resource.SchemaRequest{}, &sResp)
+
+		shortName := strings.TrimPrefix(meta.TypeName, pMeta.TypeName+"_")
+		isPreview := strings.Contains(sResp.Schema.MarkdownDescription, "**Preview:**")
+		previewResources[shortName] = isPreview
+
+		resPath := filepath.Join(root, "internal", "services", shortName, "resource.go")
+		calls := collectProviderDataCalls(t, resPath)
+
+		if !calls["CheckExternalOwnershipModifyPlan"] {
+			t.Errorf("service %s/resource.go must call providerdata.CheckExternalOwnershipModifyPlan", shortName)
+		}
+		if !calls["SkipDeleteIfExternallyOwned"] {
+			t.Errorf("service %s/resource.go must call providerdata.SkipDeleteIfExternallyOwned", shortName)
+		}
+		if _, allowlisted := noOwnershipReadAllowlist[shortName]; !allowlisted && !calls["HandleExternalOwnershipRead"] {
+			t.Errorf("service %s/resource.go must call providerdata.HandleExternalOwnershipRead (or document why in noOwnershipReadAllowlist)", shortName)
+		}
+		if isPreview && !calls["RequirePreview"] {
+			t.Errorf("preview resource %s has a Preview doc notice but %s/resource.go does not call providerdata.RequirePreview", meta.TypeName, shortName)
+		}
+		if !isPreview && calls["RequirePreview"] {
+			t.Errorf("resource %s calls providerdata.RequirePreview but its schema MarkdownDescription is missing a '**Preview:**' notice", meta.TypeName)
+		}
+	}
+
+	for _, df := range p.DataSources(ctx) {
+		ds := df()
+		var meta datasource.MetadataResponse
+		ds.Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: pMeta.TypeName}, &meta)
+		var sResp datasource.SchemaResponse
+		ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
+
+		shortName := strings.TrimPrefix(meta.TypeName, pMeta.TypeName+"_")
+		isPreview := strings.Contains(sResp.Schema.MarkdownDescription, "**Preview:**")
+
+		// Locate matching service directory for singular or plural data source.
+		serviceDir := shortName
+		if _, exists := previewResources[serviceDir]; !exists {
+			for svc := range previewResources {
+				if pluralizeResourceName(svc) == shortName {
+					serviceDir = svc
+					break
+				}
+			}
+		}
+		dsFile := "data_source.go"
+		if serviceDir != shortName {
+			dsFile = "list_data_source.go"
+		}
+		dsPath := filepath.Join(root, "internal", "services", serviceDir, dsFile)
+		calls := collectProviderDataCalls(t, dsPath)
+
+		if isPreview && !calls["RequirePreviewDataSource"] {
+			t.Errorf("preview data source data.%s has a Preview doc notice but %s/%s does not call providerdata.RequirePreviewDataSource", meta.TypeName, serviceDir, dsFile)
+		}
+		if !isPreview && calls["RequirePreviewDataSource"] {
+			t.Errorf("data source data.%s calls providerdata.RequirePreviewDataSource but its schema MarkdownDescription is missing a '**Preview:**' notice", meta.TypeName)
+		}
+	}
+}
+
+func collectProviderDataCalls(t *testing.T, goFile string) map[string]bool {
+	t.Helper()
+
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, goFile, nil, 0)
+	if err != nil {
+		t.Fatalf("parsing %s: %v", goFile, err)
+	}
+
+	calls := make(map[string]bool)
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkgIdent, ok := sel.X.(*ast.Ident)
+		if ok && pkgIdent.Name == "providerdata" {
+			calls[sel.Sel.Name] = true
+		}
+		return true
+	})
+	return calls
 }
