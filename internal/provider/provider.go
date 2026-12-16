@@ -99,19 +99,23 @@ func (p *SREAgentProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `subscription_id`, `resource_group_name`, and `agent_name`.",
+				MarkdownDescription: "Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai` or `azurerm_sre_agent.<name>.endpoint`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.",
+			},
+			"agent_resource_id": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, such as `azurerm_sre_agent.<name>.id`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.",
 			},
 			"subscription_id": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Azure subscription ID containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_SUBSCRIPTION_ID` or `ARM_SUBSCRIPTION_ID`.",
+				MarkdownDescription: "Azure subscription ID containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_SUBSCRIPTION_ID` or `ARM_SUBSCRIPTION_ID`.",
 			},
 			"resource_group_name": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Azure resource group name containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_RESOURCE_GROUP_NAME`.",
+				MarkdownDescription: "Azure resource group name containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_RESOURCE_GROUP_NAME`.",
 			},
 			"agent_name": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Azure SRE Agent resource name (`Microsoft.App/agents`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_NAME`.",
+				MarkdownDescription: "Azure SRE Agent resource name (`Microsoft.App/agents`), used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_AGENT_NAME`.",
 			},
 			"timeout": schema.StringAttribute{
 				Optional:            true,
@@ -215,7 +219,7 @@ func (p *SREAgentProvider) Configure(ctx context.Context, req provider.Configure
 		resp.Diagnostics.AddAttributeError(
 			path.Root("endpoint"),
 			"Missing SRE Agent Endpoint or ARM Coordinates",
-			"Configure either `endpoint` (or `SREAGENT_ENDPOINT`) or all three ARM discovery attributes: `subscription_id` (`SREAGENT_SUBSCRIPTION_ID`/`ARM_SUBSCRIPTION_ID`), `resource_group_name` (`SREAGENT_RESOURCE_GROUP_NAME`), and `agent_name` (`SREAGENT_AGENT_NAME`).",
+			"Configure `endpoint` (`SREAGENT_ENDPOINT`), `agent_resource_id` (`SREAGENT_AGENT_RESOURCE_ID`), or all three ARM discovery attributes: `subscription_id` (`SREAGENT_SUBSCRIPTION_ID`/`ARM_SUBSCRIPTION_ID`), `resource_group_name` (`SREAGENT_RESOURCE_GROUP_NAME`), and `agent_name` (`SREAGENT_AGENT_NAME`).",
 		)
 		return
 	}
@@ -350,36 +354,42 @@ func checkUnknowns(data providerconfig.ProviderModel, resp *provider.ConfigureRe
 	unknownFields := []struct {
 		name      string
 		isUnknown bool
+		isTarget  bool
 	}{
-		{"endpoint", data.Endpoint.IsUnknown()},
-		{"subscription_id", data.SubscriptionID.IsUnknown()},
-		{"resource_group_name", data.ResourceGroupName.IsUnknown()},
-		{"agent_name", data.AgentName.IsUnknown()},
-		{"timeout", data.Timeout.IsUnknown()},
-		{"token_scope", data.TokenScope.IsUnknown()},
-		{"tenant_id", data.TenantID.IsUnknown()},
-		{"client_id", data.ClientID.IsUnknown()},
-		{"client_secret", data.ClientSecret.IsUnknown()},
-		{"client_certificate", data.ClientCertificate.IsUnknown()},
-		{"client_certificate_password", data.ClientCertificatePassword.IsUnknown()},
-		{"use_oidc", data.UseOIDC.IsUnknown()},
-		{"oidc_request_token", data.OIDCRequestToken.IsUnknown()},
-		{"oidc_request_url", data.OIDCRequestURL.IsUnknown()},
-		{"oidc_token", data.OIDCToken.IsUnknown()},
-		{"oidc_token_file_path", data.OIDCTokenFilePath.IsUnknown()},
-		{"azure_devops_service_connection_id", data.AzureDevOpsServiceConnectionID.IsUnknown()},
-		{"use_cli", data.UseCLI.IsUnknown()},
-		{"use_dev_cli", data.UseDevCLI.IsUnknown()},
-		{"use_msi", data.UseMSI.IsUnknown()},
-		{"preview", data.Preview.IsUnknown()},
+		{"endpoint", data.Endpoint.IsUnknown(), true},
+		{"agent_resource_id", data.AgentResourceID.IsUnknown(), true},
+		{"subscription_id", data.SubscriptionID.IsUnknown(), true},
+		{"resource_group_name", data.ResourceGroupName.IsUnknown(), true},
+		{"agent_name", data.AgentName.IsUnknown(), true},
+		{"timeout", data.Timeout.IsUnknown(), false},
+		{"token_scope", data.TokenScope.IsUnknown(), false},
+		{"tenant_id", data.TenantID.IsUnknown(), false},
+		{"client_id", data.ClientID.IsUnknown(), false},
+		{"client_secret", data.ClientSecret.IsUnknown(), false},
+		{"client_certificate", data.ClientCertificate.IsUnknown(), false},
+		{"client_certificate_password", data.ClientCertificatePassword.IsUnknown(), false},
+		{"use_oidc", data.UseOIDC.IsUnknown(), false},
+		{"oidc_request_token", data.OIDCRequestToken.IsUnknown(), false},
+		{"oidc_request_url", data.OIDCRequestURL.IsUnknown(), false},
+		{"oidc_token", data.OIDCToken.IsUnknown(), false},
+		{"oidc_token_file_path", data.OIDCTokenFilePath.IsUnknown(), false},
+		{"azure_devops_service_connection_id", data.AzureDevOpsServiceConnectionID.IsUnknown(), false},
+		{"use_cli", data.UseCLI.IsUnknown(), false},
+		{"use_dev_cli", data.UseDevCLI.IsUnknown(), false},
+		{"use_msi", data.UseMSI.IsUnknown(), false},
+		{"preview", data.Preview.IsUnknown(), false},
 	}
 
 	for _, f := range unknownFields {
 		if f.isUnknown {
+			detail := "The provider cannot be configured because " + f.name + " is not known at plan time. Set a static value or apply dependencies before configuring the provider."
+			if f.isTarget {
+				detail = "The provider cannot be configured because " + f.name + " is not known at plan time. If you create the SRE Agent with azurerm_sre_agent, split control-plane and data-plane resources into separate Terraform state stacks or apply the agent first (for example `terraform apply -target=azurerm_sre_agent.<name>`)."
+			}
 			resp.Diagnostics.AddAttributeError(
 				path.Root(f.name),
 				"Unknown SRE Agent Provider Configuration",
-				"The provider cannot be configured because "+f.name+" is not known at apply time. Set a static value or apply dependencies before configuring the provider.",
+				detail,
 			)
 		}
 	}

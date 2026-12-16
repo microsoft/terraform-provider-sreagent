@@ -43,6 +43,30 @@ environment, the provider selects a credential in this order:
 Environment variables prefixed with `SREAGENT_*` take precedence over `ARM_*`
 fallbacks. Explicit HCL attributes take precedence over environment variables.
 
+## Using with `azurerm_sre_agent`
+
+You can connect this provider to a control-plane agent managed by `azurerm`
+using either its exported endpoint or its ARM resource ID:
+
+```terraform
+provider "sreagent" {
+  agent_resource_id = azurerm_sre_agent.example.id
+  # Or pass the data-plane URL directly once known:
+  # endpoint = azurerm_sre_agent.example.endpoint
+}
+```
+
+Keep two deployment rules in mind:
+
+1. Apply the control-plane agent first. Terraform requires provider attributes
+   to be known during planning, so place `azurerm_sre_agent` and `sreagent_*`
+   resources in separate state stacks or create the agent first
+   (`terraform apply -target=azurerm_sre_agent.example`).
+2. Assign RBAC separately. `azurerm_sre_agent` does not create data-plane role
+   assignments, so grant the caller principal the `SRE Agent Administrator`
+   role on the agent resource (for example with `azurerm_role_assignment`)
+   before running `sreagent` plans or applies.
+
 ## Preview Resources and Data Sources
 
 Resources and data sources that manage preview Azure SRE Agent capabilities
@@ -57,20 +81,21 @@ change before general availability.
 
 ### Optional
 
-- `agent_name` (String) Azure SRE Agent resource name (`Microsoft.App/agents`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_NAME`.
+- `agent_name` (String) Azure SRE Agent resource name (`Microsoft.App/agents`), used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_AGENT_NAME`.
+- `agent_resource_id` (String) Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, such as `azurerm_sre_agent.<name>.id`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.
 - `azure_devops_service_connection_id` (String) Azure DevOps Pipelines service connection ID used with OIDC workload identity federation. Can also be set with `SREAGENT_ADO_PIPELINE_SERVICE_CONNECTION_ID` or `ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID`.
 - `client_certificate` (String, Sensitive) PEM certificate and key, base64-encoded PKCS#12/PEM payload, or path to a certificate file for service principal authentication. Can also be set with `SREAGENT_CLIENT_CERTIFICATE` or `ARM_CLIENT_CERTIFICATE`.
 - `client_certificate_password` (String, Sensitive) Password used to decrypt `client_certificate` when encrypted. Can also be set with `SREAGENT_CLIENT_CERTIFICATE_PASSWORD` or `ARM_CLIENT_CERTIFICATE_PASSWORD`.
 - `client_id` (String) Microsoft Entra application (client) ID or user-assigned managed identity client ID. Can also be set with `SREAGENT_CLIENT_ID` or `ARM_CLIENT_ID`.
 - `client_secret` (String, Sensitive) Client secret for service principal authentication. Can also be set with `SREAGENT_CLIENT_SECRET` or `ARM_CLIENT_SECRET`.
-- `endpoint` (String) Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `subscription_id`, `resource_group_name`, and `agent_name`.
+- `endpoint` (String) Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai` or `azurerm_sre_agent.<name>.endpoint`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.
 - `oidc_request_token` (String, Sensitive) Bearer token used to request an OIDC ID token from `oidc_request_url`. Can also be set with `SREAGENT_OIDC_REQUEST_TOKEN`, `ARM_OIDC_REQUEST_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, or `SYSTEM_ACCESSTOKEN`.
 - `oidc_request_url` (String) URL of the OIDC token endpoint (for example GitHub Actions or Azure DevOps Pipelines). Can also be set with `SREAGENT_OIDC_REQUEST_URL`, `ARM_OIDC_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_URL`, or `SYSTEM_OIDCREQUESTURI`.
 - `oidc_token` (String, Sensitive) Inline OIDC ID token for federated authentication. Can also be set with `SREAGENT_OIDC_TOKEN` or `ARM_OIDC_TOKEN`.
 - `oidc_token_file_path` (String) Path to a file containing an OIDC ID token for federated authentication. Can also be set with `SREAGENT_OIDC_TOKEN_FILE_PATH` or `ARM_OIDC_TOKEN_FILE_PATH`.
 - `preview` (Boolean) Enable preview resources and data sources. Defaults to `false`. Can also be set with the `SREAGENT_PREVIEW` environment variable.
-- `resource_group_name` (String) Azure resource group name containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_RESOURCE_GROUP_NAME`.
-- `subscription_id` (String) Azure subscription ID containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_SUBSCRIPTION_ID` or `ARM_SUBSCRIPTION_ID`.
+- `resource_group_name` (String) Azure resource group name containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_RESOURCE_GROUP_NAME`.
+- `subscription_id` (String) Azure subscription ID containing the SRE Agent resource, used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_SUBSCRIPTION_ID` or `ARM_SUBSCRIPTION_ID`.
 - `tenant_id` (String) Microsoft Entra tenant ID. Can also be set with `SREAGENT_TENANT_ID` or `ARM_TENANT_ID`.
 - `timeout` (String) Default HTTP client timeout as a Go duration string (for example `30s` or `2m`). Defaults to `30s`. Can also be set with `SREAGENT_TIMEOUT`.
 - `token_scope` (String) Optional Microsoft Entra OAuth2 scope override for data-plane API tokens. Defaults to `https://azuresre.dev/.default`. Can also be set with `SREAGENT_TOKEN_SCOPE`.

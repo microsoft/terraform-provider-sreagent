@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,6 +119,100 @@ func TestProviderConfigureUnknownEndpoint(t *testing.T) {
 
 	if !cfgResp.Diagnostics.HasError() {
 		t.Fatal("Configure() expected error for unknown endpoint, got none")
+	}
+	if !strings.Contains(cfgResp.Diagnostics[0].Detail(), "azurerm_sre_agent") {
+		t.Fatalf("expected two-stage azurerm_sre_agent guidance, got %q", cfgResp.Diagnostics[0].Detail())
+	}
+}
+
+func TestProviderConfigureAgentResourceIDDiscovery(t *testing.T) {
+	t.Parallel()
+
+	armSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wantPath := "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ops-rg/providers/Microsoft.App/agents/my-agent"
+		if r.URL.Path != wantPath {
+			t.Errorf("ARM path = %q, want %q", r.URL.Path, wantPath)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"properties":{"agentEndpoint":"https://from-id.eastus2.azuresre.ai"}}`))
+	}))
+	defer armSrv.Close()
+
+	env := mapLookup(map[string]string{
+		providerconfig.EnvAgentResourceID: "/subscriptions/00000000-0000-0000-0000-000000000001/resourcegroups/ops-rg/providers/microsoft.app/agents/my-agent",
+	})
+
+	p := NewWithOptions(TestOptions{
+		Version:       "1.0.0",
+		Credential:    stubCredential{},
+		LookupEnv:     env,
+		ARMEndpoint:   armSrv.URL,
+		RetryBackoffs: []time.Duration{time.Millisecond},
+	})()
+
+	var schemaResp provider.SchemaResponse
+	p.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+	raw := newProviderConfigValue(t, schemaResp.Schema, nil)
+	var cfgResp provider.ConfigureResponse
+	p.Configure(context.Background(), provider.ConfigureRequest{
+		Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
+	}, &cfgResp)
+
+	if cfgResp.Diagnostics.HasError() {
+		t.Fatalf("Configure() with agent_resource_id unexpected error: %v", cfgResp.Diagnostics)
+	}
+	apiClient := cfgResp.ResourceData.(*client.Client)
+	if apiClient.Endpoint() != "https://from-id.eastus2.azuresre.ai" {
+		t.Fatalf("Endpoint() = %q, want https://from-id.eastus2.azuresre.ai", apiClient.Endpoint())
+	}
+}
+
+func TestProviderConfigureAgentResourceIDValidation(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		env     map[string]string
+		wantErr string
+	}{
+		{
+			name: "malformed resource ID rejected",
+			env: map[string]string{
+				providerconfig.EnvAgentResourceID: "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1",
+			},
+			wantErr: "Microsoft.App/agents",
+		},
+		{
+			name: "conflicting agent_name rejected",
+			env: map[string]string{
+				providerconfig.EnvAgentResourceID: "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.App/agents/agent-a",
+				providerconfig.EnvAgentName:       "agent-b",
+			},
+			wantErr: "does not match",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := NewWithCredential("test", stubCredential{}, mapLookup(tc.env))()
+			var schemaResp provider.SchemaResponse
+			p.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+			raw := newProviderConfigValue(t, schemaResp.Schema, nil)
+			var cfgResp provider.ConfigureResponse
+			p.Configure(context.Background(), provider.ConfigureRequest{
+				Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
+			}, &cfgResp)
+
+			if !cfgResp.Diagnostics.HasError() {
+				t.Fatalf("expected error containing %q, got none", tc.wantErr)
+			}
+			if !strings.Contains(cfgResp.Diagnostics[0].Detail(), tc.wantErr) {
+				t.Fatalf("diagnostic = %q, want substring %q", cfgResp.Diagnostics[0].Detail(), tc.wantErr)
+			}
+		})
 	}
 }
 

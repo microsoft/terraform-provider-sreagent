@@ -177,6 +177,7 @@ func runTargetedStopChecks(ctx context.Context, repoRoot string, changed []strin
 
 	rootGoModChanged := false
 	toolsGoModChanged := false
+	licenseChanged := false
 
 	for _, rel := range changed {
 		if rel == "go.mod" {
@@ -184,6 +185,9 @@ func runTargetedStopChecks(ctx context.Context, repoRoot string, changed []strin
 		}
 		if rel == "tools/go.mod" {
 			toolsGoModChanged = true
+		}
+		if rel == "LICENSE" {
+			licenseChanged = true
 		}
 
 		absPath := filepath.Join(repoRoot, filepath.FromSlash(rel))
@@ -281,9 +285,23 @@ func runTargetedStopChecks(ctx context.Context, repoRoot string, changed []strin
 				issues = append(issues, fmt.Sprintf("tools go vet failed on %s: %s", strings.Join(toolsPkgs, ", "), compactOutput(out, err)))
 			}
 		}
+		if _, err := lookPath("golangci-lint"); err == nil {
+			lintArgs := append([]string{"run", "--config", filepath.Join(repoRoot, ".golangci.yml")}, toolsPkgs...)
+			if out, err := runCaptured(ctx, toolsDir, nil, "golangci-lint", lintArgs...); err != nil {
+				if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					issues = append(issues, fmt.Sprintf("tools golangci-lint failed on %s: %s", strings.Join(toolsPkgs, ", "), compactOutput(out, err)))
+				}
+			}
+		}
 	}
 
-	// 4. go.mod local-replace and tidy checks if go.mod changed.
+	if licenseChanged {
+		if err := checkLicenseFile(repoRoot); err != nil {
+			issues = append(issues, err.Error())
+		}
+	}
+
+	// 4. go.mod local-replace, tidy, and vulnerability checks if go.mod changed.
 	if rootGoModChanged {
 		rootGoMod := filepath.Join(repoRoot, "go.mod")
 		if fileExists(rootGoMod) {
@@ -296,6 +314,13 @@ func runTargetedStopChecks(ctx context.Context, repoRoot string, changed []strin
 		if out, err := runCaptured(ctx, repoRoot, nil, "go", "mod", "tidy", "-diff"); err != nil {
 			if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				issues = append(issues, fmt.Sprintf("go.mod is not tidy: %s", compactOutput(out, err)))
+			}
+		}
+		if _, err := lookPath("govulncheck"); err == nil {
+			if out, err := runCaptured(ctx, repoRoot, nil, "govulncheck", "./..."); err != nil {
+				if !errors.Is(ctx.Err(), context.DeadlineExceeded) && !isNoBuildableFilesError(out) {
+					issues = append(issues, fmt.Sprintf("root govulncheck failed: %s", compactOutput(out, err)))
+				}
 			}
 		}
 	}
@@ -311,6 +336,13 @@ func runTargetedStopChecks(ctx context.Context, repoRoot string, changed []strin
 		if out, err := runCaptured(ctx, toolsDir, nil, "go", "mod", "tidy", "-diff"); err != nil {
 			if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				issues = append(issues, fmt.Sprintf("tools/go.mod is not tidy: %s", compactOutput(out, err)))
+			}
+		}
+		if _, err := lookPath("govulncheck"); err == nil {
+			if out, err := runCaptured(ctx, toolsDir, nil, "govulncheck", "./..."); err != nil {
+				if !errors.Is(ctx.Err(), context.DeadlineExceeded) && !isNoBuildableFilesError(out) {
+					issues = append(issues, fmt.Sprintf("tools govulncheck failed: %s", compactOutput(out, err)))
+				}
 			}
 		}
 	}
@@ -345,7 +377,8 @@ func hasBuildableGoFiles(absDir string) bool {
 }
 
 func isNoBuildableFilesError(out string) bool {
-	return strings.Contains(out, "build constraints exclude all Go files")
+	return strings.Contains(out, "build constraints exclude all Go files") ||
+		strings.Contains(out, "no packages matched")
 }
 
 func sortedKeys(m map[string]struct{}) []string {

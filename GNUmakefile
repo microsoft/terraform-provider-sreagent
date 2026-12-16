@@ -6,7 +6,7 @@ ifeq ($(OS),Windows_NT)
 	BINARY_EXT := .exe
 endif
 
-.PHONY: build install fmt lint generate test check check-fix deps dev-overrides testacc
+.PHONY: build install fmt lint generate test check check-fix deps dev-overrides install-hooks testacc
 
 check:
 	go run -C tools ./cmd/providertool check
@@ -19,6 +19,9 @@ deps:
 
 dev-overrides:
 	go run -C tools ./cmd/providertool dev-overrides -build
+
+install-hooks:
+	go run -C tools ./cmd/providertool install-hooks
 
 build:
 	go build -o $(BINARY_NAME)$(BINARY_EXT) .

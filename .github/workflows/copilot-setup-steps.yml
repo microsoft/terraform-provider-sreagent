@@ -43,7 +43,7 @@ jobs:
           install-only: true
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: Pre-warm Go module caches and verify build
         run: |

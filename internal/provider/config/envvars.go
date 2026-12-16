@@ -14,6 +14,7 @@ import (
 // Environment variable names. SREAGENT_* variables always take precedence over ARM_* fallbacks.
 const (
 	EnvEndpoint                          = "SREAGENT_ENDPOINT"
+	EnvAgentResourceID                   = "SREAGENT_AGENT_RESOURCE_ID"
 	EnvSubscriptionID                    = "SREAGENT_SUBSCRIPTION_ID"
 	EnvArmSubscriptionID                 = "ARM_SUBSCRIPTION_ID"
 	EnvResourceGroupName                 = "SREAGENT_RESOURCE_GROUP_NAME"

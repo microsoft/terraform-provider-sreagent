@@ -64,7 +64,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			name: "Checking gofmt (root and tools/)",
 			fn: func() error {
 				if *fix {
-					if err := runStreaming(ctx, repoRoot, nil, "gofmt", "-s", "-w", "."); err != nil {
+					if err := runStreaming(ctx, repoRoot, "gofmt", "-s", "-w", "."); err != nil {
 						return err
 					}
 				}
@@ -99,6 +99,28 @@ func runCheckCmd(ctx context.Context, args []string) error {
 						fmt.Printf("  missing/invalid header: %s\n", f)
 					}
 					return errors.New("one or more .go files are missing the required MIT SPDX header")
+				}
+				return nil
+			},
+		},
+		{
+			name: "Checking LICENSE file for MIT detection",
+			fn: func() error {
+				return checkLicenseFile(repoRoot)
+			},
+		},
+		{
+			name: "Checking public repository hygiene",
+			fn: func() error {
+				findings, err := checkPublicHygiene(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(findings) > 0 {
+					for _, f := range findings {
+						fmt.Printf("  %s\n", f)
+					}
+					return fmt.Errorf("found %d public-hygiene issue(s)", len(findings))
 				}
 				return nil
 			},
@@ -154,10 +176,10 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name: "Checking go.mod tidy (root and tools/)",
 			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, nil, "go", "mod", "tidy", "-diff"); err != nil {
+				if err := runStreaming(ctx, repoRoot, "go", "mod", "tidy", "-diff"); err != nil {
 					return fmt.Errorf("root go.mod is not tidy: %w", err)
 				}
-				if err := runStreaming(ctx, toolsDir, nil, "go", "mod", "tidy", "-diff"); err != nil {
+				if err := runStreaming(ctx, toolsDir, "go", "mod", "tidy", "-diff"); err != nil {
 					return fmt.Errorf("tools/go.mod is not tidy: %w", err)
 				}
 				return nil
@@ -166,25 +188,29 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name: "Running go build ./... (root and tools/)",
 			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, nil, "go", "build", "./..."); err != nil {
+				if err := runStreaming(ctx, repoRoot, "go", "build", "./..."); err != nil {
 					return err
 				}
-				return runStreaming(ctx, toolsDir, nil, "go", "build", "./...")
+				return runStreaming(ctx, toolsDir, "go", "build", "./...")
 			},
 		},
 		{
 			name: "Running go vet ./... (root and tools/)",
 			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, nil, "go", "vet", "./..."); err != nil {
+				if err := runStreaming(ctx, repoRoot, "go", "vet", "./..."); err != nil {
 					return err
 				}
-				return runStreaming(ctx, toolsDir, nil, "go", "vet", "./...")
+				return runStreaming(ctx, toolsDir, "go", "vet", "./...")
 			},
 		},
 		{
-			name: "Running golangci-lint run",
+			name: "Running golangci-lint run (root and tools/)",
 			fn: func() error {
-				return runStreaming(ctx, repoRoot, nil, "golangci-lint", "run")
+				if err := runStreaming(ctx, repoRoot, "golangci-lint", "run"); err != nil {
+					return err
+				}
+				cfgPath := filepath.Join(repoRoot, ".golangci.yml")
+				return runStreaming(ctx, toolsDir, "golangci-lint", "run", "--config", cfgPath)
 			},
 		},
 		{
@@ -195,21 +221,21 @@ func runCheckCmd(ctx context.Context, args []string) error {
 					testArgs = append(testArgs, "-race")
 				}
 				testArgs = append(testArgs, "./...")
-				if err := runStreaming(ctx, repoRoot, nil, "go", testArgs...); err != nil {
+				if err := runStreaming(ctx, repoRoot, "go", testArgs...); err != nil {
 					return err
 				}
-				return runStreaming(ctx, toolsDir, nil, "go", testArgs...)
+				return runStreaming(ctx, toolsDir, "go", testArgs...)
 			},
 		},
 		{
 			name: "Checking Terraform example formatting",
 			fn: func() error {
 				if *fix {
-					if err := runStreaming(ctx, repoRoot, nil, "terraform", "fmt", "-recursive", "examples/"); err != nil {
+					if err := runStreaming(ctx, repoRoot, "terraform", "fmt", "-recursive", "examples/"); err != nil {
 						return err
 					}
 				}
-				return runStreaming(ctx, repoRoot, nil, "terraform", "fmt", "-check", "-recursive", "examples/")
+				return runStreaming(ctx, repoRoot, "terraform", "fmt", "-check", "-recursive", "examples/")
 			},
 		},
 		{
@@ -231,9 +257,9 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			name string
 			fn   func() error
 		}{
-			name: "Checking vulnerabilities and direct dependency updates",
+			name: "Checking vulnerabilities and direct dependency updates (root and tools/)",
 			fn: func() error {
-				return checkDependencies(ctx, repoRoot)
+				return checkDependencies(ctx, repoRoot, toolsDir)
 			},
 		})
 	}
@@ -256,10 +282,10 @@ func checkAndValidateDocs(ctx context.Context, repoRoot, toolsDir string, fix bo
 		return err
 	}
 
-	if err := runStreaming(ctx, toolsDir, nil, "go", "generate", "./..."); err != nil {
+	if err := runStreaming(ctx, toolsDir, "go", "generate", "./..."); err != nil {
 		return fmt.Errorf("go generate ./... failed in tools/: %w", err)
 	}
-	if err := runStreaming(ctx, toolsDir, nil, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", ".."); err != nil {
+	if err := runStreaming(ctx, toolsDir, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", ".."); err != nil {
 		return fmt.Errorf("tfplugindocs validate failed: %w", err)
 	}
 
@@ -382,7 +408,7 @@ func validateExamples(ctx context.Context, repoRoot string) error {
 		binName += ".exe"
 	}
 	binPath := filepath.Join(binDir, binName)
-	if err := runStreaming(ctx, repoRoot, nil, "go", "build", "-o", binPath, "."); err != nil {
+	if err := runStreaming(ctx, repoRoot, "go", "build", "-o", binPath, "."); err != nil {
 		return fmt.Errorf("building temporary provider binary: %w", err)
 	}
 
@@ -506,21 +532,40 @@ type goListModule struct {
 	} `json:"Update"`
 }
 
-func checkDependencies(ctx context.Context, repoRoot string) error {
+func checkDependencies(ctx context.Context, repoRoot, toolsDir string) error {
 	var vulnErr error
 	if _, err := exec.LookPath("govulncheck"); err != nil {
-		fmt.Println("  warning: govulncheck not found on PATH; install with 'go install golang.org/x/vuln/cmd/govulncheck@latest'")
+		msg := "govulncheck not found on PATH; install with 'go install golang.org/x/vuln/cmd/govulncheck@v1.11.0'"
+		if os.Getenv("CI") == "true" {
+			return errors.New(msg)
+		}
+		fmt.Printf("  warning: %s\n", msg)
 	} else {
-		if err := runStreaming(ctx, repoRoot, nil, "govulncheck", "./..."); err != nil {
-			vulnErr = fmt.Errorf("govulncheck failed: %w", err)
+		fmt.Println("  running govulncheck (root)...")
+		if err := runStreaming(ctx, repoRoot, "govulncheck", "./..."); err != nil {
+			vulnErr = fmt.Errorf("root govulncheck failed: %w", err)
+		}
+		fmt.Println("  running govulncheck (tools/)...")
+		if err := runStreaming(ctx, toolsDir, "govulncheck", "./..."); err != nil {
+			if vulnErr != nil {
+				vulnErr = fmt.Errorf("%w; tools govulncheck failed: %w", vulnErr, err)
+			} else {
+				vulnErr = fmt.Errorf("tools govulncheck failed: %w", err)
+			}
 		}
 	}
 
-	fmt.Println("  checking direct module updates (informational)...")
-	out, _, err := runCapturedStdout(ctx, repoRoot, nil, "go", "list", "-m", "-u", "-json", "all")
+	reportDirectUpdates(ctx, repoRoot, "root")
+	reportDirectUpdates(ctx, toolsDir, "tools/")
+	return vulnErr
+}
+
+func reportDirectUpdates(ctx context.Context, moduleDir, label string) {
+	fmt.Printf("  checking direct module updates in %s (informational)...\n", label)
+	out, _, err := runCapturedStdout(ctx, moduleDir, nil, "go", "list", "-m", "-u", "-json", "all")
 	if err != nil {
-		fmt.Printf("  note: skipped online dependency update check (%v)\n", err)
-		return vulnErr
+		fmt.Printf("  note: skipped online dependency update check for %s (%v)\n", label, err)
+		return
 	}
 
 	dec := json.NewDecoder(strings.NewReader(out))
@@ -531,8 +576,8 @@ func checkDependencies(ctx context.Context, repoRoot string) error {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			fmt.Printf("  note: could not parse module list output (%v)\n", err)
-			return vulnErr
+			fmt.Printf("  note: could not parse module list output for %s (%v)\n", label, err)
+			return
 		}
 		if !m.Main && !m.Indirect {
 			direct = append(direct, m)
@@ -547,23 +592,147 @@ func checkDependencies(ctx context.Context, repoRoot string) error {
 	for _, m := range direct {
 		if m.Update != nil && m.Update.Version != "" && m.Update.Version != m.Version {
 			updatesAvailable++
-			fmt.Printf("  update available: %s %s -> %s\n", m.Path, m.Version, m.Update.Version)
+			fmt.Printf("  update available (%s): %s %s -> %s\n", label, m.Path, m.Version, m.Update.Version)
 		} else {
-			fmt.Printf("  up to date:       %s %s\n", m.Path, m.Version)
+			fmt.Printf("  up to date (%s):       %s %s\n", label, m.Path, m.Version)
 		}
 	}
 	if updatesAvailable == 0 {
-		fmt.Println("  all direct dependencies are at their latest minor/patch release")
+		fmt.Printf("  all direct dependencies in %s are at their latest minor/patch release\n", label)
 	}
-	return vulnErr
 }
 
-func runStreaming(ctx context.Context, dir string, env []string, name string, args ...string) error {
+func checkLicenseFile(repoRoot string) error {
+	licensePath := filepath.Join(repoRoot, "LICENSE")
+	raw, err := os.ReadFile(licensePath)
+	if err != nil {
+		return fmt.Errorf("reading LICENSE: %w", err)
+	}
+	text := strings.TrimPrefix(string(raw), "\uFEFF")
+	for _, rawLine := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(rawLine, "\r"))
+		if line == "" {
+			continue
+		}
+		if line != "MIT License" {
+			return fmt.Errorf("LICENSE must start with \"MIT License\" for GitHub and Terraform Registry detection (found %q)", line)
+		}
+		return nil
+	}
+	return errors.New("LICENSE file is empty")
+}
+
+type hygieneRule struct {
+	label    string
+	tokens   []string
+	pattern  *regexp.Regexp
+	prefixes []string
+}
+
+var publicHygieneRules = []hygieneRule{
+	{
+		label:  "internal Microsoft Git host",
+		tokens: []string{"msft.ghe.com", "serverless-paas-balam", "corp.microsoft.com"},
+	},
+	{
+		label:   "private key block",
+		pattern: regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`),
+	},
+	{
+		label:    "internal .cs source filename in public docs/specs",
+		pattern:  regexp.MustCompile(`\b[A-Za-z0-9_]+\.cs\b`),
+		prefixes: []string{"spec/", "docs/"},
+	},
+}
+
+func checkPublicHygiene(repoRoot string) ([]string, error) {
+	var findings []string
+	err := filepath.WalkDir(repoRoot, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".terraform", "dist", "bin", "build", ".smoke-test", ".check-tmp", ".providertool-tmp":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(repoRoot, p)
+		if err != nil {
+			return err
+		}
+		norm := filepath.ToSlash(rel)
+		// Skip self-definition and unit tests that construct synthetic negative fixtures.
+		if norm == "tools/cmd/providertool/check.go" || strings.HasSuffix(norm, "_test.go") {
+			return nil
+		}
+		if !isScannableTextFile(norm) {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		findings = append(findings, scanPublicHygieneContent(norm, string(raw))...)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(findings)
+	return findings, nil
+}
+
+func isScannableTextFile(normPath string) bool {
+	ext := strings.ToLower(filepath.Ext(normPath))
+	switch ext {
+	case ".go", ".md", ".tmpl", ".tf", ".yml", ".yaml", ".json", ".hcl", ".sh", ".ps1":
+		return true
+	}
+	base := filepath.Base(normPath)
+	return base == "LICENSE" || base == "CODEOWNERS" || base == "GNUmakefile"
+}
+
+func scanPublicHygieneContent(relPath, content string) []string {
+	var findings []string
+	for idx, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
+		lowerLine := strings.ToLower(line)
+		for _, rule := range publicHygieneRules {
+			if len(rule.prefixes) > 0 && !hasAnyPrefix(relPath, rule.prefixes) {
+				continue
+			}
+			matched := false
+			for _, tok := range rule.tokens {
+				if strings.Contains(lowerLine, tok) {
+					matched = true
+					break
+				}
+			}
+			if !matched && rule.pattern != nil && rule.pattern.MatchString(line) {
+				matched = true
+			}
+			if matched {
+				findings = append(findings, fmt.Sprintf("%s:%d: disallowed %s", relPath, idx+1, rule.label))
+			}
+		}
+	}
+	return findings
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func runStreaming(ctx context.Context, dir, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	if env != nil {
-		cmd.Env = env
-	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
