@@ -15,10 +15,7 @@ singleton resources have a companion singular data source:
 - [`sreagent_azure_devops_auth`](docs/resources/azure_devops_auth.md): Manages Azure DevOps organization authentication (Managed Identity with optional federated identity credentials, or write-only PAT).
 - [`sreagent_common_prompt`](docs/resources/common_prompt.md): Manages a named, reusable prompt snippet (`CommonPrompt`) referenced by subagents.
 - [`sreagent_github_auth`](docs/resources/github_auth.md): Manages GitHub host, organization, or repository authentication (bring-your-own GitHub App with Azure Key Vault signing key, or write-only PAT).
-- [`sreagent_skill`](docs/resources/skill.md): Manages a custom agent skill and inline supplementary files.
-- [`sreagent_subagent`](docs/resources/subagent.md): Manages a custom subagent, its tools, hooks, and model overrides.
 - [`sreagent_hook`](docs/resources/hook.md): Manages a global agent lifecycle prompt or command hook.
-- [`sreagent_scheduled_task`](docs/resources/scheduled_task.md): Manages a cron-triggered scheduled task and its active or paused state.
 - [`sreagent_http_trigger`](docs/resources/http_trigger.md): Manages an inbound Entra-authenticated webhook HTTP trigger.
 - [`sreagent_kusto_tool`](docs/resources/kusto_tool.md): Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`), its connector or cluster URI, database, KQL query, and parameters.
 - [`sreagent_link_tool`](docs/resources/link_tool.md): Manages a custom URL template link tool (`LinkTool`) and its parameters.
@@ -27,6 +24,9 @@ singleton resources have a companion singular data source:
 - [`sreagent_python_tool`](docs/resources/python_tool.md): Manages a custom Python function tool (`PythonFunctionTool`), dependencies, timeout, and optional managed identity scopes.
 - [`sreagent_repository`](docs/resources/repository.md): Manages a connected Git code repository (GitHub, Azure DevOps, or GitLab), branch, sparse checkout paths, skill auto-registration, and optional write-only package feed credentials.
 - [`sreagent_response_plan`](docs/resources/response_plan.md): Manages an incident response plan (incident filter) and matching rules.
+- [`sreagent_scheduled_task`](docs/resources/scheduled_task.md): Manages a cron-triggered scheduled task and its active or paused state.
+- [`sreagent_skill`](docs/resources/skill.md): Manages a custom agent skill and inline supplementary files.
+- [`sreagent_subagent`](docs/resources/subagent.md): Manages a custom subagent, its tools, hooks, and model overrides.
 
 See [docs/index.md](docs/index.md) for provider configuration, ARM endpoint
 discovery, and Microsoft Entra authentication options.
