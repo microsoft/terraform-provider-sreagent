@@ -86,17 +86,25 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 
 func TestAcc_SubagentResource_Lifecycle(t *testing.T) {
 	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	promptName := "tfacc-prompt-" + suffix
 	nameV1 := "tfacc-subagent-" + suffix
 	nameV2 := "tfacc-subagent-v2-" + suffix
 
 	createCfg := fmt.Sprintf(`
 provider "sreagent" {}
 
+resource "sreagent_common_prompt" "test" {
+  name   = %q
+  prompt = "Always include the affected Azure resource ID and timestamp in findings."
+}
+
 resource "sreagent_subagent" "test" {
   name                = %q
   instructions        = "You are a Terraform acceptance test subagent. Inspect Azure resource health with read-only tools and summarize evidence clearly."
   handoff_description = "Use for Terraform acceptance test read-only resource health checks."
   tools               = ["RunAzCliReadCommands"]
+  common_prompts      = [sreagent_common_prompt.test.name]
+  connectors          = ["tfacc-connector-a"]
 
   hooks = {
     pre_tool_use = [
@@ -117,16 +125,23 @@ resource "sreagent_subagent" "test" {
     ]
   }
 }
-`, nameV1)
+`, promptName, nameV1)
 
 	updateCfg := fmt.Sprintf(`
 provider "sreagent" {}
+
+resource "sreagent_common_prompt" "test" {
+  name   = %q
+  prompt = "Always include the affected Azure resource ID and timestamp in findings."
+}
 
 resource "sreagent_subagent" "test" {
   name                      = %q
   instructions              = "You are an updated Terraform acceptance test subagent. Inspect Azure resource health and files with read-only tools and summarize evidence clearly."
   handoff_description       = "Use for updated Terraform acceptance test read-only checks."
   tools                     = ["RunAzCliReadCommands", "ReadFile"]
+  common_prompts            = [sreagent_common_prompt.test.name]
+  connectors                = ["tfacc-connector-a", "tfacc-connector-b"]
   allow_parallel_tool_calls = false
   enable_skills             = false
 
@@ -183,10 +198,15 @@ data "sreagent_subagent" "read" {
 data "sreagent_subagents" "list" {
   depends_on = [sreagent_subagent.test]
 }
-`, nameV1)
+`, promptName, nameV1)
 
-	clearHooksCfg := fmt.Sprintf(`
+	clearOptionalCfg := fmt.Sprintf(`
 provider "sreagent" {}
+
+resource "sreagent_common_prompt" "test" {
+  name   = %q
+  prompt = "Always include the affected Azure resource ID and timestamp in findings."
+}
 
 resource "sreagent_subagent" "test" {
   name                      = %q
@@ -201,18 +221,24 @@ data "sreagent_subagent" "read" {
   name       = sreagent_subagent.test.name
   depends_on = [sreagent_subagent.test]
 }
-`, nameV1)
+`, promptName, nameV1)
 
 	replaceCfg := fmt.Sprintf(`
 provider "sreagent" {}
+
+resource "sreagent_common_prompt" "test" {
+  name   = %q
+  prompt = "Always include the affected Azure resource ID and timestamp in findings."
+}
 
 resource "sreagent_subagent" "test" {
   name                = %q
   instructions        = "You are a replaced Terraform acceptance test subagent created after renaming the identifier. Inspect Azure resource health with read-only tools."
   handoff_description = "Use for replaced Terraform acceptance test checks."
   tools               = ["RunAzCliReadCommands"]
+  common_prompts      = [sreagent_common_prompt.test.name]
 }
-`, nameV2)
+`, promptName, nameV2)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -235,6 +261,14 @@ resource "sreagent_subagent" "test" {
 					return fmt.Errorf("checking subagent %q after destroy: %w", name, err)
 				}
 			}
+
+			_, err = apiClient.GetCommonPrompt(ctx, promptName)
+			if err == nil {
+				return fmt.Errorf("common prompt %q still exists on the SRE Agent after destroy", promptName)
+			}
+			if !client.IsNotFound(err) {
+				return fmt.Errorf("checking common prompt %q after destroy: %w", promptName, err)
+			}
 			return nil
 		},
 		Steps: []resource.TestStep{
@@ -245,6 +279,10 @@ resource "sreagent_subagent" "test" {
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "handoff_description", "Use for Terraform acceptance test read-only resource health checks."),
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "tools.#", "1"),
 					resource.TestCheckTypeSetElemAttr("sreagent_subagent.test", "tools.*", "RunAzCliReadCommands"),
+					resource.TestCheckResourceAttr("sreagent_subagent.test", "common_prompts.#", "1"),
+					resource.TestCheckTypeSetElemAttr("sreagent_subagent.test", "common_prompts.*", promptName),
+					resource.TestCheckResourceAttr("sreagent_subagent.test", "connectors.#", "1"),
+					resource.TestCheckTypeSetElemAttr("sreagent_subagent.test", "connectors.*", "tfacc-connector-a"),
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.pre_tool_use.#", "1"),
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.pre_tool_use.0.fail_mode", "block"),
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.pre_tool_use.0.timeout", "30"),
@@ -257,6 +295,10 @@ resource "sreagent_subagent" "test" {
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "name", nameV1),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "handoff_description", "Use for updated Terraform acceptance test read-only checks."),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "tools.#", "2"),
+				resource.TestCheckResourceAttr("sreagent_subagent.test", "common_prompts.#", "1"),
+				resource.TestCheckTypeSetElemAttr("sreagent_subagent.test", "common_prompts.*", promptName),
+				resource.TestCheckResourceAttr("sreagent_subagent.test", "connectors.#", "2"),
+				resource.TestCheckTypeSetElemAttr("sreagent_subagent.test", "connectors.*", "tfacc-connector-b"),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "allow_parallel_tool_calls", "false"),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "enable_skills", "false"),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.start.#", "1"),
@@ -270,6 +312,8 @@ resource "sreagent_subagent" "test" {
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.stop.0.max_rejections", "3"),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "name", nameV1),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "handoff_description", "Use for updated Terraform acceptance test read-only checks."),
+				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "common_prompts.#", "1"),
+				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "connectors.#", "2"),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "hooks.pre_tool_use.#", "2"),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "hooks.post_tool_use.#", "1"),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "hooks.stop.0.max_rejections", "3"),
@@ -282,14 +326,19 @@ resource "sreagent_subagent" "test" {
 				ImportStateVerify:                    true,
 				ImportStateVerifyIdentifierAttribute: "name",
 			},
-			contract.ExpectActionStep(clearHooksCfg, "sreagent_subagent.test", plancheck.ResourceActionUpdate,
+			contract.ExpectActionStep(clearOptionalCfg, "sreagent_subagent.test", plancheck.ResourceActionUpdate,
+				resource.TestCheckNoResourceAttr("sreagent_subagent.test", "common_prompts"),
+				resource.TestCheckNoResourceAttr("sreagent_subagent.test", "connectors"),
 				resource.TestCheckNoResourceAttr("sreagent_subagent.test", "hooks"),
+				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "common_prompts.#", "0"),
+				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "connectors.#", "0"),
 				resource.TestCheckNoResourceAttr("data.sreagent_subagent.read", "hooks"),
 			),
-			contract.EmptyPlanStep(clearHooksCfg),
+			contract.EmptyPlanStep(clearOptionalCfg),
 			contract.ExpectActionStep(replaceCfg, "sreagent_subagent.test", plancheck.ResourceActionReplace,
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "name", nameV2),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "handoff_description", "Use for replaced Terraform acceptance test checks."),
+				resource.TestCheckResourceAttr("sreagent_subagent.test", "common_prompts.#", "1"),
 			),
 			contract.EmptyPlanStep(replaceCfg),
 		},

@@ -14,7 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
@@ -190,6 +193,153 @@ resource "sreagent_repository" "test" {
 				}
 			}
 			return nil
+		},
+	})
+}
+
+func TestAcc_RepositoryResource_WriteOnlyFeedCredentials(t *testing.T) {
+	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	name := "tfacc-repo-feed-" + suffix
+
+	const (
+		feedPatV1 = "tfacc-synthetic-feed-token-v1"
+		feedPatV2 = "tfacc-synthetic-feed-token-v2"
+	)
+
+	cfgV1 := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_repository" "test" {
+  name        = %q
+  url         = "https://github.com/octocat/Hello-World"
+  description = "Acceptance test with write-only feed_credentials."
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 1
+    }
+  ]
+}
+`, name, feedPatV1)
+
+	cfgMetaUpdate := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_repository" "test" {
+  name        = %q
+  url         = "https://github.com/octocat/Hello-World"
+  description = "Acceptance test metadata-only update."
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 1
+    }
+  ]
+}
+`, name, feedPatV1)
+
+	cfgRotate := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_repository" "test" {
+  name        = %q
+  url         = "https://github.com/octocat/Hello-World"
+  description = "Acceptance test rotated feed PAT."
+
+  feed_credentials = [
+    {
+      org_name       = "contoso"
+      feed_url       = "https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json"
+      feed_type      = "NuGet"
+      source_name    = "contoso-main"
+      pat_wo         = %q
+      pat_wo_version = 2
+    }
+  ]
+}
+`, name, feedPatV2)
+
+	cfgClear := fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_repository" "test" {
+  name        = %q
+  url         = "https://github.com/octocat/Hello-World"
+  description = "Acceptance test cleared feed_credentials."
+}
+`, name)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProviderFactories(),
+		CheckDestroy: func(_ *terraform.State) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			apiClient, err := newAccClient(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = apiClient.GetRepository(ctx, name)
+			if err == nil {
+				return fmt.Errorf("repository %q still exists after destroy", name)
+			}
+			if !client.IsNotFound(err) {
+				return err
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: cfgV1,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_repository.test", tfjsonpath.New("feed_credentials").AtSliceIndex(0).AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.#", "1"),
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.0.org_name", "contoso"),
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.0.feed_type", "NuGet"),
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.0.pat_wo_version", "1"),
+					resource.TestCheckNoResourceAttr("sreagent_repository.test", "feed_credentials.0.pat_wo"),
+					assertNoRepoSecretInState(feedPatV1, feedPatV2),
+				),
+			},
+			contract.EmptyPlanStep(cfgV1),
+			{
+				Config: cfgMetaUpdate,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.test", "description", "Acceptance test metadata-only update."),
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.#", "1"),
+					assertNoRepoSecretInState(feedPatV1, feedPatV2),
+				),
+			},
+			{
+				Config: cfgRotate,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_repository.test", tfjsonpath.New("feed_credentials").AtSliceIndex(0).AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_repository.test", "feed_credentials.0.pat_wo_version", "2"),
+					assertNoRepoSecretInState(feedPatV1, feedPatV2),
+				),
+			},
+			{
+				Config: cfgClear,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("sreagent_repository.test", "feed_credentials.#"),
+					assertNoRepoSecretInState(feedPatV1, feedPatV2),
+				),
+			},
+			contract.EmptyPlanStep(cfgClear),
 		},
 	})
 }

@@ -15,8 +15,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
@@ -27,6 +30,7 @@ func boolPtr(v bool) *bool       { return &v }
 
 type mockMarketplaceRecord struct {
 	env           client.PluginMarketplaceEnvelope
+	storedPAT     string
 	unmodeled     map[string]json.RawMessage
 	getCountSince int
 }
@@ -276,9 +280,33 @@ func (m *mockMarketplaceServer) handle(w http.ResponseWriter, r *http.Request) {
 			},
 		}
 
+		// Simulate live server PAT preservation & redaction semantics:
+		// - Omitting credentials on same sourceUrl preserves stored credentials & PAT.
+		// - Sending {authMethod: "host-default"} clears stored PAT.
+		// - Sending {authMethod: "pat", pat: "..."} stores PAT, while GET/PUT response redacts pat.
+		var storedPAT string
+		switch {
+		case props.Credentials == nil:
+			if prev != nil && prev.env.Properties.SourceURL == props.SourceURL {
+				props.Credentials = prev.env.Properties.Credentials
+				storedPAT = prev.storedPAT
+			}
+		case props.Credentials.AuthMethod == "pat":
+			if props.Credentials.PAT != "" {
+				storedPAT = props.Credentials.PAT
+			} else if prev != nil && prev.env.Properties.SourceURL == props.SourceURL {
+				storedPAT = prev.storedPAT
+			}
+			// Response always redacts PAT.
+			props.Credentials = &client.PluginMarketplaceCredentials{AuthMethod: "pat"}
+		default:
+			storedPAT = ""
+			props.Credentials = &client.PluginMarketplaceCredentials{AuthMethod: props.Credentials.AuthMethod}
+		}
+
 		unmodeled := make(map[string]json.RawMessage)
-		if rawCreds, ok := rawEnv.Properties["credentials"]; ok {
-			unmodeled["credentials"] = rawCreds
+		if rawFormat, ok := rawEnv.Properties["sourceFormat"]; ok {
+			unmodeled["sourceFormat"] = rawFormat
 		}
 
 		rec := &mockMarketplaceRecord{
@@ -287,6 +315,7 @@ func (m *mockMarketplaceServer) handle(w http.ResponseWriter, r *http.Request) {
 				Type:       "Marketplace",
 				Properties: props,
 			},
+			storedPAT:     storedPAT,
 			unmodeled:     unmodeled,
 			getCountSince: 0,
 		}
@@ -504,15 +533,18 @@ resource "sreagent_plugin_marketplace" "test" {
 					mock.mu.Lock()
 					defer mock.mu.Unlock()
 					rec := mock.items["with-creds"]
-					rec.unmodeled["credentials"] = json.RawMessage(`{"pat":"placeholder-secret"}`)
+					rec.unmodeled["sourceFormat"] = json.RawMessage(`"auto"`)
 				},
 				Config: updateCfg,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.test", "description", "v2"),
 					func(_ *terraform.State) error {
 						props := mock.lastPutProps()
-						if _, ok := props["credentials"]; !ok {
-							return fmt.Errorf("expected credentials to be preserved in Update PUT, got %v", props)
+						if _, ok := props["sourceFormat"]; !ok {
+							return fmt.Errorf("expected unmodeled sourceFormat to be preserved in Update PUT, got %v", props)
+						}
+						if _, sentCreds := props["credentials"]; sentCreds {
+							return fmt.Errorf("expected metadata-only Update PUT to omit credentials key, got %v", props)
 						}
 						for _, leaked := range []string{"cloneStatus", "cloneOperationId", "authentication"} {
 							if _, found := props[leaked]; found {
@@ -848,6 +880,341 @@ resource "sreagent_plugin_marketplace" "spaced" {
 				Check:  resource.TestCheckResourceAttr("sreagent_plugin_marketplace.spaced", "owner.name", "Platform Team "),
 			},
 			contract.EmptyPlanStep(cfg),
+		},
+	})
+}
+
+func assertNoMarketplaceSecretInState(forbidden ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		raw, err := json.Marshal(s)
+		if err != nil {
+			return fmt.Errorf("marshaling state: %w", err)
+		}
+		text := string(raw)
+		for _, secret := range forbidden {
+			if strings.Contains(text, secret) {
+				return fmt.Errorf("write-only PAT leaked into Terraform state")
+			}
+		}
+		return nil
+	}
+}
+
+func TestUnit_PluginMarketplaceResource_WriteOnlyCredentials(t *testing.T) {
+	t.Parallel()
+	mock := newMockMarketplaceServer(t)
+
+	const (
+		patV1 = "ghp_mkt_unit_secret_alpha_001"
+		patV2 = "ghp_mkt_unit_secret_beta_002"
+	)
+
+	createPatCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "priv" {
+  name        = "priv-mp"
+  source_type = "github"
+  source_url  = "contoso/private-plugins"
+  description = "v1"
+
+  credentials = {
+    auth_method    = "pat"
+    pat_wo         = %q
+    pat_wo_version = 1
+  }
+}
+
+data "sreagent_plugin_marketplace" "read" {
+  name       = sreagent_plugin_marketplace.priv.name
+  depends_on = [sreagent_plugin_marketplace.priv]
+}
+`, mock.url(), patV1)
+
+	metaUpdateCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "priv" {
+  name        = "priv-mp"
+  source_type = "github"
+  source_url  = "contoso/private-plugins"
+  description = "v2 metadata only"
+
+  credentials = {
+    auth_method    = "pat"
+    pat_wo         = %q
+    pat_wo_version = 1
+  }
+}
+`, mock.url(), patV1)
+
+	rotatePatCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "priv" {
+  name        = "priv-mp"
+  source_type = "github"
+  source_url  = "contoso/private-plugins"
+  description = "v2 metadata only"
+
+  credentials = {
+    auth_method    = "pat"
+    pat_wo         = %q
+    pat_wo_version = 2
+  }
+}
+`, mock.url(), patV2)
+
+	clearByOmitCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "priv" {
+  name        = "priv-mp"
+  source_type = "github"
+  source_url  = "contoso/private-plugins"
+  description = "v3 cleared"
+}
+`, mock.url())
+
+	explicitHostDefaultCfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "priv" {
+  name        = "priv-mp"
+  source_type = "github"
+  source_url  = "contoso/private-plugins"
+  description = "v4 explicit host-default"
+
+  credentials = {
+    auth_method = "host-default"
+  }
+}
+`, mock.url())
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockProviderFactories(),
+		Steps: []resource.TestStep{
+			// Create with PAT v1: pat_wo must be null in state and server stores patV1.
+			{
+				Config: createPatCfg,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_plugin_marketplace.priv", tfjsonpath.New("credentials").AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.auth_method", "pat"),
+					resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.priv", "credentials.pat_wo"),
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.pat_wo_version", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.read", "credentials.auth_method", "pat"),
+					assertNoMarketplaceSecretInState(patV1, patV2),
+					func(_ *terraform.State) error {
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						if mock.items["priv-mp"].storedPAT != patV1 {
+							return fmt.Errorf("expected stored PAT v1 on server")
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(createPatCfg),
+			// Metadata-only Update: PUT must omit credentials, preserving stored PAT v1 without resending.
+			{
+				Config: metaUpdateCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_plugin_marketplace.priv", plancheck.ResourceActionUpdate),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_plugin_marketplace.priv", tfjsonpath.New("credentials").AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "description", "v2 metadata only"),
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.pat_wo_version", "1"),
+					assertNoMarketplaceSecretInState(patV1, patV2),
+					func(_ *terraform.State) error {
+						props := mock.lastPutProps()
+						if _, sent := props["credentials"]; sent {
+							return fmt.Errorf("metadata-only update should omit credentials key on PUT, got %v", props)
+						}
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						if mock.items["priv-mp"].storedPAT != patV1 {
+							return fmt.Errorf("expected stored PAT v1 to remain preserved on server")
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(metaUpdateCfg),
+			// Rotate PAT via pat_wo_version 1 -> 2.
+			{
+				Config: rotatePatCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_plugin_marketplace.priv", plancheck.ResourceActionUpdate),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("sreagent_plugin_marketplace.priv", tfjsonpath.New("credentials").AtMapKey("pat_wo"), knownvalue.Null()),
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.pat_wo_version", "2"),
+					assertNoMarketplaceSecretInState(patV1, patV2),
+					func(_ *terraform.State) error {
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						if mock.items["priv-mp"].storedPAT != patV2 {
+							return fmt.Errorf("expected rotated PAT v2 on server")
+						}
+						return nil
+					},
+				),
+			},
+			// Clear credentials by removing the credentials block: sends {authMethod: "host-default"} and normalizes to null.
+			{
+				Config: clearByOmitCfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_plugin_marketplace.priv", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.priv", "credentials.auth_method"),
+					assertNoMarketplaceSecretInState(patV1, patV2),
+					func(_ *terraform.State) error {
+						props := mock.lastPutProps()
+						var sentCreds client.PluginMarketplaceCredentials
+						if err := json.Unmarshal(props["credentials"], &sentCreds); err != nil {
+							return fmt.Errorf("expected explicit host-default credentials on clear PUT: %w", err)
+						}
+						if sentCreds.AuthMethod != "host-default" || sentCreds.PAT != "" {
+							return fmt.Errorf("unexpected clear credentials payload: %+v", sentCreds)
+						}
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						if mock.items["priv-mp"].storedPAT != "" {
+							return fmt.Errorf("expected stored PAT to be cleared on server")
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(clearByOmitCfg),
+			// Explicit host-default credentials block stays free of drift.
+			{
+				Config: explicitHostDefaultCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.auth_method", "host-default"),
+			},
+			contract.EmptyPlanStep(explicitHostDefaultCfg),
+		},
+	})
+}
+
+func TestUnit_PluginMarketplaceResource_OutOfBandPatPreservedWhenCredentialsOmitted(t *testing.T) {
+	t.Parallel()
+	mock := newMockMarketplaceServer(t)
+
+	const oobPAT = "ghp_oob_portal_secret_999"
+
+	v1Cfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "oob" {
+  name        = "oob-pat-mp"
+  source_type = "github"
+  source_url  = "contoso/oob-plugins"
+  description = "v1"
+}
+`, mock.url())
+
+	v2Cfg := fmt.Sprintf(`
+provider "sreagent" {
+  endpoint = %q
+}
+
+resource "sreagent_plugin_marketplace" "oob" {
+  name        = "oob-pat-mp"
+  source_type = "github"
+  source_url  = "contoso/oob-plugins"
+  description = "v2 description update"
+}
+`, mock.url())
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: v1Cfg,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.oob", "credentials.auth_method"),
+			},
+			// Configure a PAT out of band (e.g., via portal) and verify refresh produces an empty plan.
+			{
+				PreConfig: func() {
+					mock.mu.Lock()
+					defer mock.mu.Unlock()
+					rec := mock.items["oob-pat-mp"]
+					rec.env.Properties.Credentials = &client.PluginMarketplaceCredentials{AuthMethod: "pat"}
+					rec.storedPAT = oobPAT
+				},
+				Config: v1Cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectEmptyPlan(),
+					},
+				},
+			},
+			// Update description without declaring credentials: PUT must omit credentials and preserve the out-of-band PAT.
+			{
+				Config: v2Cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_plugin_marketplace.oob", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_plugin_marketplace.oob", "description", "v2 description update"),
+					resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.oob", "credentials.auth_method"),
+					assertNoMarketplaceSecretInState(oobPAT),
+					func(_ *terraform.State) error {
+						props := mock.lastPutProps()
+						if _, sent := props["credentials"]; sent {
+							return fmt.Errorf("expected Update PUT to omit credentials when preserving out-of-band PAT, got %v", props)
+						}
+						mock.mu.Lock()
+						defer mock.mu.Unlock()
+						rec := mock.items["oob-pat-mp"]
+						if rec.storedPAT != oobPAT {
+							return fmt.Errorf("expected out-of-band PAT to be preserved, got %q", rec.storedPAT)
+						}
+						if rec.env.Properties.Credentials == nil || rec.env.Properties.Credentials.AuthMethod != "pat" {
+							return fmt.Errorf("expected server authMethod to remain pat, got %+v", rec.env.Properties.Credentials)
+						}
+						return nil
+					},
+				),
+			},
+			contract.EmptyPlanStep(v2Cfg),
+			// Importing a marketplace with an out-of-band PAT also keeps credentials null so HCL without credentials stays drift-free.
+			{
+				ResourceName:                         "sreagent_plugin_marketplace.oob",
+				ImportState:                          true,
+				ImportStateId:                        "oob-pat-mp",
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "name",
+			},
 		},
 	})
 }

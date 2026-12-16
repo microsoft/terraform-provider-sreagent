@@ -1,0 +1,1 @@
+terraform import sreagent_github_auth.ghe_app contoso_ghe_com

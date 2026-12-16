@@ -36,10 +36,11 @@ Read-Only:
 - `allow_as_top_level_agent` (Boolean) Whether this agent can be invoked as a top-level agent.
 - `allow_parallel_tool_calls` (Boolean) Whether the subagent may invoke multiple tools in parallel.
 - `allowed_skills` (Set of String) Unordered set of skill names permitted for the subagent.
+- `common_prompts` (Set of String) Unordered set of common prompt names attached to the subagent.
 - `common_tools` (Set of String) Unordered set of common tool names enabled for the subagent.
+- `connectors` (Set of String) Unordered set of connector names enabled for the subagent.
 - `enable_skills` (Boolean) Whether skills are enabled for this subagent.
 - `handoff_description` (String) Description explaining to the main agent when to delegate work to this subagent.
-- `handoffs` (Set of String) Unordered set of other subagent names this subagent can hand off work to.
 - `hooks` (Attributes) Optional per-subagent lifecycle hooks grouped by event (`start`, `pre_tool_use`, `post_tool_use`, and `stop`). `null` when no hooks are configured. (see [below for nested schema](#nestedatt--subagents--hooks))
 - `instructions` (String) System instructions defining the subagent's role and workflow.
 - `llm_model_name` (String) Optional LLM model name override for the subagent.

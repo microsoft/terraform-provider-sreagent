@@ -373,8 +373,9 @@ func TestSubagentsClient_CRUDAndIdempotentDelete(t *testing.T) {
 		Tools:                  []string{"RunAzCliReadCommands", "ReadFile"},
 		MCPTools:               []string{"kusto_query"},
 		CommonTools:            []string{"SearchDocs"},
+		CommonPrompts:          []string{"citation-rules"},
+		Connectors:             []string{"kusto-prod"},
 		AllowedSkills:          []string{"incident-triage"},
-		Handoffs:               []string{"remediation-specialist"},
 		AllowParallelToolCalls: boolPtr(true),
 		AllowAsSubagent:        boolPtr(true),
 		AllowAsTopLevelAgent:   boolPtr(false),
@@ -396,8 +397,11 @@ func TestSubagentsClient_CRUDAndIdempotentDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSubagent() error: %v", err)
 	}
-	if len(fetched.Properties.Handoffs) != 1 || fetched.Properties.Handoffs[0] != "remediation-specialist" {
-		t.Fatalf("unexpected fetched handoffs: %+v", fetched.Properties.Handoffs)
+	if len(fetched.Properties.CommonPrompts) != 1 || fetched.Properties.CommonPrompts[0] != "citation-rules" {
+		t.Fatalf("unexpected fetched commonPrompts: %+v", fetched.Properties.CommonPrompts)
+	}
+	if len(fetched.Properties.Connectors) != 1 || fetched.Properties.Connectors[0] != "kusto-prod" {
+		t.Fatalf("unexpected fetched connectors: %+v", fetched.Properties.Connectors)
 	}
 	if fetched.Properties.LLMModelName == nil || *fetched.Properties.LLMModelName != "gpt-4.1" {
 		t.Fatalf("unexpected fetched llmModelName: %v", fetched.Properties.LLMModelName)
@@ -520,7 +524,8 @@ func TestSubagentsClient_HooksRoundTripClearAndUnmodeledPreservation(t *testing.
 		t.Fatalf("unexpected created hooks: %+v", created.Properties.Hooks)
 	}
 
-	// Simulate an unmodeled portal key ("connectors") and non-canonical camelCase event key on GET.
+	// Simulate unmodeled grandfathered keys ("handoffs", "agentsAsTools", "instructionsOverride")
+	// and a non-canonical camelCase hook event key on GET.
 	storedRaw = []byte(`{
 		"name": "hooked-agent",
 		"type": "ExtendedAgent",
@@ -530,9 +535,12 @@ func TestSubagentsClient_HooksRoundTripClearAndUnmodeledPreservation(t *testing.
 			"tools": [],
 			"mcpTools": [],
 			"commonTools": [],
-			"allowedSkills": [],
-			"handoffs": [],
+			"commonPrompts": ["citation-rules"],
 			"connectors": ["kusto-conn"],
+			"allowedSkills": [],
+			"handoffs": ["legacy-target-agent"],
+			"agentsAsTools": [{"agentName": "legacy-helper", "toolName": "help", "toolDescription": "Legacy helper"}],
+			"instructionsOverride": "preserve-me",
 			"hooks": {
 				"preToolUse": [{"type": "command", "command": "echo camel", "timeout": 30}]
 			}
@@ -547,7 +555,9 @@ func TestSubagentsClient_HooksRoundTripClearAndUnmodeledPreservation(t *testing.
 		t.Fatalf("expected case-insensitive decoding of preToolUse, got %+v", fetched.Properties.Hooks)
 	}
 
-	// Update with empty SubagentHooks{} must normalize to "hooks": null (clearing hooks) while preserving "connectors".
+	// Update with empty SubagentHooks{} and nil list fields must normalize to
+	// "hooks": null and empty arrays [] while preserving unmodeled keys including
+	// grandfathered "handoffs" and "agentsAsTools" via read-modify-write.
 	updated, err := c.UpdateSubagent(context.Background(), "hooked-agent", SubagentProperties{
 		Instructions:       "Updated subagent instructions long enough to satisfy the minimum 50 character requirement.",
 		HandoffDescription: "Use for hooked subagent tests.",
@@ -562,7 +572,19 @@ func TestSubagentsClient_HooksRoundTripClearAndUnmodeledPreservation(t *testing.
 	if string(lastPutProps["hooks"]) != "null" {
 		t.Fatalf("expected PUT payload hooks to be null, got %s", string(lastPutProps["hooks"]))
 	}
-	if string(lastPutProps["connectors"]) != `["kusto-conn"]` {
-		t.Fatalf("expected unmodeled connectors to be preserved on Update, got %s", string(lastPutProps["connectors"]))
+	if string(lastPutProps["commonPrompts"]) != "[]" {
+		t.Fatalf("expected PUT payload commonPrompts to be [], got %s", string(lastPutProps["commonPrompts"]))
+	}
+	if string(lastPutProps["connectors"]) != "[]" {
+		t.Fatalf("expected PUT payload connectors to be [], got %s", string(lastPutProps["connectors"]))
+	}
+	if string(lastPutProps["handoffs"]) != `["legacy-target-agent"]` {
+		t.Fatalf("expected grandfathered unmodeled handoffs to be preserved on Update, got %s", string(lastPutProps["handoffs"]))
+	}
+	if !strings.Contains(string(lastPutProps["agentsAsTools"]), `"legacy-helper"`) {
+		t.Fatalf("expected grandfathered unmodeled agentsAsTools to be preserved on Update, got %s", string(lastPutProps["agentsAsTools"]))
+	}
+	if string(lastPutProps["instructionsOverride"]) != `"preserve-me"` {
+		t.Fatalf("expected unmodeled instructionsOverride to be preserved on Update, got %s", string(lastPutProps["instructionsOverride"]))
 	}
 }

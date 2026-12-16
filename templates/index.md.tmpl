@@ -29,4 +29,13 @@ environment, the provider selects a credential in this order:
 Environment variables prefixed with `SREAGENT_*` take precedence over `ARM_*`
 fallbacks. Explicit HCL attributes take precedence over environment variables.
 
+## Preview Resources and Data Sources
+
+Resources and data sources that manage preview Azure SRE Agent capabilities
+(such as `sreagent_a2a_incoming_connection` and
+`sreagent_a2a_outgoing_connection`) are disabled by default. Set
+`preview = true` in the `provider "sreagent"` block or set
+`SREAGENT_PREVIEW=true` in the environment to opt in. Preview schemas may
+change before general availability.
+
 {{ .SchemaMarkdown | trimspace }}

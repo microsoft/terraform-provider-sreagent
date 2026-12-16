@@ -10,7 +10,7 @@ Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
 in [README.md](README.md).
 
-## Prerequisites and Deferred Fields
+## Prerequisites and Write-Only Credentials
 
 - **Valid `marketplace.json` manifest:** The SRE Agent data plane validates
   the target repository synchronously during `PUT` and rejects repositories
@@ -19,13 +19,16 @@ in [README.md](README.md).
   `.github/plugin/marketplace.json`).
 - **Host authentication:** Private repositories require shared host or
   organization authentication (such as GitHub or Azure DevOps OAuth) to be
-  configured on the agent. Public repositories clone without per-marketplace
-  credentials.
-- **Deferred `credentials`:** Per-marketplace secret credentials
-  (`credentials.pat`) are deferred for v0.1 so plaintext secrets are never
-  stored in Terraform state. Because `extensionClient.Update` merges unmodeled
-  server keys on `PUT`, any `credentials` configured out of band are preserved
-  automatically during Terraform updates.
+  configured on the agent, or a per-marketplace PAT override via
+  `credentials`. Public repositories clone without per-marketplace credentials.
+- **Write-only `credentials` (Terraform 1.11+):** `credentials.pat_wo` sets
+  `WriteOnly: true` and is paired with `credentials.pat_wo_version` (`>= 1`) so
+  Personal Access Tokens are never stored in Terraform plan or state. On
+  metadata-only updates (when `source_url` and `credentials.pat_wo_version`
+  are unchanged), `PUT` omits `credentials` so the server preserves the stored
+  PAT without resending it. To clear a stored PAT, set
+  `credentials.auth_method = "host-default"` or remove the `credentials` block
+  (both send `{"authMethod": "host-default"}`).
 
 ## Data-Plane API Routes
 
@@ -63,6 +66,7 @@ in [README.md](README.md).
 | `source_url` | `string` | Required | None | `owner/repo` shorthand or `https://` URL without embedded userinfo, query strings, or fragments | Repository location stored verbatim by the server. Mutable in-place. |
 | `description` | `string` | Optional | None | Non-blank | Optional summary. Cleared in-place by sending `""`. |
 | `owner` | `object({ name = string, email = optional(string) })` | Optional | None | Non-blank `name` (required inside `owner`) and non-blank `email` when set | Optional marketplace owner metadata. Cleared in-place by sending `{"name": "", "email": ""}`. |
+| `credentials` | `object({ auth_method = string, pat_wo = optional(string), pat_wo_version = optional(int64) })` | Optional | None | `auth_method` in `host-default`, `pat`; `pat_wo` is `WriteOnly` and requires `pat_wo_version >= 1` | Optional per-marketplace credential override. Metadata-only updates omit `credentials` to preserve stored PAT; clearing sends `{"authMethod": "host-default"}`. |
 
 Volatile async clone and host-authentication fields (`cloneStatus`,
 `cloneOperationId`, `authentication`) are excluded from the managed resource
@@ -72,9 +76,10 @@ causing drift on a subsequent `terraform plan`.
 ## Data Source Schemas
 
 - **`data.sreagent_plugin_marketplace`:** `name` (Required), Computed
-  attributes covering every resource attribute above, plus point-in-time
-  read-only status attributes: `clone_status`, `clone_operation_id`,
-  `authentication_mode`, `authentication_provider`, and
+  attributes covering every non-write-only resource attribute above (including
+  read-only `credentials.auth_method`, never `pat_wo` or `pat_wo_version`),
+  plus point-in-time read-only status attributes: `clone_status`,
+  `clone_operation_id`, `authentication_mode`, `authentication_provider`, and
   `authentication_healthy`.
 - **`data.sreagent_plugin_marketplaces`:** Computed `plugin_marketplaces` list
   sorted by `name` using the same item attributes.
@@ -92,8 +97,10 @@ causing drift on a subsequent `terraform plan`.
   fragments.
 - `Update` sends `""` for cleared `description` and `{"name": "", "email": ""}`
   for cleared `owner` (or `email: ""` when only `owner.email` is cleared),
-  while preserving unmodeled keys such as `credentials` and omitting read-only
-  runtime status fields (`cloneStatus`, `cloneOperationId`, `authentication`).
+  omits `credentials` on metadata-only updates (and when `credentials` is
+  omitted from HCL) so stored or out-of-band PATs remain intact, preserves
+  unmodeled keys, and omits read-only runtime status fields (`cloneStatus`,
+  `cloneOperationId`, `authentication`).
 - `Read` normalizes empty server `owner` objects (`{"name": "", "email": null}`
   or `{"name": "", "email": ""}`) to `null` so minimal configurations and
   cleared updates stay free of drift.

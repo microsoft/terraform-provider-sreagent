@@ -11,7 +11,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -191,6 +193,35 @@ func pluginMarketplaceResourceSchema() rschema.Schema {
 						MarkdownDescription: "Optional contact email address for the marketplace owner.",
 						Validators: []validator.String{
 							validators.NonBlankString(),
+						},
+					},
+				},
+			},
+			"credentials": rschema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Optional per-marketplace Git credential override. Omit to inherit the agent host-level identity (and preserve any out-of-band credentials on metadata-only updates). Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) when `auth_method` is `pat` so Personal Access Tokens are never stored in Terraform plan or state.",
+				Attributes: map[string]rschema.Attribute{
+					"auth_method": rschema.StringAttribute{
+						Required:            true,
+						MarkdownDescription: "Credential mode for cloning this marketplace. Allowed values are `host-default` (use the agent host-level authentication and clear any stored per-marketplace PAT) and `pat` (use a dedicated GitHub Personal Access Token for this marketplace).",
+						Validators: []validator.String{
+							stringvalidator.OneOf("host-default", "pat"),
+						},
+					},
+					"pat_wo": rschema.StringAttribute{
+						Optional:            true,
+						WriteOnly:           true,
+						MarkdownDescription: "Write-only GitHub Personal Access Token used when `auth_method` is `pat`. Requires Terraform 1.11+ and is never stored in Terraform plan or state. Must be paired with `pat_wo_version`. Supported only for `github.com` marketplaces.",
+						Validators: []validator.String{
+							validators.NonBlankString(),
+							stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("pat_wo_version")),
+						},
+					},
+					"pat_wo_version": rschema.Int64Attribute{
+						Optional:            true,
+						MarkdownDescription: "Monotonically increasing integer version (`>= 1`) paired with `pat_wo` to trigger PAT rotation on update. Required when `auth_method` is `pat`.",
+						Validators: []validator.Int64{
+							int64validator.AtLeast(1),
 						},
 					},
 				},

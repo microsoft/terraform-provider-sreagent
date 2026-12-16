@@ -11,6 +11,14 @@ resource "sreagent_subagent" "incident_investigator" {
     "RunAzCliReadCommands",
   ]
 
+  common_prompts = [
+    "citation-rules",
+  ]
+
+  connectors = [
+    "kusto-prod",
+  ]
+
   allowed_skills = [
     "incident-triage",
   ]

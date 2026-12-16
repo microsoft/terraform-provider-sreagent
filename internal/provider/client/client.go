@@ -110,6 +110,16 @@ func IsNotFound(err error) bool {
 	return false
 }
 
+// IsEmptyNotFound reports whether err is a non-HTML HTTP 404 Not Found response with an empty body,
+// which the SRE Agent data plane returns when a feature-gated route is disabled on the target agent.
+func IsEmptyNotFound(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode == http.StatusNotFound && strings.TrimSpace(apiErr.Body) == ""
+	}
+	return false
+}
+
 // Options configures a new SRE Agent data-plane HTTP client.
 type Options struct {
 	Endpoint        string
@@ -119,6 +129,7 @@ type Options struct {
 	RetryBackoffs   []time.Duration
 	Credential      auth.TokenCredential
 	HTTPClient      *http.Client
+	Preview         bool
 }
 
 // Client is a thin typed HTTP client for the SRE Agent data plane.
@@ -130,6 +141,7 @@ type Client struct {
 	retryBackoffs []time.Duration
 	credential    auth.TokenCredential
 	httpClient    *http.Client
+	preview       bool
 }
 
 // New validates options and returns an initialized Client.
@@ -175,6 +187,7 @@ func New(opts Options) (*Client, error) {
 		retryBackoffs: retryBackoffs,
 		credential:    opts.Credential,
 		httpClient:    httpClient,
+		preview:       opts.Preview,
 	}, nil
 }
 
@@ -186,6 +199,11 @@ func (c *Client) Endpoint() string {
 // UserAgent returns the User-Agent header sent on data-plane requests.
 func (c *Client) UserAgent() string {
 	return c.userAgent
+}
+
+// PreviewEnabled reports whether provider-level preview opt-in is enabled.
+func (c *Client) PreviewEnabled() bool {
+	return c.preview
 }
 
 // DoJSON executes an authenticated JSON HTTP request against the data-plane endpoint.

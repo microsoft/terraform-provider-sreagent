@@ -13,6 +13,16 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
 )
 
+// RepositoryFeedCredentialModel maps an element of sreagent_repository.feed_credentials.
+type RepositoryFeedCredentialModel struct {
+	OrgName      types.String `tfsdk:"org_name"`
+	FeedURL      types.String `tfsdk:"feed_url"`
+	FeedType     types.String `tfsdk:"feed_type"`
+	SourceName   types.String `tfsdk:"source_name"`
+	PatWo        types.String `tfsdk:"pat_wo"`
+	PatWoVersion types.Int64  `tfsdk:"pat_wo_version"`
+}
+
 // RepositoryResourceModel maps the sreagent_repository resource schema.
 type RepositoryResourceModel struct {
 	Name                types.String `tfsdk:"name"`
@@ -22,6 +32,7 @@ type RepositoryResourceModel struct {
 	Branch              types.String `tfsdk:"branch"`
 	SparseCheckoutPaths types.Set    `tfsdk:"sparse_checkout_paths"`
 	AutoRegisterSkills  types.Bool   `tfsdk:"auto_register_skills"`
+	FeedCredentials     types.List   `tfsdk:"feed_credentials"`
 }
 
 // RepositoryDataSourceModel maps both data.sreagent_repository and items in data.sreagent_repositories.repositories.
@@ -66,10 +77,42 @@ func repositoryDataSourceObjectType() types.ObjectType {
 	return types.ObjectType{AttrTypes: repositoryDataSourceAttrTypes()}
 }
 
+func feedCredentialAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"org_name":       types.StringType,
+		"feed_url":       types.StringType,
+		"feed_type":      types.StringType,
+		"source_name":    types.StringType,
+		"pat_wo":         types.StringType,
+		"pat_wo_version": types.Int64Type,
+	}
+}
+
+func feedCredentialObjectType() types.ObjectType {
+	return types.ObjectType{AttrTypes: feedCredentialAttrTypes()}
+}
+
+func sanitizeFeedCredentialsForState(ctx context.Context, src types.List) (types.List, diag.Diagnostics) {
+	if src.IsNull() || src.IsUnknown() {
+		return types.ListNull(feedCredentialObjectType()), nil
+	}
+	var items []RepositoryFeedCredentialModel
+	diags := src.ElementsAs(ctx, &items, false)
+	if diags.HasError() {
+		return types.ListNull(feedCredentialObjectType()), diags
+	}
+	for i := range items {
+		items[i].PatWo = types.StringNull()
+	}
+	listVal, d := types.ListValueFrom(ctx, feedCredentialObjectType(), items)
+	diags.Append(d...)
+	return listVal, diags
+}
+
 // toAPIProperties converts a Terraform resource plan into a data-plane RepositoryProperties payload.
 // Description and branch use ClearableStringPtr and sparseCheckoutPaths is always a non-nil slice
 // because the live data plane preserves prior values when those fields are omitted on PUT.
-func toAPIProperties(ctx context.Context, plan RepositoryResourceModel) (client.RepositoryProperties, diag.Diagnostics) {
+func toAPIProperties(ctx context.Context, plan RepositoryResourceModel, feedCreds *[]client.RepositoryFeedCredential) (client.RepositoryProperties, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	sparsePaths, d := tfconv.StringSetToSorted(ctx, plan.SparseCheckoutPaths)
@@ -84,15 +127,20 @@ func toAPIProperties(ctx context.Context, plan RepositoryResourceModel) (client.
 		Branch:              tfconv.ClearableStringPtr(plan.Branch),
 		SparseCheckoutPaths: sparsePaths,
 		AutoRegisterSkills:  tfconv.OptionalBoolPtr(plan.AutoRegisterSkills),
+		FeedCredentials:     feedCreds,
 	}, diags
 }
 
 // fromAPIEnvelope maps a data-plane RepositoryEnvelope into Terraform resource state while
-// preserving null-vs-empty collection normalization and name casing from prior state.
+// preserving null-vs-empty collection normalization, name casing, and non-secret feed_credentials
+// metadata from prior state (because GET /api/v2/repos/{name} always omits feedCredentials).
 func fromAPIEnvelope(ctx context.Context, env *client.RepositoryEnvelope, prior RepositoryResourceModel) (RepositoryResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	sparsePaths, d := tfconv.StringSetFromAPI(ctx, env.Properties.SparseCheckoutPaths, prior.SparseCheckoutPaths)
+	diags.Append(d...)
+
+	feedCreds, d := sanitizeFeedCredentialsForState(ctx, prior.FeedCredentials)
 	diags.Append(d...)
 
 	autoRegister := types.BoolValue(false)
@@ -108,6 +156,7 @@ func fromAPIEnvelope(ctx context.Context, env *client.RepositoryEnvelope, prior 
 		Branch:              tfconv.NormalizeOptionalString(env.Properties.Branch),
 		SparseCheckoutPaths: sparsePaths,
 		AutoRegisterSkills:  autoRegister,
+		FeedCredentials:     feedCreds,
 	}, diags
 }
 

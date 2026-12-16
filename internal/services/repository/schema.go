@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -187,6 +189,47 @@ func (m preserveTypeWhenURLUnchanged) PlanModifyString(ctx context.Context, req 
 	}
 }
 
+type feedURLValidator struct{}
+
+func (v feedURLValidator) Description(_ context.Context) string {
+	return "value must be a valid https:// package feed URL without embedded credentials"
+}
+
+func (v feedURLValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v feedURLValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	raw := req.ConfigValue.ValueString()
+	if strings.TrimSpace(raw) != raw || !strings.HasPrefix(raw, "https://") {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Package Feed URL",
+			"Package feed URL must use the lowercase `https://` scheme without leading or trailing whitespace.",
+		)
+		return
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.Hostname() == "" || parsed.Path == "" || parsed.Path == "/" {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Package Feed URL",
+			"Package feed URL must be a valid `https://` URL including a host and path.",
+		)
+		return
+	}
+	if parsed.User != nil {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Embedded Credentials Not Allowed in Package Feed URL",
+			"Package feed URL must not contain embedded userinfo (`user:pass@`). Provide the PAT through `pat_wo` instead.",
+		)
+	}
+}
+
 func repositoryResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
@@ -242,6 +285,59 @@ func repositoryResourceSchema() rschema.Schema {
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
 				MarkdownDescription: "Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty.",
+			},
+			"feed_credentials": rschema.ListNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Optional list of Azure DevOps package feed credentials (NuGet, npm, or pip) used when restoring dependencies in this repository. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so PATs are never stored in Terraform plan or state. Because the server omits `feedCredentials` from `GET` responses for security, non-secret feed metadata and `pat_wo_version` are preserved from prior Terraform state on refresh.",
+				NestedObject: rschema.NestedAttributeObject{
+					Attributes: map[string]rschema.Attribute{
+						"org_name": rschema.StringAttribute{
+							Required:            true,
+							MarkdownDescription: "Azure DevOps organization name hosting the package feed.",
+							Validators: []validator.String{
+								validators.NonBlankString(),
+							},
+						},
+						"feed_url": rschema.StringAttribute{
+							Required:            true,
+							MarkdownDescription: "Full `https://` URL of the package feed (for example `https://pkgs.dev.azure.com/contoso/_packaging/main/nuget/v3/index.json`). Must not contain embedded credentials.",
+							Validators: []validator.String{
+								validators.NonBlankString(),
+								feedURLValidator{},
+							},
+						},
+						"feed_type": rschema.StringAttribute{
+							Required:            true,
+							MarkdownDescription: "Package manager type for the feed. Allowed values are `NuGet`, `Npm`, and `Pip`.",
+							Validators: []validator.String{
+								stringvalidator.OneOf("NuGet", "Npm", "Pip"),
+							},
+						},
+						"source_name": rschema.StringAttribute{
+							Optional:            true,
+							MarkdownDescription: "Optional package source key name (primarily used for NuGet feeds).",
+							Validators: []validator.String{
+								validators.NonBlankString(),
+							},
+						},
+						"pat_wo": rschema.StringAttribute{
+							Optional:            true,
+							WriteOnly:           true,
+							MarkdownDescription: "Write-only Personal Access Token with packaging read scope for this feed. Requires Terraform 1.11+ and is never stored in Terraform plan or state. Must be paired with `pat_wo_version`.",
+							Validators: []validator.String{
+								validators.NonBlankString(),
+								stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("pat_wo_version")),
+							},
+						},
+						"pat_wo_version": rschema.Int64Attribute{
+							Required:            true,
+							MarkdownDescription: "Monotonically increasing integer version (`>= 1`) paired with `pat_wo` to trigger package feed PAT rotation on update.",
+							Validators: []validator.Int64{
+								int64validator.AtLeast(1),
+							},
+						},
+					},
+				},
 			},
 		},
 	}

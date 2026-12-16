@@ -75,6 +75,16 @@ func pluginMarketplaceDataSourceAttributes(nameRequired bool) map[string]dschema
 				},
 			},
 		},
+		"credentials": dschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Read-only per-marketplace credential metadata reported by the agent, or null when unset. Never exposes stored tokens.",
+			Attributes: map[string]dschema.Attribute{
+				"auth_method": dschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Configured per-marketplace credential mode (`host-default` or `pat`).",
+				},
+			},
+		},
 		"clone_status": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Point-in-time Git clone status reported by the agent (for example `Cloning`, `Ready`, or `Failed`).",

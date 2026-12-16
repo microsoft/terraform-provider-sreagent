@@ -160,16 +160,22 @@ func subagentResourceSchema() rschema.Schema {
 				MarkdownDescription: "Unordered set of common tool names enabled for the subagent.",
 				Validators:          nonBlankStringSetValidators(),
 			},
+			"common_prompts": rschema.SetAttribute{
+				ElementType:         types.StringType,
+				Optional:            true,
+				MarkdownDescription: "Unordered set of common prompt names (`sreagent_common_prompt.name`) attached to the subagent. Referenced prompts must exist before creating or updating the subagent.",
+				Validators:          nonBlankStringSetValidators(),
+			},
+			"connectors": rschema.SetAttribute{
+				ElementType:         types.StringType,
+				Optional:            true,
+				MarkdownDescription: "Unordered set of connector names enabled for the subagent.",
+				Validators:          nonBlankStringSetValidators(),
+			},
 			"allowed_skills": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
 				MarkdownDescription: "Unordered set of skill names (`sreagent_skill.name`) that this subagent is permitted to use.",
-				Validators:          nonBlankStringSetValidators(),
-			},
-			"handoffs": rschema.SetAttribute{
-				ElementType:         types.StringType,
-				Optional:            true,
-				MarkdownDescription: "Unordered set of other subagent names that this subagent may hand off work to.",
 				Validators:          nonBlankStringSetValidators(),
 			},
 			"allow_parallel_tool_calls": rschema.BoolAttribute{

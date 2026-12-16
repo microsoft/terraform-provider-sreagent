@@ -35,6 +35,7 @@ type ProviderModel struct {
 	UseCLI                         types.Bool   `tfsdk:"use_cli"`
 	UseDevCLI                      types.Bool   `tfsdk:"use_dev_cli"`
 	UseMSI                         types.Bool   `tfsdk:"use_msi"`
+	Preview                        types.Bool   `tfsdk:"preview"`
 }
 
 // Resolved holds effective provider configuration after merging HCL attributes,
@@ -46,6 +47,7 @@ type Resolved struct {
 	AgentName         string
 	Timeout           time.Duration
 	TokenScope        string
+	Preview           bool
 	Auth              auth.Config
 }
 
@@ -96,6 +98,12 @@ func Resolve(model ProviderModel, lookup EnvLookup) (Resolved, diag.Diagnostics)
 		diags.AddError("Invalid Provider Configuration", err.Error())
 		return out, diags
 	}
+	preview, _, err := resolveBool(model.Preview, lookup, EnvPreview)
+	if err != nil {
+		diags.AddError("Invalid Provider Configuration", err.Error())
+		return out, diags
+	}
+	out.Preview = preview
 
 	out.Auth = auth.Config{
 		TenantID:                       resolveString(model.TenantID, lookup, EnvTenantID, EnvArmTenantID),
