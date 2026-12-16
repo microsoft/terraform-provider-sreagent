@@ -54,8 +54,11 @@ across multiple resources.
 
 - Pin ARM and data-plane API versions as constants in
   `internal/provider/client/`. Do not expose `api_version` as an HCL attribute.
-- Keep standard `sreagent_<name>` resources on GA routes. Expose unstable
-  preview routes as separate `sreagent_beta_<name>` resources if needed.
+- Keep standard `sreagent_<name>` resources on GA routes. Gate preview
+  resources and data sources behind provider-level `preview = true`
+  (`SREAGENT_PREVIEW=true`) using `providerdata.RequirePreview` /
+  `providerdata.RequirePreviewDataSource`, and mark their docs with a Preview
+  callout.
 
 ## SRE Agent Data-Plane Mapping
 
