@@ -53,11 +53,11 @@ func a2aOutgoingConnectionResourceSchema() rschema.Schema {
 			},
 			"managed_identity": rschema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional managed identity selector used to acquire Microsoft Entra tokens for this peer. Omit to use the agent's default managed identity.",
+				MarkdownDescription: "Optional selector specifying which of this SRE Agent's own managed identities acquires outbound Microsoft Entra tokens for calling this peer (`authentication.identity`). Omit to use the agent's default managed identity. Unlike `sreagent_a2a_incoming_connection.managed_identity_reference` (which records an external caller's ARM identity metadata), this block selects an outbound token credential.",
 				Attributes: map[string]rschema.Attribute{
 					"type": rschema.StringAttribute{
 						Required:            true,
-						MarkdownDescription: "Managed identity selector type. Valid values are `client_id`, `mi_res_id`, `principal_id`, and `object_id`.",
+						MarkdownDescription: "Outbound managed identity selector type. Valid values are `client_id`, `mi_res_id`, `principal_id`, and `object_id`.",
 						Validators: []validator.String{
 							stringvalidator.OneOf("client_id", "mi_res_id", "principal_id", "object_id"),
 						},

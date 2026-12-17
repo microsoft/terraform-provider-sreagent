@@ -35,7 +35,7 @@ output "kusto_query" {
 - `connector` (String) Optional name of the Kusto data connector configured on the SRE Agent instance.
 - `database` (String) Target Azure Data Explorer database name.
 - `description` (String) Optional human-readable description of the Kusto tool.
-- `parameters` (Attributes List) Ordered list of input parameters substituted into `query`. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, substituted into `query`. (see [below for nested schema](#nestedatt--parameters))
 - `query` (String) KQL query string with optional `{parameter}` placeholders.
 - `tool_mode` (String) Invocation approval mode (`Auto` or `Manual`).
 
@@ -45,6 +45,5 @@ output "kusto_query" {
 Read-Only:
 
 - `description` (String) Optional human-readable description of the parameter.
-- `name` (String) Parameter name matching a placeholder in `query`.
 - `required` (Boolean) Whether the parameter is required when invoking the tool.
 - `type` (String) JSON Schema parameter type.

@@ -1,6 +1,6 @@
 ---
 name: add-sreagent-resource
-description: Procedure for adding a new Azure SRE Agent Terraform resource and companion data sources.
+description: Procedure for adding a new Azure SRE Agent Terraform resource and companion data source.
 ---
 
 # Add an SRE Agent Terraform Resource
@@ -25,8 +25,8 @@ description: Procedure for adding a new Azure SRE Agent Terraform resource and c
    - If the feature is preview, gate with `providerdata.RequirePreview` /
      `providerdata.RequirePreviewDataSource` and add a `> **Preview:**`
      callout in the schema description.
-5. Register the resource and data sources in `internal/provider/provider.go`,
-   add `TestUnit_*` and `TestAcc_*` tests, and add the resource to `README.md`
-   in alphabetical order.
+5. Register the resource and singular companion data source in
+   `internal/provider/provider.go`, add `TestUnit_*` and `TestAcc_*` tests,
+   and add the resource to `README.md` in alphabetical order.
 6. Run `go run -C tools ./cmd/providertool check -fix -deps` and confirm zero
    errors.

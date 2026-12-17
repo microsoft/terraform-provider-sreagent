@@ -874,8 +874,6 @@ provider "sreagent" {
 data "sreagent_repository" "single" {
   name = "zeta-repo"
 }
-
-data "sreagent_repositories" "all" {}
 `, mock.url())
 
 	missingCfg := fmt.Sprintf(`
@@ -903,12 +901,6 @@ data "sreagent_repository" "missing" {
 					resource.TestCheckResourceAttr("data.sreagent_repository.single", "auto_register_skills", "false"),
 					resource.TestCheckResourceAttrSet("data.sreagent_repository.single", "clone_status"),
 					resource.TestCheckResourceAttr("data.sreagent_repository.single", "scan_status", "NotStarted"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.0.name", "alpha-repo"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.0.type", "AzureDevOps"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.0.auto_register_skills", "true"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.1.name", "zeta-repo"),
-					resource.TestCheckResourceAttr("data.sreagent_repositories.all", "repositories.1.type", "GitHub"),
 				),
 			},
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Repository Not Found`)),

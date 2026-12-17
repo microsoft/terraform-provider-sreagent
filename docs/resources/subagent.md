@@ -13,6 +13,19 @@ Manages a custom subagent on an Azure SRE Agent data-plane instance.
 ## Example Usage
 
 ```terraform
+resource "sreagent_common_prompt" "citation_rules" {
+  name   = "citation-rules"
+  prompt = <<-EOT
+    Cite the affected Azure resource ID, query output, and UTC time range in every finding.
+  EOT
+}
+
+resource "sreagent_skill" "incident_triage" {
+  name          = "incident-triage"
+  description   = "Triage production Azure incidents using read-only diagnostics."
+  skill_content = "Inspect resource health, recent deployments, and activity logs before summarizing root cause."
+}
+
 resource "sreagent_subagent" "incident_investigator" {
   name                = "incident-investigator"
   handoff_description = "Use for read-only Azure infrastructure and resource health investigation."
@@ -26,8 +39,9 @@ resource "sreagent_subagent" "incident_investigator" {
     "RunAzCliReadCommands",
   ]
 
+  # Reference companion resources by .name so Terraform orders creation automatically.
   common_prompts = [
-    "citation-rules",
+    sreagent_common_prompt.citation_rules.name,
   ]
 
   connectors = [
@@ -35,7 +49,7 @@ resource "sreagent_subagent" "incident_investigator" {
   ]
 
   allowed_skills = [
-    "incident-triage",
+    sreagent_skill.incident_triage.name,
   ]
 
   allow_parallel_tool_calls = true

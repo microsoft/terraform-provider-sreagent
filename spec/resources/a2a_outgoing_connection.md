@@ -1,15 +1,13 @@
 # Resource Contract Specification: `sreagent_a2a_outgoing_connection`
 
-> **Preview:** `sreagent_a2a_outgoing_connection`,
-> `data.sreagent_a2a_outgoing_connection`, and
-> `data.sreagent_a2a_outgoing_connections` are preview features and require
+> **Preview:** `sreagent_a2a_outgoing_connection` and
+> `data.sreagent_a2a_outgoing_connection` are preview features and require
 > `preview = true` in the `provider "sreagent"` block (or
 > `SREAGENT_PREVIEW=true`).
 
 `sreagent_a2a_outgoing_connection` manages an outgoing Agent-to-Agent (A2A)
 peer connection on an Azure SRE Agent data-plane instance. Its companion data
-sources are `data.sreagent_a2a_outgoing_connection` (singular) and
-`data.sreagent_a2a_outgoing_connections` (plural list).
+source is `data.sreagent_a2a_outgoing_connection` (single lookup by `name`).
 
 Shared transport, pre-flight GET on Create, HTML/404 guards, external-ownership
 protection, pagination, and retry rules are defined in [README.md](README.md).
@@ -62,7 +60,7 @@ so desired-state `PUT` and `DELETE` address connections directly by `name`.
 ## Provider Behavior (Unit-Tested)
 
 - **Preview gate:** `ModifyPlan` (on non-destroy modifying plans), `Create`,
-  `Update`, and both companion data sources (`Read`) require `preview = true`
+  `Update`, and the companion data source (`Read`) require `preview = true`
   in the provider block (`SREAGENT_PREVIEW=true`). When preview is disabled,
   planning fails immediately with zero HTTP requests. Destroying a resource
   that is already in Terraform state remains permitted when `preview = false`.
@@ -81,10 +79,9 @@ so desired-state `PUT` and `DELETE` address connections directly by `name`.
 - **No secrets:** Only Microsoft Entra managed identity (`kind: "managedIdentity"`)
   is supported by the runtime.
 
-## Data Source Schemas
+## Data Source Schema
 
 - `data.sreagent_a2a_outgoing_connection` takes Required `name` and returns all resource attributes as Computed.
-- `data.sreagent_a2a_outgoing_connections` takes no inputs and returns `a2a_outgoing_connections`, sorted deterministically by `name`.
 
 ## Observed Server Behavior (Verified 2026-12-15)
 

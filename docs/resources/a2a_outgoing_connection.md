@@ -42,14 +42,14 @@ resource "sreagent_a2a_outgoing_connection" "peer" {
 ### Optional
 
 - `enabled` (Boolean) Whether this outgoing A2A connection is enabled for delegation. Defaults to `true`.
-- `managed_identity` (Attributes) Optional managed identity selector used to acquire Microsoft Entra tokens for this peer. Omit to use the agent's default managed identity. (see [below for nested schema](#nestedatt--managed_identity))
+- `managed_identity` (Attributes) Optional selector specifying which of this SRE Agent's own managed identities acquires outbound Microsoft Entra tokens for calling this peer (`authentication.identity`). Omit to use the agent's default managed identity. Unlike `sreagent_a2a_incoming_connection.managed_identity_reference` (which records an external caller's ARM identity metadata), this block selects an outbound token credential. (see [below for nested schema](#nestedatt--managed_identity))
 
 <a id="nestedatt--managed_identity"></a>
 ### Nested Schema for `managed_identity`
 
 Required:
 
-- `type` (String) Managed identity selector type. Valid values are `client_id`, `mi_res_id`, `principal_id`, and `object_id`.
+- `type` (String) Outbound managed identity selector type. Valid values are `client_id`, `mi_res_id`, `principal_id`, and `object_id`.
 - `value` (String) Identifier value matching `type` (client ID, managed identity Azure resource ID, principal ID, or object ID).
 
 ## Import

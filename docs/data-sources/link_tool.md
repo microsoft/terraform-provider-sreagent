@@ -32,7 +32,7 @@ output "runbook_template" {
 ### Read-Only
 
 - `description` (String) Optional human-readable description of the link tool.
-- `parameters` (Attributes List) Ordered list of input parameters substituted into `template`. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, substituted into `template`. (see [below for nested schema](#nestedatt--parameters))
 - `template` (String) URL template with optional `{parameter}` placeholders.
 - `tool_mode` (String) Invocation approval mode (`Auto` or `Manual`).
 
@@ -42,6 +42,5 @@ output "runbook_template" {
 Read-Only:
 
 - `description` (String) Optional human-readable description of the parameter.
-- `name` (String) Parameter name matching a placeholder in `template`.
 - `required` (Boolean) Whether the parameter is required when invoking the tool.
 - `type` (String) JSON Schema parameter type.

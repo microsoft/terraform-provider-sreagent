@@ -81,21 +81,13 @@ func subagentHookEntryDataSourceAttributes() map[string]dschema.Attribute {
 	}
 }
 
-func subagentDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the subagent.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func subagentDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the subagent to look up.",
 			Validators:          subagentNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"instructions": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "System instructions defining the subagent's role and workflow.",
@@ -198,7 +190,7 @@ func subagentDataSourceAttributes(nameRequired bool) map[string]dschema.Attribut
 func (d *SubagentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single custom subagent by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          subagentDataSourceAttributes(true),
+		Attributes:          subagentDataSourceAttributes(),
 	}
 }
 

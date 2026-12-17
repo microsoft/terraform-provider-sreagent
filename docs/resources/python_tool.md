@@ -19,20 +19,18 @@ resource "sreagent_python_tool" "error_rate" {
   timeout_seconds = 60
   tool_mode       = "Auto"
 
-  parameters = [
-    {
-      name        = "total_requests"
+  parameters = {
+    total_requests = {
       type        = "integer"
       description = "Total number of requests observed in the time window."
       required    = true
-    },
-    {
-      name        = "failed_requests"
+    }
+    failed_requests = {
       type        = "integer"
       description = "Number of failed requests observed in the time window."
       required    = true
-    },
-  ]
+    }
+  }
 
   function_code = <<-EOT
     def main(total_requests: int, failed_requests: int):
@@ -71,16 +69,12 @@ resource "sreagent_python_tool" "arm_summary" {
 - `auth_scopes` (Set of String) Optional unordered set of Microsoft Entra OAuth2 scopes requested when `auth_enabled` is `true` (for example `https://management.azure.com/.default`).
 - `dependencies` (Set of String) Optional unordered set of pip package requirements installed for the Python function (for example `requests>=2.31.0` or `pyyaml`).
 - `description` (String) Optional human-readable description explaining when the agent should use this Python tool.
-- `parameters` (Attributes List) Ordered list of input parameters accepted by the Python function. Parameter `name` values must be unique. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, accepted by the Python function. (see [below for nested schema](#nestedatt--parameters))
 - `timeout_seconds` (Number) Execution timeout in seconds (must be at least `1`). Defaults to `120`.
 - `tool_mode` (String) Invocation approval mode: `Auto` (invoke automatically) or `Manual` (require user approval). Defaults to `Auto`.
 
 <a id="nestedatt--parameters"></a>
 ### Nested Schema for `parameters`
-
-Required:
-
-- `name` (String) Unique parameter name passed to the Python function.
 
 Optional:
 

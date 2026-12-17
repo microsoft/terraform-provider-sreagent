@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_common_prompt`
 
 `sreagent_common_prompt` manages a named, reusable prompt snippet
-(`CommonPrompt`) on an Azure SRE Agent data-plane instance. Companion data
-sources are `data.sreagent_common_prompt` (single lookup by `name`) and
-`data.sreagent_common_prompts` (sorted list of all common prompts).
+(`CommonPrompt`) on an Azure SRE Agent data-plane instance. Its companion data
+source is `data.sreagent_common_prompt` (single lookup by `name`).
 
 Important distinction: `sreagent_common_prompt` manages named prompt fragments
 that subagents can reference by name through `commonPrompts` (exposed in the
@@ -44,11 +43,9 @@ in [README.md](README.md).
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Case-preserving in state when server casing differs. |
 | `prompt` | `string` | Required | None | Non-blank | Reusable prompt text (`properties.prompt`). Use `file("${path.module}/...")` to load longer fragments from disk. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_common_prompt`:** `name` (Required), plus Computed `prompt`.
-- **`data.sreagent_common_prompts`:** Computed `common_prompts` list sorted
-  by `name` using the same item attributes (`name` and `prompt`).
 
 ## Provider Behavior (Unit-Tested)
 

@@ -106,26 +106,20 @@ resource "sreagent_link_tool" "test" {
   template    = "https://docs.contoso.com/runbooks/{service}?region={region}"
   tool_mode   = "Manual"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       type        = "string"
       description = "Service name."
       required    = true
-    },
-    {
-      name        = "region"
+    }
+    region = {
       description = "Azure region slug."
-    },
-  ]
+    }
+  }
 }
 
 data "sreagent_link_tool" "read" {
   name       = sreagent_link_tool.test.name
-  depends_on = [sreagent_link_tool.test]
-}
-
-data "sreagent_link_tools" "list" {
   depends_on = [sreagent_link_tool.test]
 }
 `, nameV1)
@@ -156,14 +150,14 @@ resource "sreagent_link_tool" "test" {
 			resource.TestCheckResourceAttr("sreagent_link_tool.test", "name", nameV1),
 			resource.TestCheckResourceAttr("sreagent_link_tool.test", "description", "Updated Terraform acceptance test link tool."),
 			resource.TestCheckResourceAttr("sreagent_link_tool.test", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.0.name", "service"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.0.required", "true"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.1.name", "region"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.1.required", "false"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.service.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.service.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.region.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.test", "parameters.region.required", "false"),
 			resource.TestCheckResourceAttr("data.sreagent_link_tool.read", "name", nameV1),
 			resource.TestCheckResourceAttr("data.sreagent_link_tool.read", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("data.sreagent_link_tool.read", "parameters.#", "2"),
+			resource.TestCheckResourceAttr("data.sreagent_link_tool.read", "parameters.%", "2"),
 		},
 		ImportStateID:                        nameV1,
 		ImportStateVerifyIdentifierAttribute: "name",

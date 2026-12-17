@@ -1,10 +1,9 @@
 # Resource Contract Specification: `sreagent_azure_devops_auth`
 
 `sreagent_azure_devops_auth` manages an Azure DevOps organization
-authentication credential on an Azure SRE Agent data-plane instance. Companion
-data sources are `data.sreagent_azure_devops_auth` (single lookup by `name`)
-and `data.sreagent_azure_devops_auths` (sorted list of all Azure DevOps
-organization credentials).
+authentication credential on an Azure SRE Agent data-plane instance. Its
+companion data source is `data.sreagent_azure_devops_auth` (single lookup by
+`name`).
 
 Shared transport, pre-flight GET, HTML/404 guards, import validation,
 external-ownership protection, and retry rules are defined in
@@ -16,7 +15,7 @@ external-ownership protection, and retry rules are defined in
   `ManagedIdentity` (system-assigned or user-assigned Azure Managed Identity,
   optionally paired with Microsoft Entra federated identity credentials via
   `federated_client_id` and `federated_tenant_id`). Interactive browser OAuth
-  (`OAuth`) is readable through the data sources but is not writable via `PUT`.
+  (`OAuth`) is readable through the data source but is not writable via `PUT`.
 - **Write-only PAT handling (Terraform 1.11+):** `pat_wo` sets `WriteOnly: true`
   so Terraform never writes the token into plan or state artifacts. `pat_wo` is
   read exclusively from `req.Config`, never from `req.Plan` or `req.State`, and
@@ -83,17 +82,15 @@ PAT authentication:
 
 Volatile server health fields (`isHealthy`, `lastError`, `lastCheckedAt`) are
 excluded from the managed resource schema to prevent background health checks
-from causing plan drift, and are surfaced on the read-only data sources.
+from causing plan drift, and are surfaced on the read-only data source.
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_azure_devops_auth`:** `name` (Required), Computed attributes
   covering all non-write-only resource attributes (`auth_type`, `identity`,
   `federated_client_id`, `federated_tenant_id`, `organization_name`,
   `expires_on`) plus read-only health attributes (`is_healthy`, `last_error`,
   `last_checked_at`). Never exposes `pat_wo` or `pat_wo_version`.
-- **`data.sreagent_azure_devops_auths`:** Computed `azure_devops_auths` list
-  sorted by `name` using the same item attributes.
 
 ## Observed Server Behavior (Verified 2026-12-15)
 

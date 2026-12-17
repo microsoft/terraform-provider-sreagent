@@ -4,7 +4,6 @@
 package common_prompt
 
 import (
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
@@ -16,27 +15,10 @@ type CommonPromptResourceModel struct {
 	Prompt types.String `tfsdk:"prompt"`
 }
 
-// CommonPromptDataSourceModel maps both data.sreagent_common_prompt and items in
-// data.sreagent_common_prompts.common_prompts.
+// CommonPromptDataSourceModel maps data.sreagent_common_prompt.
 type CommonPromptDataSourceModel struct {
 	Name   types.String `tfsdk:"name"`
 	Prompt types.String `tfsdk:"prompt"`
-}
-
-// CommonPromptsListDataSourceModel maps the data.sreagent_common_prompts list data source schema.
-type CommonPromptsListDataSourceModel struct {
-	CommonPrompts types.List `tfsdk:"common_prompts"`
-}
-
-func commonPromptDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":   types.StringType,
-		"prompt": types.StringType,
-	}
-}
-
-func commonPromptDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: commonPromptDataSourceAttrTypes()}
 }
 
 func toAPIProperties(plan CommonPromptResourceModel) client.CommonPromptProperties {

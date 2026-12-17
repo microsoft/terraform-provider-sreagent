@@ -16,11 +16,10 @@ import (
 )
 
 var (
-	_ resource.Resource                   = (*LinkToolResource)(nil)
-	_ resource.ResourceWithConfigure      = (*LinkToolResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*LinkToolResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*LinkToolResource)(nil)
-	_ resource.ResourceWithImportState    = (*LinkToolResource)(nil)
+	_ resource.Resource                = (*LinkToolResource)(nil)
+	_ resource.ResourceWithConfigure   = (*LinkToolResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*LinkToolResource)(nil)
+	_ resource.ResourceWithImportState = (*LinkToolResource)(nil)
 )
 
 // LinkToolResource manages sreagent_link_tool resources on the SRE Agent data plane.
@@ -44,41 +43,6 @@ func (r *LinkToolResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 func (r *LinkToolResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
 		r.client = c
-	}
-}
-
-func (r *LinkToolResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var config LinkToolResourceModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if config.Parameters.IsNull() || config.Parameters.IsUnknown() {
-		return
-	}
-
-	var params []LinkToolParameterModel
-	resp.Diagnostics.Append(config.Parameters.ElementsAs(ctx, &params, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	seen := make(map[string]int, len(params))
-	for i, p := range params {
-		if p.Name.IsNull() || p.Name.IsUnknown() {
-			continue
-		}
-		name := p.Name.ValueString()
-		if prev, dup := seen[name]; dup {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("parameters").AtListIndex(i).AtName("name"),
-				"Duplicate Parameter Name",
-				fmt.Sprintf("Parameter name %q is already defined at parameters[%d]. Parameter names must be unique within a tool.", name, prev),
-			)
-			continue
-		}
-		seen[name] = i
 	}
 }
 

@@ -222,10 +222,6 @@ data "sreagent_azure_devops_auth" "read" {
   name       = sreagent_azure_devops_auth.test.name
   depends_on = [sreagent_azure_devops_auth.test]
 }
-
-data "sreagent_azure_devops_auths" "list" {
-  depends_on = [sreagent_azure_devops_auth.test]
-}
 `, mock.server.URL, uami, fedCID, fedTID)
 
 	replaceCfg := fmt.Sprintf(`
@@ -315,7 +311,6 @@ resource "sreagent_azure_devops_auth" "test" {
 					resource.TestCheckResourceAttr("sreagent_azure_devops_auth.test", "federated_tenant_id", fedTID),
 					resource.TestCheckResourceAttr("data.sreagent_azure_devops_auth.read", "auth_type", "ManagedIdentity"),
 					resource.TestCheckResourceAttr("data.sreagent_azure_devops_auth.read", "is_healthy", "true"),
-					resource.TestCheckResourceAttr("data.sreagent_azure_devops_auths.list", "azure_devops_auths.#", "1"),
 					assertNoSecretInState(patV1, patV2),
 				),
 			},

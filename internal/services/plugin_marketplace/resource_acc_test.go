@@ -120,10 +120,6 @@ data "sreagent_plugin_marketplace" "read" {
   name       = sreagent_plugin_marketplace.test.name
   depends_on = [sreagent_plugin_marketplace.test]
 }
-
-data "sreagent_plugin_marketplaces" "list" {
-  depends_on = [sreagent_plugin_marketplace.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

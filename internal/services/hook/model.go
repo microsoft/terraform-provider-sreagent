@@ -31,7 +31,7 @@ type HookResourceModel struct {
 	Sources        types.Set    `tfsdk:"sources"`
 }
 
-// HookDataSourceModel maps both sreagent_hook and items in sreagent_hooks.hooks.
+// HookDataSourceModel maps sreagent_hook.
 type HookDataSourceModel struct {
 	Name           types.String `tfsdk:"name"`
 	EventType      types.String `tfsdk:"event_type"`
@@ -47,34 +47,6 @@ type HookDataSourceModel struct {
 	MaxRejections  types.Int64  `tfsdk:"max_rejections"`
 	Model          types.String `tfsdk:"model"`
 	Sources        types.Set    `tfsdk:"sources"`
-}
-
-// HooksListDataSourceModel maps the sreagent_hooks list data source schema.
-type HooksListDataSourceModel struct {
-	Hooks types.List `tfsdk:"hooks"`
-}
-
-func hookDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":            types.StringType,
-		"event_type":      types.StringType,
-		"activation_mode": types.StringType,
-		"description":     types.StringType,
-		"type":            types.StringType,
-		"prompt":          types.StringType,
-		"command":         types.StringType,
-		"script":          types.StringType,
-		"matcher":         types.StringType,
-		"fail_mode":       types.StringType,
-		"timeout":         types.Int64Type,
-		"max_rejections":  types.Int64Type,
-		"model":           types.StringType,
-		"sources":         types.SetType{ElemType: types.StringType},
-	}
-}
-
-func hookDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: hookDataSourceAttrTypes()}
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane HookProperties payload.

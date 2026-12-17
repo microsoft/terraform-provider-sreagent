@@ -1,7 +1,7 @@
 // Copyright Microsoft Corporation 2026
 // SPDX-License-Identifier: MIT
 
-// Package {{.Snake}} implements the sreagent_{{.Snake}} resource and {{.Noun}} data sources.
+// Package {{.Snake}} implements the sreagent_{{.Snake}} resource and companion {{.Noun}} data source.
 package {{.Snake}}
 
 import (
@@ -34,21 +34,13 @@ func (d *{{.Pascal}}DataSource) Metadata(_ context.Context, req datasource.Metad
 	resp.TypeName = req.ProviderTypeName + "_{{.Snake}}"
 }
 
-func {{.Camel}}DataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the {{.Noun}}.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func {{.Camel}}DataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the {{.Noun}} to look up.",
 			Validators:          {{.Camel}}NameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"description": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Optional human-readable description of the {{.Noun}}.",
@@ -59,7 +51,7 @@ func {{.Camel}}DataSourceAttributes(nameRequired bool) map[string]dschema.Attrib
 func (d *{{.Pascal}}DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single {{.Noun}} by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          {{.Camel}}DataSourceAttributes(true),
+		Attributes:          {{.Camel}}DataSourceAttributes(),
 	}
 }
 

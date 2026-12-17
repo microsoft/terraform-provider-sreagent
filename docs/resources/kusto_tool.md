@@ -21,20 +21,18 @@ resource "sreagent_kusto_tool" "recent_errors" {
   query       = "ServiceLogs | where Service == '{service}' and Level == 'Error' | take {limit}"
   tool_mode   = "Auto"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       type        = "string"
       description = "Name of the target service."
       required    = true
-    },
-    {
-      name        = "limit"
+    }
+    limit = {
       type        = "integer"
       description = "Maximum number of rows to return."
       required    = false
-    },
-  ]
+    }
+  }
 }
 ```
 
@@ -52,15 +50,11 @@ resource "sreagent_kusto_tool" "recent_errors" {
 - `cluster_uri` (String) Optional direct Azure Data Explorer cluster URI (for example `https://help.kusto.windows.net`).
 - `connector` (String) Optional name of a Kusto data connector configured on the SRE Agent instance.
 - `description` (String) Optional human-readable description explaining when the agent should use this Kusto tool.
-- `parameters` (Attributes List) Ordered list of input parameters substituted into `{parameter}` placeholders in `query`. Parameter `name` values must be unique. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, substituted into `{parameter}` placeholders in `query`. (see [below for nested schema](#nestedatt--parameters))
 - `tool_mode` (String) Invocation approval mode: `Auto` (invoke automatically) or `Manual` (require user approval). Defaults to `Auto`.
 
 <a id="nestedatt--parameters"></a>
 ### Nested Schema for `parameters`
-
-Required:
-
-- `name` (String) Unique parameter name matching a placeholder in `query`.
 
 Optional:
 

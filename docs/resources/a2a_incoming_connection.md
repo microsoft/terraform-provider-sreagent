@@ -44,7 +44,7 @@ resource "sreagent_a2a_incoming_connection" "orchestrator" {
 - `caller_display_name` (String) Optional human-readable label shown for this caller in A2A settings and conversation history (at most 128 characters, without line breaks or control characters).
 - `enabled` (Boolean) Whether incoming A2A requests from this caller are currently permitted. Disabling the connection denies new requests and access to existing tasks. Defaults to `true`.
 - `handler` (String) Name of the agent that handles incoming A2A requests from this caller. Defaults to `SREAgent` (the default top-level agent). Custom handlers must allow top-level invocation when `enabled` is `true`.
-- `managed_identity_reference` (Attributes) Optional Azure managed identity resource reference associated with the calling principal. (see [below for nested schema](#nestedatt--managed_identity_reference))
+- `managed_identity_reference` (Attributes) Optional Azure ARM resource reference identifying the external calling principal's managed identity (`caller.managedIdentityReference`). Unlike `sreagent_a2a_outgoing_connection.managed_identity` (which selects which identity this agent uses to mint outbound tokens), this block records metadata about the inbound caller's Azure managed identity resource. (see [below for nested schema](#nestedatt--managed_identity_reference))
 
 ### Read-Only
 
@@ -56,7 +56,7 @@ resource "sreagent_a2a_incoming_connection" "orchestrator" {
 Required:
 
 - `resource_id` (String) Full Azure resource ID of the calling managed identity (for `userAssigned`, must reference a `Microsoft.ManagedIdentity/userAssignedIdentities` resource; for `systemAssigned`, references the owning Azure resource).
-- `type` (String) Managed identity type. Valid values are `systemAssigned` and `userAssigned`.
+- `type` (String) Calling managed identity type. Valid values are `systemAssigned` and `userAssigned`.
 
 ## Import
 

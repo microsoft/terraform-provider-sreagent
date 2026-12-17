@@ -34,7 +34,7 @@ data "sreagent_a2a_incoming_connection" "orchestrator" {
 - `caller_display_name` (String) Optional human-readable display name for the calling principal, or null when unset.
 - `enabled` (Boolean) Whether incoming A2A requests from this caller are currently permitted.
 - `handler` (String) Name of the agent that handles incoming A2A requests from this caller.
-- `managed_identity_reference` (Attributes) Optional Azure managed identity resource reference associated with the calling principal, or null when unset. (see [below for nested schema](#nestedatt--managed_identity_reference))
+- `managed_identity_reference` (Attributes) Optional Azure ARM resource reference identifying the external calling principal's managed identity (`caller.managedIdentityReference`), or null when unset. (see [below for nested schema](#nestedatt--managed_identity_reference))
 - `object_id` (String) Lowercase Microsoft Entra object ID (UUID) of the approved calling principal.
 - `tenant_id` (String) Lowercase Microsoft Entra tenant ID (UUID) of the approved calling principal.
 
@@ -44,4 +44,4 @@ data "sreagent_a2a_incoming_connection" "orchestrator" {
 Read-Only:
 
 - `resource_id` (String) Full Azure resource ID of the calling managed identity.
-- `type` (String) Managed identity type (`systemAssigned` or `userAssigned`).
+- `type` (String) Calling managed identity type (`systemAssigned` or `userAssigned`).

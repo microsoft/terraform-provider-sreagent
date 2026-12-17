@@ -141,3 +141,30 @@ func TestA2AValidators(t *testing.T) {
 		t.Error("expected userAssigned with non-MI resource ID to fail")
 	}
 }
+
+func TestNonNullMapValues(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	v := NonNullMapValues()
+
+	okMap, diags := types.MapValueFrom(ctx, types.StringType, map[string]string{"a.md": "hello"})
+	if diags.HasError() {
+		t.Fatalf("MapValueFrom unexpected diags: %v", diags)
+	}
+	var okResp validator.MapResponse
+	v.ValidateMap(ctx, validator.MapRequest{Path: path.Root("additional_files"), ConfigValue: okMap}, &okResp)
+	if okResp.Diagnostics.HasError() {
+		t.Fatalf("expected no error for non-null map values, got %v", okResp.Diagnostics)
+	}
+
+	badMap, diags := types.MapValueFrom(ctx, types.StringType, map[string]types.String{"a.md": types.StringNull()})
+	if diags.HasError() {
+		t.Fatalf("MapValueFrom unexpected diags: %v", diags)
+	}
+	var badResp validator.MapResponse
+	v.ValidateMap(ctx, validator.MapRequest{Path: path.Root("additional_files"), ConfigValue: badMap}, &badResp)
+	if !badResp.Diagnostics.HasError() {
+		t.Fatal("expected error for null map entry value, got none")
+	}
+}

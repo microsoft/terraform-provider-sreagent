@@ -117,10 +117,6 @@ data "sreagent_repository" "read" {
   name       = sreagent_repository.test.name
   depends_on = [sreagent_repository.test]
 }
-
-data "sreagent_repositories" "list" {
-  depends_on = [sreagent_repository.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

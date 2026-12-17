@@ -34,21 +34,13 @@ func (d *GitHubAuthDataSource) Metadata(_ context.Context, req datasource.Metada
 	resp.TypeName = req.ProviderTypeName + "_github_auth"
 }
 
-func githubAuthDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Canonical underscore-encoded GitHub auth resource name (for example `github_com` or `github_com|contoso`).",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func githubAuthDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Canonical underscore-encoded GitHub auth resource name to look up (for example `github_com` or `github_com|contoso`).",
 			Validators:          githubAuthNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"auth_type": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Authentication method reported by the server (`OAuth`, `Pat`, or `GitHubApp`).",
@@ -105,7 +97,7 @@ func githubAuthDataSourceAttributes(nameRequired bool) map[string]dschema.Attrib
 func (d *GitHubAuthDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single GitHub authentication configuration by canonical resource name from the configured Azure SRE Agent data-plane instance. Never exposes stored tokens.",
-		Attributes:          githubAuthDataSourceAttributes(true),
+		Attributes:          githubAuthDataSourceAttributes(),
 	}
 }
 

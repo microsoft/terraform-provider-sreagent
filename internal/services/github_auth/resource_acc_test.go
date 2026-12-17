@@ -89,23 +89,6 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 	})
 }
 
-func TestAcc_GitHubAuthDataSources_ReadOnly(t *testing.T) {
-	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
-		ProtoV6ProviderFactories: testAccProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: `
-provider "sreagent" {}
-
-data "sreagent_github_auths" "all" {}
-`,
-				Check: resource.TestCheckResourceAttrSet("data.sreagent_github_auths.all", "github_auths.#"),
-			},
-		},
-	})
-}
-
 // TestAcc_GitHubAuthResource_PatLifecycle runs live PAT create, rotate, and delete when
 // SREAGENT_ACC_GITHUB_PAT is provided (the SRE Agent data plane validates GitHub PATs live
 // via GET https://api.github.com/user). Uses an isolated synthetic org scope so pre-existing

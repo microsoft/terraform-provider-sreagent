@@ -741,8 +741,6 @@ func TestUnit_HTTPTriggerDataSources(t *testing.T) {
 data "sreagent_http_trigger" "one" {
   name = "a-alert-webhook"
 }
-
-data "sreagent_http_triggers" "all" {}
 `
 
 	wantURL := srv.url() + "/api/v1/httptriggers/trigger/a-alert-webhook"
@@ -764,12 +762,6 @@ data "sreagent_http_triggers" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_http_trigger.one", "trigger_enabled", "true"),
 					resource.TestCheckResourceAttr("data.sreagent_http_trigger.one", "created_by", "api"),
 					resource.TestCheckResourceAttr("data.sreagent_http_trigger.one", "created_at", "2026-07-01T00:00:00Z"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.0.name", "a-alert-webhook"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.0.trigger_enabled", "true"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.1.name", "z-deploy-webhook"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.1.trigger_enabled", "false"),
-					resource.TestCheckResourceAttr("data.sreagent_http_triggers.all", "http_triggers.1.agent_mode", "readonly"),
 				),
 			},
 		},

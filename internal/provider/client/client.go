@@ -120,28 +120,50 @@ func IsEmptyNotFound(err error) bool {
 	return false
 }
 
+// ClientConfig holds non-secret resolved provider metadata exposed by data.sreagent_client_config.
+type ClientConfig struct {
+	Endpoint          string
+	AgentResourceID   string
+	SubscriptionID    string
+	ResourceGroupName string
+	AgentName         string
+	TenantID          string
+	TokenScope        string
+	Preview           bool
+}
+
 // Options configures a new SRE Agent data-plane HTTP client.
 type Options struct {
-	Endpoint        string
-	TokenScope      string
-	ProviderVersion string
-	Timeout         time.Duration
-	RetryBackoffs   []time.Duration
-	Credential      auth.TokenCredential
-	HTTPClient      *http.Client
-	Preview         bool
+	Endpoint          string
+	AgentResourceID   string
+	SubscriptionID    string
+	ResourceGroupName string
+	AgentName         string
+	TenantID          string
+	TokenScope        string
+	ProviderVersion   string
+	Timeout           time.Duration
+	RetryBackoffs     []time.Duration
+	Credential        auth.TokenCredential
+	HTTPClient        *http.Client
+	Preview           bool
 }
 
 // Client is a thin typed HTTP client for the SRE Agent data plane.
 type Client struct {
-	endpoint      string
-	baseURL       *url.URL
-	tokenScope    string
-	userAgent     string
-	retryBackoffs []time.Duration
-	credential    auth.TokenCredential
-	httpClient    *http.Client
-	preview       bool
+	endpoint          string
+	baseURL           *url.URL
+	agentResourceID   string
+	subscriptionID    string
+	resourceGroupName string
+	agentName         string
+	tenantID          string
+	tokenScope        string
+	userAgent         string
+	retryBackoffs     []time.Duration
+	credential        auth.TokenCredential
+	httpClient        *http.Client
+	preview           bool
 }
 
 // New validates options and returns an initialized Client.
@@ -180,20 +202,39 @@ func New(opts Options) (*Client, error) {
 	}
 
 	return &Client{
-		endpoint:      endpoint,
-		baseURL:       parsedBase,
-		tokenScope:    scope,
-		userAgent:     buildUserAgent(opts.ProviderVersion),
-		retryBackoffs: retryBackoffs,
-		credential:    opts.Credential,
-		httpClient:    httpClient,
-		preview:       opts.Preview,
+		endpoint:          endpoint,
+		baseURL:           parsedBase,
+		agentResourceID:   strings.TrimSpace(opts.AgentResourceID),
+		subscriptionID:    strings.TrimSpace(opts.SubscriptionID),
+		resourceGroupName: strings.TrimSpace(opts.ResourceGroupName),
+		agentName:         strings.TrimSpace(opts.AgentName),
+		tenantID:          strings.TrimSpace(opts.TenantID),
+		tokenScope:        scope,
+		userAgent:         buildUserAgent(opts.ProviderVersion),
+		retryBackoffs:     retryBackoffs,
+		credential:        opts.Credential,
+		httpClient:        httpClient,
+		preview:           opts.Preview,
 	}, nil
 }
 
 // Endpoint returns the normalized data-plane base URL.
 func (c *Client) Endpoint() string {
 	return c.endpoint
+}
+
+// ClientConfig returns the resolved non-secret provider metadata.
+func (c *Client) ClientConfig() ClientConfig {
+	return ClientConfig{
+		Endpoint:          c.endpoint,
+		AgentResourceID:   c.agentResourceID,
+		SubscriptionID:    c.subscriptionID,
+		ResourceGroupName: c.resourceGroupName,
+		AgentName:         c.agentName,
+		TenantID:          c.tenantID,
+		TokenScope:        c.tokenScope,
+		Preview:           c.preview,
+	}
 }
 
 // UserAgent returns the User-Agent header sent on data-plane requests.

@@ -35,21 +35,13 @@ func (d *PluginInstallationDataSource) Metadata(_ context.Context, req datasourc
 	resp.TypeName = req.ProviderTypeName + "_plugin_installation"
 }
 
-func pluginInstallationDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Server-generated unique name of the plugin installation.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func pluginInstallationDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the plugin installation to look up (for marketplace installs, `<marketplace_name>_<plugin_name>`).",
 			Validators:          pluginInstallationNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"marketplace_name": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Name of the connected plugin marketplace that provided this plugin, or null for standalone installations.",
@@ -148,7 +140,7 @@ func pluginInstallationDataSourceAttributes(nameRequired bool) map[string]dschem
 func (d *PluginInstallationDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single plugin installation by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          pluginInstallationDataSourceAttributes(true),
+		Attributes:          pluginInstallationDataSourceAttributes(),
 	}
 }
 

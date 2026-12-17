@@ -116,10 +116,6 @@ data "sreagent_http_trigger" "read" {
   name       = sreagent_http_trigger.test.name
   depends_on = [sreagent_http_trigger.test]
 }
-
-data "sreagent_http_triggers" "list" {
-  depends_on = [sreagent_http_trigger.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

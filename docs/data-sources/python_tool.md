@@ -36,7 +36,7 @@ output "python_tool_timeout" {
 - `dependencies` (Set of String) Unordered set of pip package requirements installed for the Python function.
 - `description` (String) Optional human-readable description of the Python tool.
 - `function_code` (String) Inline Python source code executed by the tool.
-- `parameters` (Attributes List) Ordered list of input parameters accepted by the Python function. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, accepted by the Python function. (see [below for nested schema](#nestedatt--parameters))
 - `timeout_seconds` (Number) Execution timeout in seconds.
 - `tool_mode` (String) Invocation approval mode (`Auto` or `Manual`).
 
@@ -46,6 +46,5 @@ output "python_tool_timeout" {
 Read-Only:
 
 - `description` (String) Optional human-readable description of the parameter.
-- `name` (String) Parameter name passed to the Python function.
 - `required` (Boolean) Whether the parameter is required when invoking the tool.
 - `type` (String) JSON Schema parameter type.

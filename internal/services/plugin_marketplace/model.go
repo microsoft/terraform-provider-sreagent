@@ -44,8 +44,7 @@ type PluginMarketplaceResourceModel struct {
 	Credentials types.Object `tfsdk:"credentials"`
 }
 
-// PluginMarketplaceDataSourceModel maps both data.sreagent_plugin_marketplace and items in
-// data.sreagent_plugin_marketplaces.plugin_marketplaces.
+// PluginMarketplaceDataSourceModel maps data.sreagent_plugin_marketplace.
 type PluginMarketplaceDataSourceModel struct {
 	Name                   types.String `tfsdk:"name"`
 	SourceType             types.String `tfsdk:"source_type"`
@@ -58,11 +57,6 @@ type PluginMarketplaceDataSourceModel struct {
 	AuthenticationMode     types.String `tfsdk:"authentication_mode"`
 	AuthenticationProvider types.String `tfsdk:"authentication_provider"`
 	AuthenticationHealthy  types.Bool   `tfsdk:"authentication_healthy"`
-}
-
-// PluginMarketplacesListDataSourceModel maps the data.sreagent_plugin_marketplaces list data source schema.
-type PluginMarketplacesListDataSourceModel struct {
-	PluginMarketplaces types.List `tfsdk:"plugin_marketplaces"`
 }
 
 func pluginMarketplaceOwnerAttrTypes() map[string]attr.Type {
@@ -84,26 +78,6 @@ func pluginMarketplaceCredentialsDataSourceAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"auth_method": types.StringType,
 	}
-}
-
-func pluginMarketplaceDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                    types.StringType,
-		"source_type":             types.StringType,
-		"source_url":              types.StringType,
-		"description":             types.StringType,
-		"owner":                   types.ObjectType{AttrTypes: pluginMarketplaceOwnerAttrTypes()},
-		"credentials":             types.ObjectType{AttrTypes: pluginMarketplaceCredentialsDataSourceAttrTypes()},
-		"clone_status":            types.StringType,
-		"clone_operation_id":      types.StringType,
-		"authentication_mode":     types.StringType,
-		"authentication_provider": types.StringType,
-		"authentication_healthy":  types.BoolType,
-	}
-}
-
-func pluginMarketplaceDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: pluginMarketplaceDataSourceAttrTypes()}
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane PluginMarketplaceProperties payload.

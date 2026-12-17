@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_link_tool`
 
 `sreagent_link_tool` manages a custom URL template tool (`type = "LinkTool"`) on
-an Azure SRE Agent data-plane instance. Companion data sources are
-`data.sreagent_link_tool` (single lookup by `name`) and
-`data.sreagent_link_tools` (sorted list of all link tools).
+an Azure SRE Agent data-plane instance. Its companion data source is
+`data.sreagent_link_tool` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -16,7 +15,7 @@ the data plane.
 
 | Operation | Method and Path |
 |---|---|
-| List | `GET /api/v2/extendedAgent/tools` (filtered client-side to `properties.type == "LinkTool"`) |
+| List | `GET /api/v2/extendedAgent/tools` (returns all extended agent tool types) |
 | Read | `GET /api/v2/extendedAgent/tools/{name}` (rejects non-`LinkTool` types) |
 | Create / Update | `PUT /api/v2/extendedAgent/tools/{name}` (`type: "ExtendedAgentTool"`, `properties.type: "LinkTool"`) |
 | Delete | `DELETE /api/v2/extendedAgent/tools/{name}` |
@@ -57,21 +56,17 @@ the data plane.
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
 | `description` | `string` | Optional | None | Non-blank | Human-readable summary of when the agent should use the tool. |
 | `template` | `string` | Required | None | Non-blank | URL template with optional `{parameter}` placeholders. |
-| `parameters` | `list(object)` | Optional | None | Unique non-blank `name` values | Ordered parameter definitions (`name`, `type`, `description`, `required`). |
-| `parameters[].name` | `string` | Required | None | Non-blank | Parameter name matching a placeholder in `template`. |
-| `parameters[].type` | `string` | Optional, Computed | Default `"string"` | Non-blank | Parameter type (for example `string`, `integer`, `number`, or `boolean`). |
-| `parameters[].description` | `string` | Optional | None | Non-blank | Optional description of the parameter. |
-| `parameters[].required` | `bool` | Optional, Computed | Default `false` | None | Whether the parameter is required when invoking the tool. |
+| `parameters` | `map(object)` | Optional | None | Non-blank map keys | Parameter definitions keyed by parameter name matching a placeholder in `template`. |
+| `parameters.<name>.type` | `string` | Optional, Computed | Default `"string"` | Non-blank | Parameter type (for example `string`, `integer`, `number`, or `boolean`). |
+| `parameters.<name>.description` | `string` | Optional | None | Non-blank | Optional description of the parameter. |
+| `parameters.<name>.required` | `bool` | Optional, Computed | Default `false` | None | Whether the parameter is required when invoking the tool. |
 | `tool_mode` | `string` | Optional, Computed | Default `"Auto"` | `Auto`, `Manual` | Invocation approval mode. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_link_tool`:** `name` (Required), plus Computed attributes
   covering every resource attribute above. Returns a type-mismatch error if the
   named tool is not a `LinkTool`.
-- **`data.sreagent_link_tools`:** Computed `link_tools` list filtered to
-  `properties.type == "LinkTool"` and sorted by `name`, using the same item
-  attributes.
 
 ## Provider Behavior (Unit-Tested)
 
@@ -80,10 +75,13 @@ the data plane.
 - Always writes `properties.type = "LinkTool"`. `Read` and
   `data.sreagent_link_tool` return a clear `Tool Type Mismatch` diagnostic if
   the remote tool at `{name}` has a different `properties.type`.
-- `ValidateConfig` rejects duplicate parameter names within `parameters`.
-- Uses static schema defaults for `tool_mode` (`"Auto"`), `parameters[].type`
-  (`"string"`), and `parameters[].required` (`false`), and preserves prior
-  `name` casing when `env.Name` matches case-insensitively.
+- Serializes `parameters` map entries into the wire `parameters` array sorted
+  deterministically by parameter name, and validates that map keys are
+  non-blank.
+- Uses static schema defaults for `tool_mode` (`"Auto"`),
+  `parameters.<name>.type` (`"string"`), and `parameters.<name>.required`
+  (`false`), and preserves prior `name` casing when `env.Name` matches
+  case-insensitively.
 - Normalizes server-defaulted empty `description` (`""`) and empty parameter
   descriptions to `null`, and preserves null-vs-empty `parameters` state.
 - Leaves `connector` and `attributes` unmodeled in `ToolProperties` so

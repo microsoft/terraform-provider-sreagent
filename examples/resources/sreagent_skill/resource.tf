@@ -13,14 +13,8 @@ resource "sreagent_skill" "incident_triage" {
     "RunAzCliReadCommands",
   ]
 
-  additional_files = [
-    {
-      file_path = "references/checklist.md"
-      content   = "- Verify regional health\n- Check recent rollouts"
-    },
-    {
-      file_path = "references/runbook.md"
-      content   = file("${path.module}/files/runbook.md")
-    },
-  ]
+  additional_files = {
+    "references/checklist.md" = "- Verify regional health\n- Check recent rollouts"
+    "references/runbook.md"   = file("${path.module}/files/runbook.md")
+  }
 }

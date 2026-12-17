@@ -18,7 +18,12 @@ This resource does not configure the agent-wide Custom instructions box in the p
 ```terraform
 resource "sreagent_common_prompt" "citation_guidelines" {
   name   = "citation-guidelines"
-  prompt = "Always cite the runbook section, Azure resource ID, and metric time range in every finding."
+  prompt = <<-EOT
+    When reporting investigation findings:
+    - Cite the exact runbook section or query used.
+    - Include the affected Azure resource ID and metric time range in UTC.
+    - Separate observed evidence from recommended next steps.
+  EOT
 }
 ```
 

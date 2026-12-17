@@ -929,8 +929,6 @@ func TestUnit_ScheduledTaskDataSources(t *testing.T) {
 data "sreagent_scheduled_task" "one" {
   name = "a-daily-digest"
 }
-
-data "sreagent_scheduled_tasks" "all" {}
 `
 
 	resource.UnitTest(t, resource.TestCase{
@@ -949,12 +947,6 @@ data "sreagent_scheduled_tasks" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "notification_channel", "ops-digest"),
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "model_tier", "standard"),
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "created_by", "api"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.0.name", "a-daily-digest"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.0.enabled", "true"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.1.name", "z-weekly-audit"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.1.enabled", "false"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_tasks.all", "scheduled_tasks.1.status", "Paused"),
 				),
 			},
 		},

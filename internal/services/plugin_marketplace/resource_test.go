@@ -820,8 +820,6 @@ provider "sreagent" {
 data "sreagent_plugin_marketplace" "zeta" {
   name = "zeta-mp"
 }
-
-data "sreagent_plugin_marketplaces" "all" {}
 `, mock.url())
 
 	resource.UnitTest(t, resource.TestCase{
@@ -841,12 +839,6 @@ data "sreagent_plugin_marketplaces" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "authentication_mode", "shared"),
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "authentication_provider", "gitHub"),
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "authentication_healthy", "true"),
-					// Plural list must be sorted deterministically by name (alpha-mp before zeta-mp).
-					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplaces.all", "plugin_marketplaces.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplaces.all", "plugin_marketplaces.0.name", "alpha-mp"),
-					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplaces.all", "plugin_marketplaces.0.source_type", "git-url"),
-					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplaces.all", "plugin_marketplaces.0.authentication_provider", "azureDevOps"),
-					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplaces.all", "plugin_marketplaces.1.name", "zeta-mp"),
 				),
 			},
 		},

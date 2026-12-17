@@ -1,8 +1,14 @@
+resource "sreagent_subagent" "incident_investigator" {
+  name                = "incident-investigator"
+  handoff_description = "Investigate Sev1 API alerts."
+  instructions        = "Inspect API gateway metrics, container logs, and recent deployments."
+}
+
 resource "sreagent_response_plan" "sev1_api_alerts" {
   name                              = "sev1-api-alerts"
   display_name                      = "Sev1 API Alerts"
   incident_platform                 = "AzMonitor"
-  handling_agent                    = "incident-investigator"
+  handling_agent                    = sreagent_subagent.incident_investigator.name
   agent_mode                        = "review"
   enabled                           = true
   priorities                        = ["Sev0", "Sev1"]

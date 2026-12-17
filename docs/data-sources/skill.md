@@ -31,15 +31,7 @@ output "skill_description" {
 
 ### Read-Only
 
-- `additional_files` (Attributes Set) Supplementary UTF-8 files bundled with the skill. (see [below for nested schema](#nestedatt--additional_files))
+- `additional_files` (Map of String) Map of supplementary UTF-8 files bundled with the skill, keyed by relative POSIX file path.
 - `description` (String) Human-readable description of the skill.
 - `skill_content` (String) Primary Markdown instruction body (`SKILL.md`) for the skill.
 - `tools` (Set of String) Unordered set of tool names enabled for the skill.
-
-<a id="nestedatt--additional_files"></a>
-### Nested Schema for `additional_files`
-
-Read-Only:
-
-- `content` (String) UTF-8 content of the file.
-- `file_path` (String) Relative POSIX path of the file inside the skill bundle.

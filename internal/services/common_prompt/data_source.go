@@ -34,21 +34,13 @@ func (d *CommonPromptDataSource) Metadata(_ context.Context, req datasource.Meta
 	resp.TypeName = req.ProviderTypeName + "_common_prompt"
 }
 
-func commonPromptDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the common prompt.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func commonPromptDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the common prompt to look up.",
 			Validators:          commonPromptNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"prompt": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Reusable prompt text stored in `properties.prompt`.",
@@ -59,7 +51,7 @@ func commonPromptDataSourceAttributes(nameRequired bool) map[string]dschema.Attr
 func (d *CommonPromptDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single named, reusable prompt snippet (`CommonPrompt`) by name from the configured Azure SRE Agent data-plane instance. For the agent-wide Custom instructions box, use `data.sreagent_agent_settings`.",
-		Attributes:          commonPromptDataSourceAttributes(true),
+		Attributes:          commonPromptDataSourceAttributes(),
 	}
 }
 

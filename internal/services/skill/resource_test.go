@@ -227,12 +227,9 @@ resource "sreagent_skill" "triage" {
   skill_content = "# Incident Triage\n\nStep 1: Inspect resource health."
   tools         = ["RunAzCliReadCommands"]
 
-  additional_files = [
-    {
-      file_path = "references/checklist.md"
-      content   = "- Check error rate\n- Check latency"
-    },
-  ]
+  additional_files = {
+    "references/checklist.md" = "- Check error rate\n- Check latency"
+  }
 }
 `
 
@@ -243,16 +240,10 @@ resource "sreagent_skill" "triage" {
   skill_content = "# Incident Triage v2\n\nStep 1: Inspect health and activity logs."
   tools         = ["RunAzCliReadCommands", "GetResourceHealth"]
 
-  additional_files = [
-    {
-      file_path = "references/checklist.md"
-      content   = "- Check error rate\n- Check saturation"
-    },
-    {
-      file_path = "references/queries.md"
-      content   = "Check recent error spikes."
-    },
-  ]
+  additional_files = {
+    "references/checklist.md" = "- Check error rate\n- Check saturation"
+    "references/queries.md"   = "Check recent error spikes."
+  }
 }
 `
 
@@ -263,12 +254,9 @@ resource "sreagent_skill" "triage" {
   skill_content = "# Incident Triage v2\n\nStep 1: Inspect health and activity logs."
   tools         = ["RunAzCliReadCommands", "GetResourceHealth"]
 
-  additional_files = [
-    {
-      file_path = "references/checklist.md"
-      content   = "- Check error rate\n- Check saturation"
-    },
-  ]
+  additional_files = {
+    "references/checklist.md" = "- Check error rate\n- Check saturation"
+  }
 }
 `
 
@@ -282,7 +270,8 @@ resource "sreagent_skill" "triage" {
 			resource.TestCheckResourceAttr("sreagent_skill.triage", "skill_content", "# Incident Triage\n\nStep 1: Inspect resource health."),
 			resource.TestCheckResourceAttr("sreagent_skill.triage", "tools.#", "1"),
 			resource.TestCheckTypeSetElemAttr("sreagent_skill.triage", "tools.*", "RunAzCliReadCommands"),
-			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.#", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.%", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.references/checklist.md", "- Check error rate\n- Check latency"),
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
@@ -290,7 +279,9 @@ resource "sreagent_skill" "triage" {
 			resource.TestCheckResourceAttr("sreagent_skill.triage", "description", "Updated triage workflow."),
 			resource.TestCheckResourceAttr("sreagent_skill.triage", "tools.#", "2"),
 			resource.TestCheckTypeSetElemAttr("sreagent_skill.triage", "tools.*", "GetResourceHealth"),
-			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.#", "2"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.references/checklist.md", "- Check error rate\n- Check saturation"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.references/queries.md", "Check recent error spikes."),
 		},
 		ImportStateID:                        "incident-triage",
 		ImportStateVerifyIdentifierAttribute: "name",
@@ -309,7 +300,8 @@ resource "sreagent_skill" "triage" {
 		ReplaceConfig: replaceCfg,
 		ReplaceChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_skill.triage", "name", "incident-triage-v2"),
-			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.#", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.%", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.triage", "additional_files.references/checklist.md", "- Check error rate\n- Check saturation"),
 		},
 		CheckDestroy: func(_ *terraform.State) error {
 			if _, ok := srv.get("incident-triage"); ok {
@@ -601,7 +593,172 @@ func TestUnit_SkillResource_ImportInvalidID(t *testing.T) {
 	}
 }
 
-func TestUnit_SkillDataSources(t *testing.T) {
+func TestUnit_SkillResource_AdditionalFilesMapOperations(t *testing.T) {
+	srv := newMockSkillServer(t)
+
+	oneFileCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {
+    "references/checklist.md" = "v1 checklist"
+  }
+}
+`
+
+	twoFilesCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {
+    "references/queries.md"   = "v1 queries"
+    "references/checklist.md" = "v1 checklist"
+  }
+}
+`
+
+	modifiedCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {
+    "references/queries.md"   = "v1 queries"
+    "references/checklist.md" = "v2 checklist"
+  }
+}
+`
+
+	reorderedCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {
+    "references/checklist.md" = "v2 checklist"
+    "references/queries.md"   = "v1 queries"
+  }
+}
+`
+
+	removedOneCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {
+    "references/checklist.md" = "v2 checklist"
+  }
+}
+`
+
+	emptyMapCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+
+  additional_files = {}
+}
+`
+
+	omittedCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "files" {
+  name          = "map-files-skill"
+  description   = "Verifies additional_files map add, update, reorder, and remove."
+  skill_content = "# Map Files"
+}
+`
+
+	invalidKeyCfg := providerBlock(srv.url()) + `
+resource "sreagent_skill" "bad" {
+  name          = "bad-key-skill"
+  description   = "Invalid path key."
+  skill_content = "# Bad"
+
+  additional_files = {
+    "../escape.md" = "nope"
+  }
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			contract.ExpectErrorStep(invalidKeyCfg, regexp.MustCompile(`Invalid File Path`)),
+			// 1. Initial single key.
+			{
+				Config: oneFileCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/checklist.md", "v1 checklist"),
+				),
+			},
+			// 2. Add second key; wire payload must be deterministically sorted by FilePath.
+			{
+				Config: twoFilesCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/checklist.md", "v1 checklist"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/queries.md", "v1 queries"),
+					func(_ *terraform.State) error {
+						env, ok := srv.get("map-files-skill")
+						if !ok {
+							return fmt.Errorf("expected map-files-skill to exist on server")
+						}
+						if len(env.Properties.AdditionalFiles) != 2 ||
+							env.Properties.AdditionalFiles[0].FilePath != "references/checklist.md" ||
+							env.Properties.AdditionalFiles[1].FilePath != "references/queries.md" {
+							return fmt.Errorf("expected sorted wire additionalFiles, got %+v", env.Properties.AdditionalFiles)
+						}
+						return nil
+					},
+				),
+			},
+			// 3. Modify value in-place.
+			{
+				Config: modifiedCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/checklist.md", "v2 checklist"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/queries.md", "v1 queries"),
+				),
+			},
+			// 4. Reorder keys in HCL -> empty plan (zero diff).
+			contract.EmptyPlanStep(reorderedCfg),
+			// 5. Remove one key (back to 1 file).
+			{
+				Config: removedOneCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.references/checklist.md", "v2 checklist"),
+					resource.TestCheckNoResourceAttr("sreagent_skill.files", "additional_files.references/queries.md"),
+				),
+			},
+			// 6. Remove remaining key via empty map {} -> empty non-null map preserved.
+			{
+				Config: emptyMapCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "0"),
+			},
+			contract.EmptyPlanStep(emptyMapCfg),
+			// 7. Omit additional_files -> null map preserved.
+			{
+				Config: omittedCfg,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_skill.files", "additional_files.%"),
+			},
+			contract.EmptyPlanStep(omittedCfg),
+		},
+	})
+}
+
+func TestUnit_SkillDataSource(t *testing.T) {
 	srv := newMockSkillServer(t)
 	srv.seed(client.SkillEnvelope{
 		Name: "zeta-skill",
@@ -628,7 +785,9 @@ data "sreagent_skill" "one" {
   name = "alpha-skill"
 }
 
-data "sreagent_skills" "all" {}
+data "sreagent_skill" "empty_files" {
+  name = "zeta-skill"
+}
 `
 
 	resource.UnitTest(t, resource.TestCase{
@@ -641,11 +800,10 @@ data "sreagent_skills" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_skill.one", "description", "Alpha description"),
 					resource.TestCheckResourceAttr("data.sreagent_skill.one", "skill_content", "# Alpha"),
 					resource.TestCheckResourceAttr("data.sreagent_skill.one", "tools.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_skill.one", "additional_files.#", "1"),
-					// sreagent_skills returns deterministically sorted list by name.
-					resource.TestCheckResourceAttr("data.sreagent_skills.all", "skills.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_skills.all", "skills.0.name", "alpha-skill"),
-					resource.TestCheckResourceAttr("data.sreagent_skills.all", "skills.1.name", "zeta-skill"),
+					resource.TestCheckResourceAttr("data.sreagent_skill.one", "additional_files.%", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_skill.one", "additional_files.docs/info.md", "Alpha info"),
+					resource.TestCheckResourceAttr("data.sreagent_skill.empty_files", "name", "zeta-skill"),
+					resource.TestCheckResourceAttr("data.sreagent_skill.empty_files", "additional_files.%", "0"),
 				),
 			},
 		},

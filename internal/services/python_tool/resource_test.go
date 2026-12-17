@@ -290,20 +290,18 @@ resource "sreagent_python_tool" "calc" {
   auth_scopes     = ["https://management.azure.com/.default"]
   tool_mode       = "Manual"
 
-  parameters = [
-    {
-      name        = "total"
+  parameters = {
+    total = {
       type        = "integer"
       description = "Total request count."
       required    = true
-    },
-    {
-      name        = "errors"
+    }
+    errors = {
       type        = "integer"
       description = "Failed request count."
       required    = true
-    },
-  ]
+    }
+  }
 }
 `
 
@@ -328,6 +326,7 @@ resource "sreagent_python_tool" "calc" {
 			resource.TestCheckNoResourceAttr("sreagent_python_tool.calc", "description"),
 			resource.TestCheckNoResourceAttr("sreagent_python_tool.calc", "dependencies.#"),
 			resource.TestCheckNoResourceAttr("sreagent_python_tool.calc", "auth_scopes.#"),
+			resource.TestCheckNoResourceAttr("sreagent_python_tool.calc", "parameters.%"),
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
@@ -341,10 +340,13 @@ resource "sreagent_python_tool" "calc" {
 			resource.TestCheckTypeSetElemAttr("sreagent_python_tool.calc", "dependencies.*", "pyyaml"),
 			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "auth_scopes.#", "1"),
 			resource.TestCheckTypeSetElemAttr("sreagent_python_tool.calc", "auth_scopes.*", "https://management.azure.com/.default"),
-			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.0.name", "total"),
-			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.0.type", "integer"),
-			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.0.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.total.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.total.description", "Total request count."),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.total.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.errors.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.errors.description", "Failed request count."),
+			resource.TestCheckResourceAttr("sreagent_python_tool.calc", "parameters.errors.required", "true"),
 		},
 		ImportStateID:                        "calc-error-rate",
 		ImportStateVerifyIdentifierAttribute: "name",
@@ -454,16 +456,24 @@ resource "sreagent_python_tool" "preserve" {
 	})
 }
 
-func TestUnit_PythonToolResource_TypeMismatchLegacyAndDataSourceFiltering(t *testing.T) {
+func TestUnit_PythonToolResource_TypeMismatchLegacyAndDataSource(t *testing.T) {
 	srv := newMockToolServer(t)
 
 	srv.seedRaw("py-modern", map[string]any{
 		"type":           client.ToolTypePythonFunction,
 		"description":    "Modern Python tool",
-		"functionCode":   "def main(): return 'modern'",
+		"functionCode":   "def main(total): return total",
 		"timeoutSeconds": 90,
 		"authEnabled":    false,
 		"toolMode":       "Auto",
+		"parameters": []map[string]any{
+			{
+				"name":        "total",
+				"type":        "integer",
+				"description": "Total requests.",
+				"required":    true,
+			},
+		},
 	})
 	srv.seedRaw("py-legacy", map[string]any{
 		"type":           client.ToolTypePythonLegacy,
@@ -479,11 +489,13 @@ func TestUnit_PythonToolResource_TypeMismatchLegacyAndDataSourceFiltering(t *tes
 	})
 
 	dsOK := providerBlock(srv.url()) + `
+data "sreagent_python_tool" "modern" {
+  name = "py-modern"
+}
+
 data "sreagent_python_tool" "legacy" {
   name = "py-legacy"
 }
-
-data "sreagent_python_tools" "all" {}
 `
 
 	dsMismatch := providerBlock(srv.url()) + `
@@ -505,12 +517,14 @@ resource "sreagent_python_tool" "wrong" {
 			{
 				Config: dsOK,
 				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("data.sreagent_python_tool.modern", "name", "py-modern"),
+					resource.TestCheckResourceAttr("data.sreagent_python_tool.modern", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_python_tool.modern", "parameters.total.type", "integer"),
+					resource.TestCheckResourceAttr("data.sreagent_python_tool.modern", "parameters.total.required", "true"),
 					resource.TestCheckResourceAttr("data.sreagent_python_tool.legacy", "name", "py-legacy"),
 					resource.TestCheckResourceAttr("data.sreagent_python_tool.legacy", "function_code", "def main(): return 'legacy'"),
 					resource.TestCheckResourceAttr("data.sreagent_python_tool.legacy", "tool_mode", "Manual"),
-					resource.TestCheckResourceAttr("data.sreagent_python_tools.all", "python_tools.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_python_tools.all", "python_tools.0.name", "py-legacy"),
-					resource.TestCheckResourceAttr("data.sreagent_python_tools.all", "python_tools.1.name", "py-modern"),
+					resource.TestCheckResourceAttr("data.sreagent_python_tool.legacy", "parameters.%", "0"),
 				),
 			},
 			contract.ExpectErrorStep(dsMismatch, regexp.MustCompile(`Tool Type Mismatch`)),
@@ -611,6 +625,185 @@ resource "sreagent_python_tool" "guard" {
 	})
 }
 
+func TestUnit_PythonToolResource_ParametersMapOperations(t *testing.T) {
+	srv := newMockToolServer(t)
+
+	oneParamCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(total, errors=0): return total - errors"
+
+  parameters = {
+    total = {
+      type        = "integer"
+      description = "Total count."
+      required    = true
+    }
+  }
+}
+`
+
+	twoParamsCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(total, errors=0): return total - errors"
+
+  parameters = {
+    total = {
+      type        = "integer"
+      description = "Total count."
+      required    = true
+    }
+    errors = {
+      type        = "integer"
+      description = "Error count."
+      required    = false
+    }
+  }
+}
+`
+
+	modifiedCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(total, errors=0): return total - errors"
+
+  parameters = {
+    total = {
+      type        = "number"
+      description = "Updated total count."
+      required    = true
+    }
+    errors = {
+      type        = "integer"
+      description = "Updated error count."
+      required    = true
+    }
+  }
+}
+`
+
+	reorderedCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(total, errors=0): return total - errors"
+
+  parameters = {
+    errors = {
+      type        = "integer"
+      description = "Updated error count."
+      required    = true
+    }
+    total = {
+      type        = "number"
+      description = "Updated total count."
+      required    = true
+    }
+  }
+}
+`
+
+	removedOneCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(total): return total"
+
+  parameters = {
+    total = {
+      type        = "number"
+      description = "Updated total count."
+      required    = true
+    }
+  }
+}
+`
+
+	emptyMapCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(): return 0"
+  parameters    = {}
+}
+`
+
+	omittedCfg := providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "params" {
+  name          = "param-map-py"
+  function_code = "def main(): return 0"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			// 1. Initial single parameter.
+			{
+				Config: oneParamCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.total.type", "integer"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.total.required", "true"),
+				),
+			},
+			// 2. Add second key; wire payload must be deterministically sorted by name (errors before total).
+			{
+				Config: twoParamsCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.errors.required", "false"),
+					func(_ *terraform.State) error {
+						putProps := srv.lastPutProperties()
+						rawParams, _ := putProps["parameters"].([]any)
+						if len(rawParams) != 2 {
+							return fmt.Errorf("expected 2 wire parameters, got %v", putProps["parameters"])
+						}
+						p0, _ := rawParams[0].(map[string]any)
+						p1, _ := rawParams[1].(map[string]any)
+						if p0["name"] != "errors" || p1["name"] != "total" {
+							return fmt.Errorf("expected sorted wire parameters [errors, total], got [%v, %v]", p0["name"], p1["name"])
+						}
+						return nil
+					},
+				),
+			},
+			// 3. Modify parameters in-place.
+			{
+				Config: modifiedCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.total.type", "number"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.total.description", "Updated total count."),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.errors.description", "Updated error count."),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.errors.required", "true"),
+				),
+			},
+			// 4. Reorder keys in HCL -> empty plan (zero diff).
+			contract.EmptyPlanStep(reorderedCfg),
+			// 5. Remove one key.
+			{
+				Config: removedOneCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.total.type", "number"),
+					resource.TestCheckNoResourceAttr("sreagent_python_tool.params", "parameters.errors.type"),
+				),
+			},
+			// 6. Empty map {} preserved as non-null empty map.
+			{
+				Config: emptyMapCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_python_tool.params", "parameters.%", "0"),
+			},
+			contract.EmptyPlanStep(emptyMapCfg),
+			// 7. Omit parameters -> null map preserved.
+			{
+				Config: omittedCfg,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_python_tool.params", "parameters.%"),
+			},
+			contract.EmptyPlanStep(omittedCfg),
+		},
+	})
+}
+
 func TestUnit_PythonToolResource_ValidateConfig(t *testing.T) {
 	srv := newMockToolServer(t)
 
@@ -620,18 +813,19 @@ func TestUnit_PythonToolResource_ValidateConfig(t *testing.T) {
 		wantError string
 	}{
 		{
-			name: "duplicate parameter names",
+			name: "blank parameter key",
 			hcl: `
 resource "sreagent_python_tool" "bad" {
-  name          = "dup-params"
+  name          = "blank-param-key"
   function_code = "def main(x): return x"
-  parameters = [
-    { name = "x", type = "string" },
-    { name = "x", type = "integer" },
-  ]
+  parameters = {
+    "   " = {
+      type = "string"
+    }
+  }
 }
 `,
-			wantError: `Duplicate Parameter Name`,
+			wantError: `Invalid Blank Value`,
 		},
 		{
 			name: "auth_scopes without auth_enabled",

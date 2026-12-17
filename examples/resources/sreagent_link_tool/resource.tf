@@ -4,18 +4,16 @@ resource "sreagent_link_tool" "service_runbook" {
   template    = "https://docs.contoso.com/runbooks/{service}?region={region}"
   tool_mode   = "Auto"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       type        = "string"
       description = "Name of the target service."
       required    = true
-    },
-    {
-      name        = "region"
+    }
+    region = {
       type        = "string"
       description = "Azure region slug (for example eastus2)."
       required    = false
-    },
-  ]
+    }
+  }
 }

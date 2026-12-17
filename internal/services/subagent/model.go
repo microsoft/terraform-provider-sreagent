@@ -56,7 +56,7 @@ type SubagentResourceModel struct {
 	Hooks                  types.Object  `tfsdk:"hooks"`
 }
 
-// SubagentDataSourceModel maps both sreagent_subagent and items in sreagent_subagents.subagents.
+// SubagentDataSourceModel maps sreagent_subagent.
 type SubagentDataSourceModel struct {
 	Name                   types.String  `tfsdk:"name"`
 	Instructions           types.String  `tfsdk:"instructions"`
@@ -74,11 +74,6 @@ type SubagentDataSourceModel struct {
 	LLMModelName           types.String  `tfsdk:"llm_model_name"`
 	Temperature            types.Float64 `tfsdk:"temperature"`
 	Hooks                  types.Object  `tfsdk:"hooks"`
-}
-
-// SubagentsListDataSourceModel maps the sreagent_subagents list data source schema.
-type SubagentsListDataSourceModel struct {
-	Subagents types.List `tfsdk:"subagents"`
 }
 
 func subagentHookEntryAttrTypes() map[string]attr.Type {
@@ -108,35 +103,6 @@ func subagentHooksAttrTypes() map[string]attr.Type {
 		"post_tool_use": entryListType,
 		"stop":          entryListType,
 	}
-}
-
-func subagentHooksObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: subagentHooksAttrTypes()}
-}
-
-func subagentDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                      types.StringType,
-		"instructions":              types.StringType,
-		"handoff_description":       types.StringType,
-		"tools":                     types.SetType{ElemType: types.StringType},
-		"mcp_tools":                 types.SetType{ElemType: types.StringType},
-		"common_tools":              types.SetType{ElemType: types.StringType},
-		"common_prompts":            types.SetType{ElemType: types.StringType},
-		"connectors":                types.SetType{ElemType: types.StringType},
-		"allowed_skills":            types.SetType{ElemType: types.StringType},
-		"allow_parallel_tool_calls": types.BoolType,
-		"allow_as_subagent":         types.BoolType,
-		"allow_as_top_level_agent":  types.BoolType,
-		"enable_skills":             types.BoolType,
-		"llm_model_name":            types.StringType,
-		"temperature":               types.Float64Type,
-		"hooks":                     subagentHooksObjectType(),
-	}
-}
-
-func subagentDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: subagentDataSourceAttrTypes()}
 }
 
 func hookEntriesToAPI(ctx context.Context, list types.List) ([]client.HookDefinition, diag.Diagnostics) {

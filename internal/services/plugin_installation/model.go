@@ -44,8 +44,7 @@ type PluginInstallationResourceModel struct {
 	ImportedSkills  types.List   `tfsdk:"imported_skills"`
 }
 
-// PluginInstallationDataSourceModel maps both data.sreagent_plugin_installation and items in
-// data.sreagent_plugin_installations.plugin_installations.
+// PluginInstallationDataSourceModel maps data.sreagent_plugin_installation.
 type PluginInstallationDataSourceModel struct {
 	Name               types.String `tfsdk:"name"`
 	MarketplaceName    types.String `tfsdk:"marketplace_name"`
@@ -62,11 +61,6 @@ type PluginInstallationDataSourceModel struct {
 	AutoUpdateError    types.String `tfsdk:"auto_update_error"`
 	AutoUpdateRef      types.String `tfsdk:"auto_update_ref"`
 	McpConnectorStatus types.Object `tfsdk:"mcp_connector_status"`
-}
-
-// PluginInstallationsListDataSourceModel maps the data.sreagent_plugin_installations list data source schema.
-type PluginInstallationsListDataSourceModel struct {
-	PluginInstallations types.List `tfsdk:"plugin_installations"`
 }
 
 func importedSkillAttrTypes() map[string]attr.Type {
@@ -88,30 +82,6 @@ func mcpConnectorStatusAttrTypes() map[string]attr.Type {
 		"missing":        types.ListType{ElemType: types.StringType},
 		"setup_required": types.BoolType,
 	}
-}
-
-func pluginInstallationDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                 types.StringType,
-		"marketplace_name":     types.StringType,
-		"plugin_name":          types.StringType,
-		"auto_update":          types.BoolType,
-		"description":          types.StringType,
-		"version":              types.StringType,
-		"source_type":          types.StringType,
-		"source_repo":          types.StringType,
-		"source_url":           types.StringType,
-		"source_commit":        types.StringType,
-		"imported_skills":      types.ListType{ElemType: importedSkillObjectType()},
-		"last_auto_update_at":  types.StringType,
-		"auto_update_error":    types.StringType,
-		"auto_update_ref":      types.StringType,
-		"mcp_connector_status": types.ObjectType{AttrTypes: mcpConnectorStatusAttrTypes()},
-	}
-}
-
-func pluginInstallationDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: pluginInstallationDataSourceAttrTypes()}
 }
 
 func importedSkillsFromAPI(ctx context.Context, raw []client.PluginInstallationImportedSkill) (types.List, diag.Diagnostics) {

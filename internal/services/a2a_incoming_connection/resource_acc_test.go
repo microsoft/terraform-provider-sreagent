@@ -141,10 +141,6 @@ resource "sreagent_a2a_incoming_connection" "test" {
 data "sreagent_a2a_incoming_connection" "single" {
   name = sreagent_a2a_incoming_connection.test.name
 }
-
-data "sreagent_a2a_incoming_connections" "all" {
-  depends_on = [sreagent_a2a_incoming_connection.test]
-}
 `, tenantID, objectID)
 
 	resource.Test(t, resource.TestCase{

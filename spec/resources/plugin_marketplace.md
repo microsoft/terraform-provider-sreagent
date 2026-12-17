@@ -1,10 +1,8 @@
 # Resource Contract Specification: `sreagent_plugin_marketplace`
 
 `sreagent_plugin_marketplace` manages a connected Git plugin marketplace on an
-Azure SRE Agent data-plane instance. Companion data sources are
-`data.sreagent_plugin_marketplace` (single lookup by `name`) and
-`data.sreagent_plugin_marketplaces` (sorted list of all connected plugin
-marketplaces).
+Azure SRE Agent data-plane instance. Its companion data source is
+`data.sreagent_plugin_marketplace` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -73,7 +71,7 @@ Volatile async clone and host-authentication fields (`cloneStatus`,
 schema. Excluding them prevents background Git cloning and health checks from
 causing drift on a subsequent `terraform plan`.
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_plugin_marketplace`:** `name` (Required), Computed
   attributes covering every non-write-only resource attribute above (including
@@ -81,8 +79,6 @@ causing drift on a subsequent `terraform plan`.
   plus point-in-time read-only status attributes: `clone_status`,
   `clone_operation_id`, `authentication_mode`, `authentication_provider`, and
   `authentication_healthy`.
-- **`data.sreagent_plugin_marketplaces`:** Computed `plugin_marketplaces` list
-  sorted by `name` using the same item attributes.
 
 ## Provider Behavior (Unit-Tested)
 

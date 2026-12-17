@@ -33,11 +33,19 @@ func (MockCredential) GetToken(_ context.Context, _ policy.TokenRequestOptions) 
 // ProviderFactories returns protocol v6 provider factories wired with MockCredential,
 // isolated environment lookups, and millisecond retry backoffs.
 func ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
+	return ProviderFactoriesWithARMEndpoint("")
+}
+
+// ProviderFactoriesWithARMEndpoint returns protocol v6 provider factories wired with
+// MockCredential, isolated environment lookups, millisecond retry backoffs, and an
+// optional ARM endpoint override for testing ARM discovery.
+func ProviderFactoriesWithARMEndpoint(armEndpoint string) map[string]func() (tfprotov6.ProviderServer, error) {
 	return map[string]func() (tfprotov6.ProviderServer, error){
 		"sreagent": providerserver.NewProtocol6WithError(provider.NewWithOptions(provider.TestOptions{
 			Version:       "test",
 			Credential:    MockCredential{},
 			LookupEnv:     func(string) (string, bool) { return "", false },
+			ARMEndpoint:   armEndpoint,
 			RetryBackoffs: []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond},
 		})()),
 	}

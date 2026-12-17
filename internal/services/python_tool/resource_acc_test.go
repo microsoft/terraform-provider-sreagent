@@ -110,28 +110,22 @@ resource "sreagent_python_tool" "test" {
   auth_scopes     = ["https://management.azure.com/.default"]
   tool_mode       = "Manual"
 
-  parameters = [
-    {
-      name        = "total"
+  parameters = {
+    total = {
       type        = "integer"
       description = "Total request count."
       required    = true
-    },
-    {
-      name        = "errors"
+    }
+    errors = {
       type        = "integer"
       description = "Failed request count."
       required    = true
-    },
-  ]
+    }
+  }
 }
 
 data "sreagent_python_tool" "read" {
   name       = sreagent_python_tool.test.name
-  depends_on = [sreagent_python_tool.test]
-}
-
-data "sreagent_python_tools" "list" {
   depends_on = [sreagent_python_tool.test]
 }
 `, nameV1)
@@ -169,11 +163,16 @@ resource "sreagent_python_tool" "test" {
 			resource.TestCheckTypeSetElemAttr("sreagent_python_tool.test", "dependencies.*", "requests>=2.31.0"),
 			resource.TestCheckResourceAttr("sreagent_python_tool.test", "auth_scopes.#", "1"),
 			resource.TestCheckTypeSetElemAttr("sreagent_python_tool.test", "auth_scopes.*", "https://management.azure.com/.default"),
-			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.#", "2"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.total.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.total.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.errors.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_python_tool.test", "parameters.errors.required", "true"),
 			resource.TestCheckResourceAttr("data.sreagent_python_tool.read", "name", nameV1),
 			resource.TestCheckResourceAttr("data.sreagent_python_tool.read", "timeout_seconds", "60"),
 			resource.TestCheckResourceAttr("data.sreagent_python_tool.read", "auth_enabled", "true"),
 			resource.TestCheckResourceAttr("data.sreagent_python_tool.read", "tool_mode", "Manual"),
+			resource.TestCheckResourceAttr("data.sreagent_python_tool.read", "parameters.%", "2"),
 		},
 		ImportStateID:                        nameV1,
 		ImportStateVerifyIdentifierAttribute: "name",

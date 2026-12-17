@@ -118,27 +118,21 @@ resource "sreagent_kusto_tool" "test" {
   query       = "StormEvents | where State == '{state}' | take {limit}"
   tool_mode   = "Manual"
 
-  parameters = [
-    {
-      name        = "state"
+  parameters = {
+    state = {
       type        = "string"
       description = "US state name."
       required    = true
-    },
-    {
-      name        = "limit"
+    }
+    limit = {
       type        = "integer"
       description = "Maximum rows to return."
-    },
-  ]
+    }
+  }
 }
 
 data "sreagent_kusto_tool" "read" {
   name       = sreagent_kusto_tool.test.name
-  depends_on = [sreagent_kusto_tool.test]
-}
-
-data "sreagent_kusto_tools" "list" {
   depends_on = [sreagent_kusto_tool.test]
 }
 `, nameV1, connector)
@@ -176,16 +170,16 @@ resource "sreagent_kusto_tool" "test" {
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "cluster_uri", "https://help.kusto.windows.net"),
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "database", "testdb"),
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.0.name", "state"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.0.required", "true"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.1.name", "limit"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.1.required", "false"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.state.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.state.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.limit.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.test", "parameters.limit.required", "false"),
 			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "name", nameV1),
 			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "connector", connector),
 			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "cluster_uri", "https://help.kusto.windows.net"),
 			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "parameters.#", "2"),
+			resource.TestCheckResourceAttr("data.sreagent_kusto_tool.read", "parameters.%", "2"),
 		},
 		ImportStateID:                        nameV1,
 		ImportStateVerifyIdentifierAttribute: "name",

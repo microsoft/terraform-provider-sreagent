@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_http_trigger`
 
 `sreagent_http_trigger` manages an inbound webhook HTTP trigger on an Azure SRE
-Agent data-plane instance. Companion data sources are
-`data.sreagent_http_trigger` (single lookup by `name`) and
-`data.sreagent_http_triggers` (sorted list of all HTTP triggers).
+Agent data-plane instance. Its companion data source is
+`data.sreagent_http_trigger` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -57,12 +56,10 @@ webhook secrets or signing keys.
 | `created_by` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded creator identity. |
 | `created_at` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded UTC creation timestamp. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_http_trigger`:** `name` (Required), plus Computed attributes
   covering every resource attribute above.
-- **`data.sreagent_http_triggers`:** Computed `http_triggers` list sorted by
-  `name` using the same item attributes.
 
 ## Provider Behavior (Unit-Tested)
 

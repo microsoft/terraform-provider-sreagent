@@ -140,10 +140,6 @@ resource "sreagent_a2a_outgoing_connection" "test" {
 data "sreagent_a2a_outgoing_connection" "single" {
   name = sreagent_a2a_outgoing_connection.test.name
 }
-
-data "sreagent_a2a_outgoing_connections" "all" {
-  depends_on = [sreagent_a2a_outgoing_connection.test]
-}
 `, name, cardURL)
 
 	resource.Test(t, resource.TestCase{

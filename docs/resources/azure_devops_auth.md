@@ -3,24 +3,25 @@
 page_title: "sreagent_azure_devops_auth Resource - sreagent"
 subcategory: ""
 description: |-
-  Manages an Azure DevOps organization authentication credential (Personal Access Token or Managed Identity with optional workload identity federation) on an Azure SRE Agent data-plane instance. Uses Terraform 1.11+ write-only attributes (pat_wo paired with pat_wo_version) so Personal Access Tokens are never written to Terraform plan or state.
+  Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer ManagedIdentity (with optional workload identity federation) for production and CI/CD workloads; Pat authentication is not recommended and is provided only for legacy workflows. When Pat is used, Terraform 1.11+ write-only attributes (pat_wo paired with pat_wo_version) prevent Personal Access Tokens from being written to Terraform plan or state.
 ---
 
 # sreagent_azure_devops_auth (Resource)
 
-Manages an Azure DevOps organization authentication credential (Personal Access Token or Managed Identity with optional workload identity federation) on an Azure SRE Agent data-plane instance. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so Personal Access Tokens are never written to Terraform plan or state.
+Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer `ManagedIdentity` (with optional workload identity federation) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.
 
 ## Example Usage
 
 ```terraform
-# Example 1: Managed Identity authentication (with optional federated identity credentials).
+# Recommended: Managed Identity authentication (with optional federated identity credentials).
 resource "sreagent_azure_devops_auth" "contoso_mi" {
   name      = "contoso"
   auth_type = "ManagedIdentity"
   identity  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/contoso-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/ado-reader"
 }
 
-# Example 2: Personal Access Token using Terraform 1.11+ write-only attributes.
+# Not recommended (legacy workflows only): Personal Access Token using Terraform 1.11+
+# write-only attributes. Prefer ManagedIdentity authentication above.
 # The PAT is never stored in Terraform plan or state; increment pat_wo_version to rotate.
 variable "ado_pat" {
   type      = string
@@ -41,7 +42,7 @@ resource "sreagent_azure_devops_auth" "fabrikam_pat" {
 
 ### Required
 
-- `auth_type` (String) Authentication method for this Azure DevOps organization. Allowed values are `Pat` (Personal Access Token) and `ManagedIdentity` (Azure Managed Identity with optional federated identity credentials).
+- `auth_type` (String) Authentication method for this Azure DevOps organization. Allowed values are `ManagedIdentity` (recommended: Azure Managed Identity with optional federated identity credentials) and `Pat` (not recommended: Personal Access Token for legacy workflows only).
 - `name` (String) Azure DevOps organization name (the first path segment after `https://dev.azure.com/`). Must start and end with a letter or digit, contain only letters, digits, and hyphens, and be at most 50 characters. Changing this forces a new resource to be created.
 
 ### Optional

@@ -1,7 +1,7 @@
 // Copyright Microsoft Corporation 2026
 // SPDX-License-Identifier: MIT
 
-// Package link_tool implements the sreagent_link_tool resource and link tool data sources.
+// Package link_tool implements the sreagent_link_tool resource and data source.
 package link_tool
 
 import (
@@ -34,64 +34,48 @@ func (d *LinkToolDataSource) Metadata(_ context.Context, req datasource.Metadata
 	resp.TypeName = req.ProviderTypeName + "_link_tool"
 }
 
-func linkToolDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the link tool.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "Unique name of the link tool to look up.",
-			Validators:          linkToolNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
-		"description": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Optional human-readable description of the link tool.",
-		},
-		"template": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "URL template with optional `{parameter}` placeholders.",
-		},
-		"parameters": dschema.ListNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Ordered list of input parameters substituted into `template`.",
-			NestedObject: dschema.NestedAttributeObject{
-				Attributes: map[string]dschema.Attribute{
-					"name": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Parameter name matching a placeholder in `template`.",
-					},
-					"type": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "JSON Schema parameter type.",
-					},
-					"description": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Optional human-readable description of the parameter.",
-					},
-					"required": dschema.BoolAttribute{
-						Computed:            true,
-						MarkdownDescription: "Whether the parameter is required when invoking the tool.",
-					},
-				},
-			},
-		},
-		"tool_mode": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Invocation approval mode (`Auto` or `Manual`).",
-		},
-	}
-}
-
 func (d *LinkToolDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single custom link tool (`LinkTool`) by name from the configured Azure SRE Agent data-plane instance. Returns a type-mismatch error if the named tool is not a `LinkTool`.",
-		Attributes:          linkToolDataSourceAttributes(true),
+		Attributes: map[string]dschema.Attribute{
+			"name": dschema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Unique name of the link tool to look up.",
+				Validators:          linkToolNameValidators(),
+			},
+			"description": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Optional human-readable description of the link tool.",
+			},
+			"template": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "URL template with optional `{parameter}` placeholders.",
+			},
+			"parameters": dschema.MapNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Map of input parameters keyed by parameter name, substituted into `template`.",
+				NestedObject: dschema.NestedAttributeObject{
+					Attributes: map[string]dschema.Attribute{
+						"type": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "JSON Schema parameter type.",
+						},
+						"description": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Optional human-readable description of the parameter.",
+						},
+						"required": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Whether the parameter is required when invoking the tool.",
+						},
+					},
+				},
+			},
+			"tool_mode": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Invocation approval mode (`Auto` or `Manual`).",
+			},
+		},
 	}
 }
 

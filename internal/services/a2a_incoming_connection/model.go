@@ -26,7 +26,7 @@ type A2AIncomingConnectionResourceModel struct {
 	ManagedIdentityReference types.Object `tfsdk:"managed_identity_reference"`
 }
 
-// A2AIncomingConnectionDataSourceModel maps data.sreagent_a2a_incoming_connection and list items.
+// A2AIncomingConnectionDataSourceModel maps data.sreagent_a2a_incoming_connection.
 type A2AIncomingConnectionDataSourceModel struct {
 	Name                     types.String `tfsdk:"name"`
 	TenantID                 types.String `tfsdk:"tenant_id"`
@@ -35,11 +35,6 @@ type A2AIncomingConnectionDataSourceModel struct {
 	CallerDisplayName        types.String `tfsdk:"caller_display_name"`
 	Enabled                  types.Bool   `tfsdk:"enabled"`
 	ManagedIdentityReference types.Object `tfsdk:"managed_identity_reference"`
-}
-
-// A2AIncomingConnectionsListDataSourceModel maps data.sreagent_a2a_incoming_connections.
-type A2AIncomingConnectionsListDataSourceModel struct {
-	A2AIncomingConnections types.List `tfsdk:"a2a_incoming_connections"`
 }
 
 // ManagedIdentityReferenceModel maps the nested managed_identity_reference object.
@@ -52,20 +47,6 @@ func managedIdentityReferenceAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"type":        types.StringType,
 		"resource_id": types.StringType,
-	}
-}
-
-func a2aIncomingConnectionDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"name":                       types.StringType,
-			"tenant_id":                  types.StringType,
-			"object_id":                  types.StringType,
-			"handler":                    types.StringType,
-			"caller_display_name":        types.StringType,
-			"enabled":                    types.BoolType,
-			"managed_identity_reference": types.ObjectType{AttrTypes: managedIdentityReferenceAttrTypes()},
-		},
 	}
 }
 

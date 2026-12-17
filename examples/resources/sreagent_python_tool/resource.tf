@@ -4,20 +4,18 @@ resource "sreagent_python_tool" "error_rate" {
   timeout_seconds = 60
   tool_mode       = "Auto"
 
-  parameters = [
-    {
-      name        = "total_requests"
+  parameters = {
+    total_requests = {
       type        = "integer"
       description = "Total number of requests observed in the time window."
       required    = true
-    },
-    {
-      name        = "failed_requests"
+    }
+    failed_requests = {
       type        = "integer"
       description = "Number of failed requests observed in the time window."
       required    = true
-    },
-  ]
+    }
+  }
 
   function_code = <<-EOT
     def main(total_requests: int, failed_requests: int):

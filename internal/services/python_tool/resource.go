@@ -54,31 +54,6 @@ func (r *PythonToolResource) ValidateConfig(ctx context.Context, req resource.Va
 		return
 	}
 
-	if !config.Parameters.IsNull() && !config.Parameters.IsUnknown() {
-		var params []PythonToolParameterModel
-		resp.Diagnostics.Append(config.Parameters.ElementsAs(ctx, &params, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-
-		seen := make(map[string]int, len(params))
-		for i, p := range params {
-			if p.Name.IsNull() || p.Name.IsUnknown() {
-				continue
-			}
-			name := p.Name.ValueString()
-			if prev, dup := seen[name]; dup {
-				resp.Diagnostics.AddAttributeError(
-					path.Root("parameters").AtListIndex(i).AtName("name"),
-					"Duplicate Parameter Name",
-					fmt.Sprintf("Parameter name %q is already defined at parameters[%d]. Parameter names must be unique within a tool.", name, prev),
-				)
-				continue
-			}
-			seen[name] = i
-		}
-	}
-
 	if !config.AuthScopes.IsNull() && !config.AuthScopes.IsUnknown() && len(config.AuthScopes.Elements()) > 0 {
 		authDisabled := config.AuthEnabled.IsNull() || (!config.AuthEnabled.IsUnknown() && !config.AuthEnabled.ValueBool())
 		if authDisabled {

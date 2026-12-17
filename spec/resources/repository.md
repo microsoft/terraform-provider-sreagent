@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_repository`
 
 `sreagent_repository` manages a connected Git code repository on an Azure SRE
-Agent data-plane instance. Companion data sources are
-`data.sreagent_repository` (single lookup by `name`) and
-`data.sreagent_repositories` (sorted list of all connected repositories).
+Agent data-plane instance. Its companion data source is
+`data.sreagent_repository` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -70,15 +69,13 @@ Volatile async clone and scan fields (`cloneStatus`, `localPath`,
 schema so background Git cloning never causes drift on a subsequent
 `terraform plan`.
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_repository`:** `name` (Required), Computed attributes
   covering every non-write-only resource attribute above (`feed_credentials` is
   omitted because the server never returns it on `GET`), plus point-in-time
   read-only status attributes: `clone_status`, `local_path`, `latest_commit`,
   `last_successful_sync`, and `scan_status`.
-- **`data.sreagent_repositories`:** Computed `repositories` list sorted by
-  `name` using the same item attributes.
 
 ## Provider Behavior (Unit-Tested)
 

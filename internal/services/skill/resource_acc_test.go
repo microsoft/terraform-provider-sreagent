@@ -57,12 +57,9 @@ resource "sreagent_skill" "test" {
   description   = "Acceptance test skill created by Terraform."
   skill_content = "# Acceptance Skill\n\nInitial version."
 
-  additional_files = [
-    {
-      file_path = "references/notes.md"
-      content   = "Initial acceptance notes."
-    },
-  ]
+  additional_files = {
+    "references/notes.md" = "Initial acceptance notes."
+  }
 }
 `, nameV1)
 
@@ -74,20 +71,13 @@ resource "sreagent_skill" "test" {
   description   = "Acceptance test skill updated in place."
   skill_content = "# Acceptance Skill\n\nUpdated version."
 
-  additional_files = [
-    {
-      file_path = "references/notes.md"
-      content   = "Updated acceptance notes."
-    },
-  ]
+  additional_files = {
+    "references/notes.md" = "Updated acceptance notes."
+  }
 }
 
 data "sreagent_skill" "read" {
   name       = sreagent_skill.test.name
-  depends_on = [sreagent_skill.test]
-}
-
-data "sreagent_skills" "list" {
   depends_on = [sreagent_skill.test]
 }
 `, nameV1)
@@ -111,14 +101,19 @@ resource "sreagent_skill" "test" {
 		CreateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_skill.test", "name", nameV1),
 			resource.TestCheckResourceAttr("sreagent_skill.test", "description", "Acceptance test skill created by Terraform."),
-			resource.TestCheckResourceAttr("sreagent_skill.test", "additional_files.#", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.test", "additional_files.%", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.test", "additional_files.references/notes.md", "Initial acceptance notes."),
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_skill.test", "name", nameV1),
 			resource.TestCheckResourceAttr("sreagent_skill.test", "description", "Acceptance test skill updated in place."),
+			resource.TestCheckResourceAttr("sreagent_skill.test", "additional_files.%", "1"),
+			resource.TestCheckResourceAttr("sreagent_skill.test", "additional_files.references/notes.md", "Updated acceptance notes."),
 			resource.TestCheckResourceAttr("data.sreagent_skill.read", "name", nameV1),
 			resource.TestCheckResourceAttr("data.sreagent_skill.read", "description", "Acceptance test skill updated in place."),
+			resource.TestCheckResourceAttr("data.sreagent_skill.read", "additional_files.%", "1"),
+			resource.TestCheckResourceAttr("data.sreagent_skill.read", "additional_files.references/notes.md", "Updated acceptance notes."),
 		},
 		ImportStateID:                        nameV1,
 		ImportStateVerifyIdentifierAttribute: "name",

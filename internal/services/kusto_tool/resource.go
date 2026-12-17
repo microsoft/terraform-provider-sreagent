@@ -16,11 +16,10 @@ import (
 )
 
 var (
-	_ resource.Resource                   = (*KustoToolResource)(nil)
-	_ resource.ResourceWithConfigure      = (*KustoToolResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*KustoToolResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*KustoToolResource)(nil)
-	_ resource.ResourceWithImportState    = (*KustoToolResource)(nil)
+	_ resource.Resource                = (*KustoToolResource)(nil)
+	_ resource.ResourceWithConfigure   = (*KustoToolResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*KustoToolResource)(nil)
+	_ resource.ResourceWithImportState = (*KustoToolResource)(nil)
 )
 
 // KustoToolResource manages sreagent_kusto_tool resources on the SRE Agent data plane.
@@ -44,41 +43,6 @@ func (r *KustoToolResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 func (r *KustoToolResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
 		r.client = c
-	}
-}
-
-func (r *KustoToolResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var config KustoToolResourceModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if config.Parameters.IsNull() || config.Parameters.IsUnknown() {
-		return
-	}
-
-	var params []KustoToolParameterModel
-	resp.Diagnostics.Append(config.Parameters.ElementsAs(ctx, &params, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	seen := make(map[string]int, len(params))
-	for i, p := range params {
-		if p.Name.IsNull() || p.Name.IsUnknown() {
-			continue
-		}
-		name := p.Name.ValueString()
-		if prev, dup := seen[name]; dup {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("parameters").AtListIndex(i).AtName("name"),
-				"Duplicate Parameter Name",
-				fmt.Sprintf("Parameter name %q is already defined at parameters[%d]. Parameter names must be unique within a tool.", name, prev),
-			)
-			continue
-		}
-		seen[name] = i
 	}
 }
 

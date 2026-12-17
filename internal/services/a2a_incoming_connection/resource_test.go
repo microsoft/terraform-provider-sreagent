@@ -124,10 +124,6 @@ resource "sreagent_a2a_incoming_connection" "test" {
 data "sreagent_a2a_incoming_connection" "single" {
   name = sreagent_a2a_incoming_connection.test.name
 }
-
-data "sreagent_a2a_incoming_connections" "all" {
-  depends_on = [sreagent_a2a_incoming_connection.test]
-}
 `, srv.URL, tenantID, objectID)
 
 	resource.UnitTest(t, resource.TestCase{
@@ -153,8 +149,6 @@ data "sreagent_a2a_incoming_connections" "all" {
 				resource.TestCheckNoResourceAttr("sreagent_a2a_incoming_connection.test", "managed_identity_reference.type"),
 				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connection.single", "name", expectedKey),
 				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connection.single", "handler", "triage-agent"),
-				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connections.all", "a2a_incoming_connections.#", "1"),
-				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connections.all", "a2a_incoming_connections.0.name", expectedKey),
 			),
 			contract.EmptyPlanStep(updateCfg),
 			{
@@ -248,17 +242,6 @@ data "sreagent_a2a_incoming_connection" "gated" {
 }
 `, srv.URL),
 			wantError: `data\.sreagent_a2a_incoming_connection is a preview data source and requires\s+preview\s*=\s*true`,
-		},
-		{
-			name: "list data source refused at plan time when preview omitted",
-			config: fmt.Sprintf(`
-provider "sreagent" {
-  endpoint = %q
-}
-
-data "sreagent_a2a_incoming_connections" "gated" {}
-`, srv.URL),
-			wantError: `data\.sreagent_a2a_incoming_connections is a preview data source and requires\s+preview\s*=\s*true`,
 		},
 	}
 
@@ -386,15 +369,6 @@ data "sreagent_a2a_incoming_connection" "single" {
 }
 `, srv.URL)
 
-	dsListCfg := fmt.Sprintf(`
-provider "sreagent" {
-  endpoint = %q
-  preview  = true
-}
-
-data "sreagent_a2a_incoming_connections" "all" {}
-`, srv.URL)
-
 	hintPattern := regexp.MustCompile(`Agent-to-Agent\s+\(A2A\)\s+is\s+enabled\s+on\s+the\s+target\s+SRE\s+Agent\s+instance`)
 
 	resource.UnitTest(t, resource.TestCase{
@@ -406,10 +380,6 @@ data "sreagent_a2a_incoming_connections" "all" {}
 			},
 			{
 				Config:      dsSingleCfg,
-				ExpectError: hintPattern,
-			},
-			{
-				Config:      dsListCfg,
 				ExpectError: hintPattern,
 			},
 		},

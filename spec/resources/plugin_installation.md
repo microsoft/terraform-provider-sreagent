@@ -2,9 +2,8 @@
 
 `sreagent_plugin_installation` manages a plugin installed from a connected
 `sreagent_plugin_marketplace` on an Azure SRE Agent data-plane instance.
-Companion data sources are `data.sreagent_plugin_installation` (single lookup
-by `name`) and `data.sreagent_plugin_installations` (sorted list of all plugin
-installations).
+Its companion data source is `data.sreagent_plugin_installation` (single lookup
+by `name`).
 
 Shared transport, HTML/404 guards, empty-body guards, import validation,
 external-ownership hooks, and retry rules are defined in [README.md](README.md).
@@ -39,7 +38,7 @@ external-ownership hooks, and retry rules are defined in [README.md](README.md).
   (`POST /api/v2/plugins/install-direct`) with per-installation PAT credentials
   are out of scope for v0.1 so plaintext secrets are never stored in Terraform
   state. Existing standalone installations are still readable through
-  `data.sreagent_plugin_installation` and `data.sreagent_plugin_installations`.
+  `data.sreagent_plugin_installation`.
 
 ## Data-Plane API Routes
 
@@ -148,15 +147,13 @@ Volatile point-in-time status fields (`mcpConnectorStatus`, `lastAutoUpdateAt`,
 schema so connector registry edits or background auto-update status stamps do
 not cause spurious diffs on subsequent `terraform plan` runs.
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_plugin_installation`:** `name` (Required, validated with
   `ExtensionName`), Computed attributes covering every resource attribute above,
   plus point-in-time read-only status attributes: `last_auto_update_at`,
   `auto_update_error`, `auto_update_ref`, and `mcp_connector_status`
   (`known_status`, `configured`, `missing`, `setup_required`).
-- **`data.sreagent_plugin_installations`:** Computed `plugin_installations` list
-  sorted deterministically by `name` using the same item attributes.
 
 ## Provider Behavior (Unit-Tested)
 

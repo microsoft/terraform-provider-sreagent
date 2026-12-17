@@ -20,52 +20,16 @@ type SkillResourceModel struct {
 	Description     types.String `tfsdk:"description"`
 	SkillContent    types.String `tfsdk:"skill_content"`
 	Tools           types.Set    `tfsdk:"tools"`
-	AdditionalFiles types.Set    `tfsdk:"additional_files"`
+	AdditionalFiles types.Map    `tfsdk:"additional_files"`
 }
 
-// SkillAdditionalFileModel maps an element of additional_files in skill resources and data sources.
-type SkillAdditionalFileModel struct {
-	FilePath types.String `tfsdk:"file_path"`
-	Content  types.String `tfsdk:"content"`
-}
-
-// SkillDataSourceModel maps both sreagent_skill and items in sreagent_skills.skills.
+// SkillDataSourceModel maps the sreagent_skill data source schema.
 type SkillDataSourceModel struct {
 	Name            types.String `tfsdk:"name"`
 	Description     types.String `tfsdk:"description"`
 	SkillContent    types.String `tfsdk:"skill_content"`
 	Tools           types.Set    `tfsdk:"tools"`
-	AdditionalFiles types.Set    `tfsdk:"additional_files"`
-}
-
-// SkillsListDataSourceModel maps the sreagent_skills list data source schema.
-type SkillsListDataSourceModel struct {
-	Skills types.List `tfsdk:"skills"`
-}
-
-func additionalFileAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"file_path": types.StringType,
-		"content":   types.StringType,
-	}
-}
-
-func additionalFileObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: additionalFileAttrTypes()}
-}
-
-func skillDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":             types.StringType,
-		"description":      types.StringType,
-		"skill_content":    types.StringType,
-		"tools":            types.SetType{ElemType: types.StringType},
-		"additional_files": types.SetType{ElemType: additionalFileObjectType()},
-	}
-}
-
-func skillDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: skillDataSourceAttrTypes()}
+	AdditionalFiles types.Map    `tfsdk:"additional_files"`
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane SkillProperties payload.
@@ -80,22 +44,25 @@ func toAPIProperties(ctx context.Context, plan SkillResourceModel) (client.Skill
 
 	files := []client.SkillAdditionalFile{}
 	if !plan.AdditionalFiles.IsNull() && !plan.AdditionalFiles.IsUnknown() {
-		var fileModels []SkillAdditionalFileModel
-		diags.Append(plan.AdditionalFiles.ElementsAs(ctx, &fileModels, false)...)
+		var fileMap map[string]string
+		diags.Append(plan.AdditionalFiles.ElementsAs(ctx, &fileMap, false)...)
 		if diags.HasError() {
 			return client.SkillProperties{}, diags
 		}
 
-		for _, fm := range fileModels {
+		keys := make([]string, 0, len(fileMap))
+		for k := range fileMap {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+
+		files = make([]client.SkillAdditionalFile, 0, len(keys))
+		for _, k := range keys {
 			files = append(files, client.SkillAdditionalFile{
-				FilePath: fm.FilePath.ValueString(),
-				Content:  fm.Content.ValueString(),
+				FilePath: k,
+				Content:  fileMap[k],
 			})
 		}
-
-		sort.Slice(files, func(i, j int) bool {
-			return files[i].FilePath < files[j].FilePath
-		})
 	}
 
 	return client.SkillProperties{
@@ -123,21 +90,18 @@ func fromAPIEnvelope(ctx context.Context, env *client.SkillEnvelope, prior Skill
 
 	if len(env.Properties.AdditionalFiles) == 0 {
 		if prior.AdditionalFiles.IsNull() {
-			out.AdditionalFiles = types.SetNull(additionalFileObjectType())
+			out.AdditionalFiles = types.MapNull(types.StringType)
 		} else {
-			out.AdditionalFiles = types.SetValueMust(additionalFileObjectType(), []attr.Value{})
+			out.AdditionalFiles = types.MapValueMust(types.StringType, map[string]attr.Value{})
 		}
 	} else {
-		fileModels := make([]SkillAdditionalFileModel, 0, len(env.Properties.AdditionalFiles))
+		fileMap := make(map[string]string, len(env.Properties.AdditionalFiles))
 		for _, f := range env.Properties.AdditionalFiles {
-			fileModels = append(fileModels, SkillAdditionalFileModel{
-				FilePath: types.StringValue(f.FilePath),
-				Content:  types.StringValue(f.Content),
-			})
+			fileMap[f.FilePath] = f.Content
 		}
-		filesSet, d := types.SetValueFrom(ctx, additionalFileObjectType(), fileModels)
+		filesMap, d := types.MapValueFrom(ctx, types.StringType, fileMap)
 		diags.Append(d...)
-		out.AdditionalFiles = filesSet
+		out.AdditionalFiles = filesMap
 	}
 
 	return out, diags
@@ -150,21 +114,23 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.SkillEnvelope
 	toolsSet, d := tfconv.StringSetFromAPI(ctx, env.Properties.Tools, emptySet)
 	diags.Append(d...)
 
-	fileModels := make([]SkillAdditionalFileModel, 0, len(env.Properties.AdditionalFiles))
-	for _, f := range env.Properties.AdditionalFiles {
-		fileModels = append(fileModels, SkillAdditionalFileModel{
-			FilePath: types.StringValue(f.FilePath),
-			Content:  types.StringValue(f.Content),
-		})
+	var filesMap types.Map
+	if len(env.Properties.AdditionalFiles) == 0 {
+		filesMap = types.MapValueMust(types.StringType, map[string]attr.Value{})
+	} else {
+		fileMap := make(map[string]string, len(env.Properties.AdditionalFiles))
+		for _, f := range env.Properties.AdditionalFiles {
+			fileMap[f.FilePath] = f.Content
+		}
+		filesMap, d = types.MapValueFrom(ctx, types.StringType, fileMap)
+		diags.Append(d...)
 	}
-	filesSet, d := types.SetValueFrom(ctx, additionalFileObjectType(), fileModels)
-	diags.Append(d...)
 
 	return SkillDataSourceModel{
 		Name:            types.StringValue(env.Name),
 		Description:     types.StringValue(env.Properties.Description),
 		SkillContent:    types.StringValue(env.Properties.SkillContent),
 		Tools:           toolsSet,
-		AdditionalFiles: filesSet,
+		AdditionalFiles: filesMap,
 	}, diags
 }

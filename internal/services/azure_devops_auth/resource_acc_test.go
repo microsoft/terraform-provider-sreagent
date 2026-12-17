@@ -109,10 +109,6 @@ data "sreagent_azure_devops_auth" "read" {
   name       = sreagent_azure_devops_auth.test.name
   depends_on = [sreagent_azure_devops_auth.test]
 }
-
-data "sreagent_azure_devops_auths" "list" {
-  depends_on = [sreagent_azure_devops_auth.test]
-}
 `, orgV1, miIdentity)
 
 	replaceCfg := fmt.Sprintf(`
@@ -139,7 +135,6 @@ resource "sreagent_azure_devops_auth" "test" {
 			resource.TestCheckNoResourceAttr("sreagent_azure_devops_auth.test", "pat_wo"),
 			resource.TestCheckResourceAttr("data.sreagent_azure_devops_auth.read", "name", orgV1),
 			resource.TestCheckResourceAttr("data.sreagent_azure_devops_auth.read", "auth_type", "ManagedIdentity"),
-			resource.TestCheckResourceAttrSet("data.sreagent_azure_devops_auths.list", "azure_devops_auths.#"),
 		},
 		ImportStateID:                        orgV1,
 		ImportStateVerifyIdentifierAttribute: "name",

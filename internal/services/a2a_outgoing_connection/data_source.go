@@ -37,23 +37,15 @@ func (d *A2AOutgoingConnectionDataSource) Metadata(_ context.Context, req dataso
 	resp.TypeName = req.ProviderTypeName + "_a2a_outgoing_connection"
 }
 
-func a2aOutgoingConnectionDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the outgoing A2A connection.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func a2aOutgoingConnectionDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the outgoing A2A connection to look up.",
 			Validators: []validator.String{
 				validators.A2AOutgoingName(),
 			},
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"description": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Human-readable description explaining when to delegate work to this remote A2A peer.",
@@ -68,11 +60,11 @@ func a2aOutgoingConnectionDataSourceAttributes(nameRequired bool) map[string]dsc
 		},
 		"managed_identity": dschema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "Optional managed identity selector used to acquire Microsoft Entra tokens for this peer, or null when using the agent's default managed identity.",
+			MarkdownDescription: "Optional selector specifying which of this SRE Agent's own managed identities acquires outbound Microsoft Entra tokens for this peer (`authentication.identity`), or null when using the agent's default managed identity.",
 			Attributes: map[string]dschema.Attribute{
 				"type": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Managed identity selector type (`client_id`, `mi_res_id`, `principal_id`, or `object_id`).",
+					MarkdownDescription: "Outbound managed identity selector type (`client_id`, `mi_res_id`, `principal_id`, or `object_id`).",
 				},
 				"value": dschema.StringAttribute{
 					Computed:            true,
@@ -86,7 +78,7 @@ func a2aOutgoingConnectionDataSourceAttributes(nameRequired bool) map[string]dsc
 func (d *A2AOutgoingConnectionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "> **Preview:** This data source reads a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.\n\nReads a single outgoing Agent-to-Agent (A2A) connection by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          a2aOutgoingConnectionDataSourceAttributes(true),
+		Attributes:          a2aOutgoingConnectionDataSourceAttributes(),
 	}
 }
 
