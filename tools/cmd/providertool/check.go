@@ -110,6 +110,12 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
+			name: "Checking .goreleaser.yml checksum artifact filtering",
+			fn: func() error {
+				return checkGoReleaserChecksumConfig(repoRoot)
+			},
+		},
+		{
 			name: "Checking public repository hygiene",
 			fn: func() error {
 				findings, err := checkPublicHygiene(repoRoot)
@@ -620,6 +626,111 @@ func checkLicenseFile(repoRoot string) error {
 		return nil
 	}
 	return errors.New("LICENSE file is empty")
+}
+
+func checkGoReleaserChecksumConfig(repoRoot string) error {
+	cfgPath := filepath.Join(repoRoot, ".goreleaser.yml")
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("reading .goreleaser.yml: %w", err)
+	}
+	return validateGoReleaserChecksumConfig(string(raw))
+}
+
+func validateGoReleaserChecksumConfig(content string) error {
+	var (
+		section    string
+		inCheckIDs bool
+		idsIndent  int
+		hasSBOMs   bool
+		archiveIDs = make(map[string]struct{})
+		sbomIDs    = make(map[string]struct{})
+		checkIDs   []string
+	)
+
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
+		if idx := strings.Index(line, "#"); idx >= 0 {
+			line = line[:idx]
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 && strings.HasSuffix(trimmed, ":") {
+			section = strings.TrimSuffix(trimmed, ":")
+			inCheckIDs = false
+			if section == "sboms" {
+				hasSBOMs = true
+			}
+			continue
+		}
+
+		switch section {
+		case "archives", "sboms":
+			val := strings.TrimPrefix(trimmed, "- ")
+			val = strings.TrimSpace(val)
+			if id, ok := strings.CutPrefix(val, "id:"); ok {
+				id = strings.Trim(strings.TrimSpace(id), `"'`)
+				if id != "" {
+					if section == "archives" {
+						archiveIDs[id] = struct{}{}
+					} else {
+						sbomIDs[id] = struct{}{}
+					}
+				}
+			}
+		case "checksum":
+			if inCheckIDs && indent <= idsIndent && !strings.HasPrefix(trimmed, "- ") {
+				inCheckIDs = false
+			}
+			if rest, ok := strings.CutPrefix(trimmed, "ids:"); ok {
+				rest = strings.TrimSpace(rest)
+				if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
+					inner := strings.TrimSpace(rest[1 : len(rest)-1])
+					for _, part := range strings.Split(inner, ",") {
+						if id := strings.Trim(strings.TrimSpace(part), `"'`); id != "" {
+							checkIDs = append(checkIDs, id)
+						}
+					}
+					inCheckIDs = false
+				} else {
+					inCheckIDs = true
+					idsIndent = indent
+				}
+				continue
+			}
+			if inCheckIDs && strings.HasPrefix(trimmed, "- ") {
+				if id := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")), `"'`); id != "" {
+					checkIDs = append(checkIDs, id)
+				}
+			}
+		}
+	}
+
+	if !hasSBOMs {
+		return nil
+	}
+	if len(sbomIDs) == 0 {
+		sbomIDs["default"] = struct{}{}
+	}
+	if len(checkIDs) == 0 {
+		return errors.New(".goreleaser.yml configures sboms: without checksum.ids; Terraform Registry rejects *_SHA256SUMS entries for *.sbom.json files")
+	}
+	for _, id := range checkIDs {
+		if _, isSBOM := sbomIDs[id]; isSBOM {
+			return fmt.Errorf(".goreleaser.yml checksum.ids includes SBOM id %q; exclude SBOMs from *_SHA256SUMS", id)
+		}
+		if _, isArchive := archiveIDs[id]; !isArchive {
+			return fmt.Errorf(".goreleaser.yml checksum.ids references %q, which is not an explicit archives[].id", id)
+		}
+	}
+	return nil
 }
 
 type hygieneRule struct {

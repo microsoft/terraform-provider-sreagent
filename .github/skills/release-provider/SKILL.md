@@ -23,6 +23,7 @@ description: Procedure for cutting and publishing a SemVer release of registry.t
    ```
 5. Wait for `.github/workflows/release.yml` to build the draft GitHub Release
    (`.goreleaser.yml` sets `release.draft: true`).
-6. Verify the `.zip` archives, `_SHA256SUMS`, `_SHA256SUMS.sig`,
+6. Verify the `.zip` archives, `_SHA256SUMS` (13 lines: the 12 `.zip` archives
+   and `_manifest.json`, with no `.sbom.json` entries), `_SHA256SUMS.sig`,
    `_manifest.json`, and SBOMs, then publish the draft release so the
    Terraform Public Registry indexes `vX.Y.Z`.
