@@ -4,7 +4,6 @@
 package {{.Snake}}
 
 import (
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
@@ -16,27 +15,10 @@ type {{.Pascal}}ResourceModel struct {
 	Description types.String `tfsdk:"description"`
 }
 
-// {{.Pascal}}DataSourceModel maps both data.sreagent_{{.Snake}} and items in
-// data.sreagent_{{.PluralSnake}}.{{.PluralSnake}}.
+// {{.Pascal}}DataSourceModel maps data.sreagent_{{.Snake}}.
 type {{.Pascal}}DataSourceModel struct {
 	Name        types.String `tfsdk:"name"`
 	Description types.String `tfsdk:"description"`
-}
-
-// {{.PluralPascal}}ListDataSourceModel maps the data.sreagent_{{.PluralSnake}} list data source schema.
-type {{.PluralPascal}}ListDataSourceModel struct {
-	{{.PluralPascal}} types.List `tfsdk:"{{.PluralSnake}}"`
-}
-
-func {{.Camel}}DataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":        types.StringType,
-		"description": types.StringType,
-	}
-}
-
-func {{.Camel}}DataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: {{.Camel}}DataSourceAttrTypes()}
 }
 
 func toAPIProperties(plan {{.Pascal}}ResourceModel) client.{{.Pascal}}Properties {

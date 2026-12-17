@@ -1225,8 +1225,6 @@ func TestUnit_SubagentDataSources(t *testing.T) {
 data "sreagent_subagent" "one" {
   name = "alpha-agent"
 }
-
-data "sreagent_subagents" "all" {}
 `
 
 	resource.UnitTest(t, resource.TestCase{
@@ -1256,17 +1254,6 @@ data "sreagent_subagents" "all" {}
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "hooks.pre_tool_use.0.timeout", "30"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "hooks.stop.#", "1"),
 					resource.TestCheckResourceAttr("data.sreagent_subagent.one", "hooks.stop.0.max_rejections", "2"),
-					// sreagent_subagents returns deterministically sorted list by name.
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.name", "alpha-agent"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.common_prompts.#", "1"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.connectors.#", "1"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.hooks.pre_tool_use.#", "1"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.0.hooks.stop.#", "1"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.name", "zeta-agent"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.common_prompts.#", "0"),
-					resource.TestCheckResourceAttr("data.sreagent_subagents.all", "subagents.1.connectors.#", "0"),
-					resource.TestCheckNoResourceAttr("data.sreagent_subagents.all", "subagents.1.hooks"),
 				),
 			},
 		},

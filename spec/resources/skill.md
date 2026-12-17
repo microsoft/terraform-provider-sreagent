@@ -1,8 +1,8 @@
 # Resource Contract Specification: `sreagent_skill`
 
 `sreagent_skill` manages a custom skill on an Azure SRE Agent data-plane
-instance. Companion data sources are `data.sreagent_skill` (single lookup by
-`name`) and `data.sreagent_skills` (sorted list of all skills).
+instance. Its companion data source is `data.sreagent_skill` (single lookup by
+`name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -45,16 +45,12 @@ in [README.md](README.md).
 | `description` | `string` | Required | None | Non-blank | Explains when the agent should use the skill. |
 | `skill_content` | `string` | Required | None | Non-blank | Primary Markdown instruction body (`SKILL.md`). |
 | `tools` | `set(string)` | Optional | None | Non-blank elements | Unordered tool names enabled for the skill. |
-| `additional_files` | `set(object)` | Optional | None | Unique `file_path` | Inline UTF-8 files bundled with the skill. |
-| `additional_files[].file_path` | `string` | Required | None | Relative POSIX path | No leading/trailing `/`, `\`, `.`, or `..`. |
-| `additional_files[].content` | `string` | Required | None | None | Inline UTF-8 content; load disk files with `file("${path.module}/...")`. |
+| `additional_files` | `map(string)` | Optional | None | Relative POSIX path keys | Inline UTF-8 files bundled with the skill, keyed by relative POSIX file path (no leading/trailing `/`, `\`, `.`, or `..`). Load disk files with `file("${path.module}/...")`. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_skill`:** `name` (Required), plus Computed `description`,
-  `skill_content`, `tools`, and `additional_files`.
-- **`data.sreagent_skills`:** Computed `skills` list sorted by `name` using the
-  same item attributes.
+  `skill_content`, `tools`, and `additional_files` (`map(string)`).
 
 ## Provider Behavior (Unit-Tested)
 
@@ -64,8 +60,10 @@ in [README.md](README.md).
   the configured name case-insensitively.
 - Empty `tools` and `additional_files` preserve `null` when prior state was
   `null`, while surfacing non-empty remote additions as drift.
-- Rejects duplicate `additional_files[].file_path` entries during
-  `ValidateConfig` before any API call runs.
+- Serializes `additional_files` map entries into the wire `additionalFiles`
+  array sorted deterministically by file path.
+- Rejects invalid map keys in `additional_files` at plan time via the relative
+  POSIX path validator before any API call runs.
 
 ## Observed Server Behavior (Verified 2026-12-14)
 

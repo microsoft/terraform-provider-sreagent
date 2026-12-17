@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -58,23 +59,13 @@ func skillResourceSchema() rschema.Schema {
 					setvalidator.ValueStringsAre(validators.NonBlankString()),
 				},
 			},
-			"additional_files": rschema.SetNestedAttribute{
+			"additional_files": rschema.MapAttribute{
+				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Supplementary UTF-8 files bundled alongside the skill. Each entry must specify a unique relative POSIX `file_path` and UTF-8 `content` (use Terraform's `file(\"${path.module}/...\")` function to load files from disk).",
-				NestedObject: rschema.NestedAttributeObject{
-					Attributes: map[string]rschema.Attribute{
-						"file_path": rschema.StringAttribute{
-							Required:            true,
-							MarkdownDescription: "Relative POSIX path of the file inside the skill bundle (for example `references/checklist.md`). Must not start or end with `/`, contain `\\`, or include `.` or `..` path segments.",
-							Validators: []validator.String{
-								relativePOSIXPathValidator{},
-							},
-						},
-						"content": rschema.StringAttribute{
-							Required:            true,
-							MarkdownDescription: "Inline UTF-8 file content. Use `file(\"${path.module}/...\")` to read content from a local file.",
-						},
-					},
+				MarkdownDescription: "Map of supplementary UTF-8 files bundled alongside the skill, keyed by relative POSIX file path (for example `\"references/checklist.md\" = \"...\"`). Keys must not start or end with `/`, contain `\\`, or include `.` or `..` path segments. Values are inline UTF-8 file contents (use Terraform's `file(\"${path.module}/...\")` function to load files from disk).",
+				Validators: []validator.Map{
+					mapvalidator.KeysAre(relativePOSIXPathValidator{}),
+					validators.NonNullMapValues(),
 				},
 			},
 		},
@@ -107,17 +98,17 @@ func (v relativePOSIXPathValidator) ValidateString(_ context.Context, req valida
 
 func validateRelativePOSIXPath(p string) error {
 	if strings.TrimSpace(p) == "" {
-		return fmt.Errorf("file_path must not be empty")
+		return fmt.Errorf("additional_files key must not be empty")
 	}
 	if strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") {
-		return fmt.Errorf("file_path %q must be a relative POSIX path without a leading or trailing '/'", p)
+		return fmt.Errorf("additional_files key %q must be a relative POSIX path without a leading or trailing '/'", p)
 	}
 	if strings.Contains(p, `\`) {
-		return fmt.Errorf("file_path %q must use POSIX forward slashes ('/') and must not contain '\\'", p)
+		return fmt.Errorf("additional_files key %q must use POSIX forward slashes ('/') and must not contain '\\'", p)
 	}
 	for _, seg := range strings.Split(p, "/") {
 		if seg == "" || seg == "." || seg == ".." {
-			return fmt.Errorf("file_path %q contains an invalid path segment %q", p, seg)
+			return fmt.Errorf("additional_files key %q contains an invalid path segment %q", p, seg)
 		}
 	}
 	return nil

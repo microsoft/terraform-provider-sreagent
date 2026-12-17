@@ -6,8 +6,10 @@ Azure SRE Agent data-plane resources using Terraform Plugin Framework
 
 ## Resources
 
-Named resources have companion singular and list data sources in [docs/](docs/);
-singleton resources have a companion singular data source:
+Every resource has a companion singular data source in [docs/](docs/), plus
+[`data.sreagent_client_config`](docs/data-sources/client_config.md) for
+reading resolved provider configuration metadata such as the effective
+data-plane endpoint:
 
 - [`sreagent_a2a_incoming_connection`](docs/resources/a2a_incoming_connection.md) (Preview): Manages an approved incoming Agent-to-Agent (A2A) Microsoft Entra caller principal and handler binding. Requires `preview = true` in the provider block.
 - [`sreagent_a2a_outgoing_connection`](docs/resources/a2a_outgoing_connection.md) (Preview): Manages an outgoing Agent-to-Agent (A2A) peer Agent Card connection authenticated with managed identity. Requires `preview = true` in the provider block.

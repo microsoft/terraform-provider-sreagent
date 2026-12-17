@@ -124,10 +124,6 @@ data "sreagent_scheduled_task" "read" {
   name       = sreagent_scheduled_task.test.name
   depends_on = [sreagent_scheduled_task.test]
 }
-
-data "sreagent_scheduled_tasks" "list" {
-  depends_on = [sreagent_scheduled_task.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

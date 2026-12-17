@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_kusto_tool`
 
 `sreagent_kusto_tool` manages a custom Azure Data Explorer (Kusto) query tool
-(`type = "KustoTool"`) on an Azure SRE Agent data-plane instance. Companion
-data sources are `data.sreagent_kusto_tool` (single lookup by `name`) and
-`data.sreagent_kusto_tools` (sorted list of all Kusto tools).
+(`type = "KustoTool"`) on an Azure SRE Agent data-plane instance. Its companion
+data source is `data.sreagent_kusto_tool` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -16,7 +15,7 @@ the data plane.
 
 | Operation | Method and Path |
 |---|---|
-| List | `GET /api/v2/extendedAgent/tools` (filtered client-side to `properties.type == "KustoTool"`) |
+| List | `GET /api/v2/extendedAgent/tools` (returns all extended agent tool types) |
 | Read | `GET /api/v2/extendedAgent/tools/{name}` (rejects non-`KustoTool` types) |
 | Create / Update | `PUT /api/v2/extendedAgent/tools/{name}` (`type: "ExtendedAgentTool"`, `properties.type: "KustoTool"`) |
 | Delete | `DELETE /api/v2/extendedAgent/tools/{name}` |
@@ -63,21 +62,17 @@ the data plane.
 | `cluster_uri` | `string` | Optional | None | Non-blank | Optional direct Azure Data Explorer cluster URI (for example `https://help.kusto.windows.net`). |
 | `database` | `string` | Required | None | Non-blank | Target Kusto database name executed against the cluster or connector. |
 | `query` | `string` | Required | None | Non-blank | KQL query string with optional `{parameter}` placeholders. Load from disk with `file("${path.module}/...")`. |
-| `parameters` | `list(object)` | Optional | None | Unique non-blank `name` values | Ordered parameter definitions (`name`, `type`, `description`, `required`). |
-| `parameters[].name` | `string` | Required | None | Non-blank | Parameter name matching a placeholder in `query`. |
-| `parameters[].type` | `string` | Optional, Computed | Default `"string"` | Non-blank | Parameter type (for example `string`, `integer`, `number`, or `boolean`). |
-| `parameters[].description` | `string` | Optional | None | Non-blank | Optional description of the parameter. |
-| `parameters[].required` | `bool` | Optional, Computed | Default `false` | None | Whether the parameter is required when invoking the tool. |
+| `parameters` | `map(object)` | Optional | None | Non-blank map keys | Parameter definitions keyed by parameter name matching a placeholder in `query`. |
+| `parameters.<name>.type` | `string` | Optional, Computed | Default `"string"` | Non-blank | Parameter type (for example `string`, `integer`, `number`, or `boolean`). |
+| `parameters.<name>.description` | `string` | Optional | None | Non-blank | Optional description of the parameter. |
+| `parameters.<name>.required` | `bool` | Optional, Computed | Default `false` | None | Whether the parameter is required when invoking the tool. |
 | `tool_mode` | `string` | Optional, Computed | Default `"Auto"` | `Auto`, `Manual` | Invocation approval mode. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_kusto_tool`:** `name` (Required), plus Computed attributes
   covering every resource attribute above. Returns a type-mismatch error if the
   named tool is not a `KustoTool`.
-- **`data.sreagent_kusto_tools`:** Computed `kusto_tools` list filtered to
-  `properties.type == "KustoTool"` and sorted by `name`, using the same item
-  attributes.
 
 ## Provider Behavior (Unit-Tested)
 
@@ -90,10 +85,13 @@ the data plane.
   pre-PUT read and refuses to overwrite a tool belonging to another tool type
   with `ErrToolTypeMismatch` (`Tool Type Mismatch`), even when Terraform runs
   with `-refresh=false`.
-- `ValidateConfig` rejects duplicate parameter names within `parameters`.
-- Uses static schema defaults for `tool_mode` (`"Auto"`), `parameters[].type`
-  (`"string"`), and `parameters[].required` (`false`), and preserves prior
-  `name` casing when `env.Name` matches case-insensitively.
+- Serializes `parameters` map entries into the wire `parameters` array sorted
+  deterministically by parameter name, and validates that map keys are
+  non-blank.
+- Uses static schema defaults for `tool_mode` (`"Auto"`),
+  `parameters.<name>.type` (`"string"`), and `parameters.<name>.required`
+  (`false`), and preserves prior `name` casing when `env.Name` matches
+  case-insensitively.
 - Normalizes server-defaulted empty `description` (`""`) and empty parameter
   descriptions to `null`, and preserves null-vs-empty `parameters` state.
 - Modeled key sets in `UpdateTool` are scoped per tool type: `KustoTool`

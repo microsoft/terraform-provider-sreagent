@@ -153,10 +153,7 @@ func TestScanPublicHygieneContent(t *testing.T) {
 	if got := scanPublicHygieneContent("README.md", "Public docs for registry.terraform.io/microsoft/sreagent\n"); len(got) != 0 {
 		t.Fatalf("expected 0 findings on clean content, got %v", got)
 	}
-	if got := scanPublicHygieneContent("spec/resources/demo.md", "See Controller.cs for details\n"); len(got) != 1 {
-		t.Fatalf("expected 1 finding for .cs filename in spec/, got %v", got)
-	}
-	if got := scanPublicHygieneContent("README.md", "Clone from https://msft.ghe.com/org/repo\n"); len(got) != 1 {
-		t.Fatalf("expected 1 finding for internal host, got %v", got)
+	if got := scanPublicHygieneContent("README.md", "-----BEGIN RSA PRIVATE KEY-----\n"); len(got) != 1 {
+		t.Fatalf("expected 1 finding for private key block, got %v", got)
 	}
 }

@@ -20,7 +20,7 @@ func TestScaffoldResource_GeneratesValidFormattedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scaffoldResource() error: %v", err)
 	}
-	if data.PluralSnake != "alert_policies" || data.Pascal != "AlertPolicy" || data.PluralPascal != "AlertPolicies" || data.TitlePluralNoun != "Alert policies" {
+	if data.PluralSnake != "alert_policies" || data.Pascal != "AlertPolicy" || data.PluralPascal != "AlertPolicies" || data.TitleNoun != "Alert policy" {
 		t.Fatalf("unexpected scaffoldData: %+v", data)
 	}
 
@@ -32,13 +32,11 @@ func TestScaffoldResource_GeneratesValidFormattedFiles(t *testing.T) {
 		"internal/services/alert_policy/model.go",
 		"internal/services/alert_policy/resource.go",
 		"internal/services/alert_policy/data_source.go",
-		"internal/services/alert_policy/list_data_source.go",
 		"internal/services/alert_policy/resource_test.go",
 		"internal/services/alert_policy/resource_acc_test.go",
 		"examples/resources/sreagent_alert_policy/resource.tf",
 		"examples/resources/sreagent_alert_policy/import.sh",
 		"examples/data-sources/sreagent_alert_policy/data-source.tf",
-		"examples/data-sources/sreagent_alert_policies/data-source.tf",
 	}
 
 	if len(created) != len(wantFiles) {
@@ -95,7 +93,6 @@ func TestScaffoldResource_PluralizesChSuffix(t *testing.T) {
 	wantPluralFiles := []string{
 		"internal/provider/client/alert_matches.go",
 		"internal/provider/client/alert_matches_test.go",
-		"examples/data-sources/sreagent_alert_matches/data-source.tf",
 	}
 	joined := strings.Join(created, "\n")
 	for _, want := range wantPluralFiles {

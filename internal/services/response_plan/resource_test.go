@@ -828,8 +828,6 @@ func TestUnit_ResponsePlanDataSources(t *testing.T) {
 data "sreagent_response_plan" "one" {
   name = "alpha-plan"
 }
-
-data "sreagent_response_plans" "all" {}
 `
 
 	missingCfg := providerBlock(srv.url()) + `
@@ -853,9 +851,6 @@ data "sreagent_response_plan" "missing" {
 					resource.TestCheckResourceAttr("data.sreagent_response_plan.one", "target_resource_type", "Microsoft.App/containerApps"),
 					resource.TestCheckResourceAttr("data.sreagent_response_plan.one", "merge_enabled", "true"),
 					resource.TestCheckResourceAttr("data.sreagent_response_plan.one", "merge_window_hours", "3"),
-					resource.TestCheckResourceAttr("data.sreagent_response_plans.all", "response_plans.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_response_plans.all", "response_plans.0.name", "alpha-plan"),
-					resource.TestCheckResourceAttr("data.sreagent_response_plans.all", "response_plans.1.name", "zeta-plan"),
 				),
 			},
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Response Plan Not Found`)),

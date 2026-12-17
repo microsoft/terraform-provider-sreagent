@@ -34,21 +34,13 @@ func (d *PluginMarketplaceDataSource) Metadata(_ context.Context, req datasource
 	resp.TypeName = req.ProviderTypeName + "_plugin_marketplace"
 }
 
-func pluginMarketplaceDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the plugin marketplace.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func pluginMarketplaceDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the plugin marketplace to look up.",
 			Validators:          pluginMarketplaceNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"source_type": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Plugin marketplace source type (`github` or `git-url`).",
@@ -111,7 +103,7 @@ func pluginMarketplaceDataSourceAttributes(nameRequired bool) map[string]dschema
 func (d *PluginMarketplaceDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single connected Git plugin marketplace by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          pluginMarketplaceDataSourceAttributes(true),
+		Attributes:          pluginMarketplaceDataSourceAttributes(),
 	}
 }
 

@@ -4,6 +4,7 @@
 package link_tool
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -52,18 +53,15 @@ func linkToolResourceSchema() rschema.Schema {
 					validators.NonBlankString(),
 				},
 			},
-			"parameters": rschema.ListNestedAttribute{
+			"parameters": rschema.MapNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Ordered list of input parameters substituted into `{parameter}` placeholders in `template`. Parameter `name` values must be unique.",
+				MarkdownDescription: "Map of input parameters keyed by parameter name, substituted into `{parameter}` placeholders in `template`.",
+				Validators: []validator.Map{
+					mapvalidator.KeysAre(validators.NonBlankString()),
+					validators.NonNullMapValues(),
+				},
 				NestedObject: rschema.NestedAttributeObject{
 					Attributes: map[string]rschema.Attribute{
-						"name": rschema.StringAttribute{
-							Required:            true,
-							MarkdownDescription: "Unique parameter name matching a placeholder in `template`.",
-							Validators: []validator.String{
-								validators.NonBlankString(),
-							},
-						},
 						"type": rschema.StringAttribute{
 							Optional:            true,
 							Computed:            true,

@@ -16,11 +16,10 @@ import (
 )
 
 var (
-	_ resource.Resource                   = (*SkillResource)(nil)
-	_ resource.ResourceWithConfigure      = (*SkillResource)(nil)
-	_ resource.ResourceWithImportState    = (*SkillResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*SkillResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*SkillResource)(nil)
+	_ resource.Resource                = (*SkillResource)(nil)
+	_ resource.ResourceWithConfigure   = (*SkillResource)(nil)
+	_ resource.ResourceWithImportState = (*SkillResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*SkillResource)(nil)
 )
 
 // SkillResource manages sreagent_skill resources on the SRE Agent data plane.
@@ -44,40 +43,6 @@ func (r *SkillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 func (r *SkillResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
 		r.client = c
-	}
-}
-
-func (r *SkillResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var cfg SkillResourceModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if cfg.AdditionalFiles.IsNull() || cfg.AdditionalFiles.IsUnknown() {
-		return
-	}
-
-	var files []SkillAdditionalFileModel
-	resp.Diagnostics.Append(cfg.AdditionalFiles.ElementsAs(ctx, &files, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	seenPaths := make(map[string]struct{}, len(files))
-	for _, f := range files {
-		if f.FilePath.IsNull() || f.FilePath.IsUnknown() {
-			continue
-		}
-		fp := f.FilePath.ValueString()
-		if _, dup := seenPaths[fp]; dup {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("additional_files"),
-				"Duplicate Additional File Path",
-				fmt.Sprintf("additional_files contains duplicate file_path %q. Each entry must have a unique file_path.", fp),
-			)
-		}
-		seenPaths[fp] = struct{}{}
 	}
 }
 

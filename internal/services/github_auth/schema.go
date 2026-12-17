@@ -231,7 +231,7 @@ func (m preserveExpiresOnWhenCredentialUnchanged) PlanModifyString(ctx context.C
 func githubAuthResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages a GitHub authentication credential (Personal Access Token or bring-your-own GitHub App) on an Azure SRE Agent data-plane instance. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so Personal Access Tokens are never written to Terraform plan or state.",
+		MarkdownDescription: "Manages a GitHub authentication credential on an Azure SRE Agent data-plane instance. Prefer `GitHubApp` (bring-your-own GitHub App with an Azure Key Vault signing key) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy or short-lived workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
@@ -243,7 +243,7 @@ func githubAuthResourceSchema() rschema.Schema {
 			},
 			"auth_type": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Authentication method for this GitHub scope. Allowed values are `Pat` (Personal Access Token, supported on `github.com` only) and `GitHubApp` (bring-your-own GitHub App with Azure Key Vault signing key, supported on `github.com` and `<tenant>.ghe.com`).",
+				MarkdownDescription: "Authentication method for this GitHub scope. Allowed values are `GitHubApp` (recommended: bring-your-own GitHub App with an Azure Key Vault signing key, supported on `github.com` and `<tenant>.ghe.com`) and `Pat` (not recommended: Personal Access Token for legacy workflows only, supported on `github.com` only).",
 				Validators: []validator.String{
 					stringvalidator.OneOf("Pat", "GitHubApp"),
 				},

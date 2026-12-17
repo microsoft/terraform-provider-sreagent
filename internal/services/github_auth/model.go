@@ -34,8 +34,8 @@ type GitHubAuthResourceModel struct {
 	ExpiresOn                 types.String `tfsdk:"expires_on"`
 }
 
-// GitHubAuthDataSourceModel maps both data.sreagent_github_auth and items in
-// data.sreagent_github_auths.github_auths. Write-only attributes are never exposed on data sources.
+// GitHubAuthDataSourceModel maps data.sreagent_github_auth.
+// Write-only attributes are never exposed on data sources.
 type GitHubAuthDataSourceModel struct {
 	Name                      types.String `tfsdk:"name"`
 	AuthType                  types.String `tfsdk:"auth_type"`
@@ -49,36 +49,12 @@ type GitHubAuthDataSourceModel struct {
 	LastCheckedAt             types.String `tfsdk:"last_checked_at"`
 }
 
-// GitHubAuthsListDataSourceModel maps the data.sreagent_github_auths list data source schema.
-type GitHubAuthsListDataSourceModel struct {
-	GitHubAuths types.List `tfsdk:"github_auths"`
-}
-
 func githubAuthScopeAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"github_domain":        types.StringType,
 		"organization_or_user": types.StringType,
 		"repository_name":      types.StringType,
 	}
-}
-
-func githubAuthDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                          types.StringType,
-		"auth_type":                     types.StringType,
-		"client_id":                     types.StringType,
-		"private_key_secret_uri":        types.StringType,
-		"key_vault_managed_identity_id": types.StringType,
-		"scope":                         types.ObjectType{AttrTypes: githubAuthScopeAttrTypes()},
-		"expires_on":                    types.StringType,
-		"is_healthy":                    types.BoolType,
-		"last_error":                    types.StringType,
-		"last_checked_at":               types.StringType,
-	}
-}
-
-func githubAuthDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: githubAuthDataSourceAttrTypes()}
 }
 
 // toAPIProperties converts a Terraform resource plan and write-only config secret into a

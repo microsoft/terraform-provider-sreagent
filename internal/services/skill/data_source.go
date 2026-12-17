@@ -1,7 +1,7 @@
 // Copyright Microsoft Corporation 2026
 // SPDX-License-Identifier: MIT
 
-// Package skill implements the sreagent_skill resource and skill data sources.
+// Package skill implements the sreagent_skill resource and data source.
 package skill
 
 import (
@@ -35,57 +35,34 @@ func (d *SkillDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 	resp.TypeName = req.ProviderTypeName + "_skill"
 }
 
-func skillDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the skill.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "Unique name of the skill to look up.",
-			Validators:          skillNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
-		"description": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Human-readable description of the skill.",
-		},
-		"skill_content": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Primary Markdown instruction body (`SKILL.md`) for the skill.",
-		},
-		"tools": dschema.SetAttribute{
-			ElementType:         types.StringType,
-			Computed:            true,
-			MarkdownDescription: "Unordered set of tool names enabled for the skill.",
-		},
-		"additional_files": dschema.SetNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Supplementary UTF-8 files bundled with the skill.",
-			NestedObject: dschema.NestedAttributeObject{
-				Attributes: map[string]dschema.Attribute{
-					"file_path": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Relative POSIX path of the file inside the skill bundle.",
-					},
-					"content": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "UTF-8 content of the file.",
-					},
-				},
-			},
-		},
-	}
-}
-
 func (d *SkillDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single custom skill by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          skillDataSourceAttributes(true),
+		Attributes: map[string]dschema.Attribute{
+			"name": dschema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Unique name of the skill to look up.",
+				Validators:          skillNameValidators(),
+			},
+			"description": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Human-readable description of the skill.",
+			},
+			"skill_content": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Primary Markdown instruction body (`SKILL.md`) for the skill.",
+			},
+			"tools": dschema.SetAttribute{
+				ElementType:         types.StringType,
+				Computed:            true,
+				MarkdownDescription: "Unordered set of tool names enabled for the skill.",
+			},
+			"additional_files": dschema.MapAttribute{
+				ElementType:         types.StringType,
+				Computed:            true,
+				MarkdownDescription: "Map of supplementary UTF-8 files bundled with the skill, keyed by relative POSIX file path.",
+			},
+		},
 	}
 }
 

@@ -232,10 +232,6 @@ data "sreagent_github_auth" "read" {
   name       = sreagent_github_auth.test.name
   depends_on = [sreagent_github_auth.test]
 }
-
-data "sreagent_github_auths" "list" {
-  depends_on = [sreagent_github_auth.test]
-}
 `, mock.server.URL, keyV1, uami)
 
 	replaceCfg := fmt.Sprintf(`
@@ -314,7 +310,7 @@ resource "sreagent_github_auth" "test" {
 				),
 			},
 			contract.EmptyPlanStep(patV2Cfg),
-			// Step 5: Switch in-place to GitHubApp and verify data sources.
+			// Step 5: Switch in-place to GitHubApp and verify data source.
 			{
 				Config: appCfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -334,7 +330,6 @@ resource "sreagent_github_auth" "test" {
 					resource.TestCheckResourceAttr("data.sreagent_github_auth.read", "name", "github_com|contoso"),
 					resource.TestCheckResourceAttr("data.sreagent_github_auth.read", "auth_type", "GitHubApp"),
 					resource.TestCheckResourceAttr("data.sreagent_github_auth.read", "is_healthy", "true"),
-					resource.TestCheckResourceAttr("data.sreagent_github_auths.list", "github_auths.#", "1"),
 					assertNoSecretInState(patV1, patV2),
 				),
 			},

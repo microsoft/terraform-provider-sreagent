@@ -5,7 +5,7 @@ applyTo: "spec/**"
 # Resource Contract Specification Standards
 
 Each `spec/resources/<name>.md` records the public wire contract for one
-resource and its companion data sources.
+resource and its companion data source.
 
 - Exclude internal `.cs` filenames, internal repo URLs, internal feature flag
   names, and real tenant or subscription IDs.

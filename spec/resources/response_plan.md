@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_response_plan`
 
 `sreagent_response_plan` manages an incident response plan (incident filter) on
-an Azure SRE Agent data-plane instance. Companion data sources are
-`data.sreagent_response_plan` (single lookup by `name`) and
-`data.sreagent_response_plans` (sorted list of all response plans).
+an Azure SRE Agent data-plane instance. Its companion data source is
+`data.sreagent_response_plan` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -78,12 +77,10 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 | `investigation_start_delay_seconds` | `int64` | Optional, Computed | Default `0` | `>= 0` | Maps to `investigationStartDelaySeconds` (static default). |
 | `created_at` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded UTC creation timestamp. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_response_plan`:** `name` (Required), plus Computed
   attributes covering every resource attribute above.
-- **`data.sreagent_response_plans`:** Computed `response_plans` list sorted by
-  `name` using the same item attributes.
 
 ## Provider Behavior (Unit-Tested)
 

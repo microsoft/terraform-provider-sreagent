@@ -4,7 +4,6 @@
 package scheduled_task
 
 import (
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
@@ -34,7 +33,7 @@ type ScheduledTaskResourceModel struct {
 	CreatedBy           types.String `tfsdk:"created_by"`
 }
 
-// ScheduledTaskDataSourceModel maps both sreagent_scheduled_task and items in sreagent_scheduled_tasks.scheduled_tasks.
+// ScheduledTaskDataSourceModel maps sreagent_scheduled_task.
 type ScheduledTaskDataSourceModel struct {
 	Name                types.String `tfsdk:"name"`
 	CronExpression      types.String `tfsdk:"cron_expression"`
@@ -51,35 +50,6 @@ type ScheduledTaskDataSourceModel struct {
 	NotificationChannel types.String `tfsdk:"notification_channel"`
 	ModelTier           types.String `tfsdk:"model_tier"`
 	CreatedBy           types.String `tfsdk:"created_by"`
-}
-
-// ScheduledTasksListDataSourceModel maps the sreagent_scheduled_tasks list data source schema.
-type ScheduledTasksListDataSourceModel struct {
-	ScheduledTasks types.List `tfsdk:"scheduled_tasks"`
-}
-
-func scheduledTaskDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                 types.StringType,
-		"cron_expression":      types.StringType,
-		"agent_prompt":         types.StringType,
-		"description":          types.StringType,
-		"enabled":              types.BoolType,
-		"status":               types.StringType,
-		"agent_mode":           types.StringType,
-		"agent":                types.StringType,
-		"start_time":           types.StringType,
-		"end_time":             types.StringType,
-		"max_executions":       types.Int64Type,
-		"thread_id":            types.StringType,
-		"notification_channel": types.StringType,
-		"model_tier":           types.StringType,
-		"created_by":           types.StringType,
-	}
-}
-
-func scheduledTaskDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: scheduledTaskDataSourceAttrTypes()}
 }
 
 func statusFromEnabled(enabled types.Bool) string {

@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_agent_settings`
 
 `sreagent_agent_settings` manages the singleton `default` global settings
-object on an Azure SRE Agent data-plane instance. Its companion singular data
-source is `data.sreagent_agent_settings`. There is no plural list data source
-because the data plane exposes only one settings object per agent.
+object on an Azure SRE Agent data-plane instance. Its companion data source
+is `data.sreagent_agent_settings`.
 
 Shared transport, unmodeled-key preservation, HTML/404 guards,
 external-ownership protection, and retry rules are defined in

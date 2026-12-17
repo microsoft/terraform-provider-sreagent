@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -20,6 +21,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_outgoing_connection"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/agent_settings"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/azure_devops_auth"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/client_config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/hook"
@@ -99,11 +101,11 @@ func (p *SREAgentProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai` or `azurerm_sre_agent.<name>.endpoint`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.",
+				MarkdownDescription: "Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai`, or an `endpoint` output exported from a separate control-plane root module). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.",
 			},
 			"agent_resource_id": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, such as `azurerm_sre_agent.<name>.id`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.",
+				MarkdownDescription: "Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, for example exported from a separate control-plane root module), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.",
 			},
 			"subscription_id": schema.StringAttribute{
 				Optional:            true,
@@ -260,14 +262,29 @@ func (p *SREAgentProvider) Configure(ctx context.Context, req provider.Configure
 		endpoint = discovered
 	}
 
+	agentResourceID := ""
+	if hasARMCoords {
+		agentResourceID = fmt.Sprintf(
+			"/subscriptions/%s/resourceGroups/%s/providers/Microsoft.App/agents/%s",
+			resolved.SubscriptionID,
+			resolved.ResourceGroupName,
+			resolved.AgentName,
+		)
+	}
+
 	apiClient, err := client.New(client.Options{
-		Endpoint:        endpoint,
-		TokenScope:      resolved.TokenScope,
-		ProviderVersion: p.version,
-		Timeout:         resolved.Timeout,
-		RetryBackoffs:   p.retryBackoffs,
-		Credential:      cred,
-		Preview:         resolved.Preview,
+		Endpoint:          endpoint,
+		AgentResourceID:   agentResourceID,
+		SubscriptionID:    resolved.SubscriptionID,
+		ResourceGroupName: resolved.ResourceGroupName,
+		AgentName:         resolved.AgentName,
+		TenantID:          resolved.Auth.TenantID,
+		TokenScope:        resolved.TokenScope,
+		ProviderVersion:   p.version,
+		Timeout:           resolved.Timeout,
+		RetryBackoffs:     p.retryBackoffs,
+		Credential:        cred,
+		Preview:           resolved.Preview,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -313,40 +330,24 @@ func (p *SREAgentProvider) Resources(_ context.Context) []func() resource.Resour
 func (p *SREAgentProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		a2a_incoming_connection.NewDataSource,
-		a2a_incoming_connection.NewListDataSource,
 		a2a_outgoing_connection.NewDataSource,
-		a2a_outgoing_connection.NewListDataSource,
 		agent_settings.NewDataSource,
 		azure_devops_auth.NewDataSource,
-		azure_devops_auth.NewListDataSource,
+		client_config.NewDataSource,
 		common_prompt.NewDataSource,
-		common_prompt.NewListDataSource,
 		github_auth.NewDataSource,
-		github_auth.NewListDataSource,
 		hook.NewDataSource,
-		hook.NewListDataSource,
 		http_trigger.NewDataSource,
-		http_trigger.NewListDataSource,
 		kusto_tool.NewDataSource,
-		kusto_tool.NewListDataSource,
 		link_tool.NewDataSource,
-		link_tool.NewListDataSource,
 		plugin_installation.NewDataSource,
-		plugin_installation.NewListDataSource,
 		plugin_marketplace.NewDataSource,
-		plugin_marketplace.NewListDataSource,
 		python_tool.NewDataSource,
-		python_tool.NewListDataSource,
 		repository.NewDataSource,
-		repository.NewListDataSource,
 		response_plan.NewDataSource,
-		response_plan.NewListDataSource,
 		scheduled_task.NewDataSource,
-		scheduled_task.NewListDataSource,
 		skill.NewDataSource,
-		skill.NewListDataSource,
 		subagent.NewDataSource,
-		subagent.NewListDataSource,
 	}
 }
 
@@ -384,7 +385,7 @@ func checkUnknowns(data providerconfig.ProviderModel, resp *provider.ConfigureRe
 		if f.isUnknown {
 			detail := "The provider cannot be configured because " + f.name + " is not known at plan time. Set a static value or apply dependencies before configuring the provider."
 			if f.isTarget {
-				detail = "The provider cannot be configured because " + f.name + " is not known at plan time. If you create the SRE Agent with azurerm_sre_agent, split control-plane and data-plane resources into separate Terraform state stacks or apply the agent first (for example `terraform apply -target=azurerm_sre_agent.<name>`)."
+				detail = "The provider cannot be configured because " + f.name + " is not known at plan time. Create the Azure SRE Agent control-plane resource (azurerm_sre_agent) in a separate Terraform root module and pass its exported endpoint or resource ID into the root module that configures provider \"sreagent\"."
 			}
 			resp.Diagnostics.AddAttributeError(
 				path.Root(f.name),

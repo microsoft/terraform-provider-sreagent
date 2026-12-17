@@ -121,10 +121,6 @@ data "sreagent_hook" "read" {
   name       = sreagent_hook.test.name
   depends_on = [sreagent_hook.test]
 }
-
-data "sreagent_hooks" "list" {
-  depends_on = [sreagent_hook.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

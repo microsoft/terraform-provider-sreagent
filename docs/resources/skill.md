@@ -28,16 +28,10 @@ resource "sreagent_skill" "incident_triage" {
     "RunAzCliReadCommands",
   ]
 
-  additional_files = [
-    {
-      file_path = "references/checklist.md"
-      content   = "- Verify regional health\n- Check recent rollouts"
-    },
-    {
-      file_path = "references/runbook.md"
-      content   = file("${path.module}/files/runbook.md")
-    },
-  ]
+  additional_files = {
+    "references/checklist.md" = "- Verify regional health\n- Check recent rollouts"
+    "references/runbook.md"   = file("${path.module}/files/runbook.md")
+  }
 }
 ```
 
@@ -52,16 +46,8 @@ resource "sreagent_skill" "incident_triage" {
 
 ### Optional
 
-- `additional_files` (Attributes Set) Supplementary UTF-8 files bundled alongside the skill. Each entry must specify a unique relative POSIX `file_path` and UTF-8 `content` (use Terraform's `file("${path.module}/...")` function to load files from disk). (see [below for nested schema](#nestedatt--additional_files))
+- `additional_files` (Map of String) Map of supplementary UTF-8 files bundled alongside the skill, keyed by relative POSIX file path (for example `"references/checklist.md" = "..."`). Keys must not start or end with `/`, contain `\`, or include `.` or `..` path segments. Values are inline UTF-8 file contents (use Terraform's `file("${path.module}/...")` function to load files from disk).
 - `tools` (Set of String) Unordered set of tool names made available to the skill.
-
-<a id="nestedatt--additional_files"></a>
-### Nested Schema for `additional_files`
-
-Required:
-
-- `content` (String) Inline UTF-8 file content. Use `file("${path.module}/...")` to read content from a local file.
-- `file_path` (String) Relative POSIX path of the file inside the skill bundle (for example `references/checklist.md`). Must not start or end with `/`, contain `\`, or include `.` or `..` path segments.
 
 ## Import
 

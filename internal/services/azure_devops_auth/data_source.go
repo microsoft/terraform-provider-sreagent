@@ -34,21 +34,13 @@ func (d *AzureDevOpsAuthDataSource) Metadata(_ context.Context, req datasource.M
 	resp.TypeName = req.ProviderTypeName + "_azure_devops_auth"
 }
 
-func azureDevOpsAuthDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Azure DevOps organization name.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func azureDevOpsAuthDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Azure DevOps organization name to look up.",
 			Validators:          azureDevOpsOrgNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"auth_type": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Authentication method reported by the server (`OAuth`, `Pat`, or `ManagedIdentity`).",
@@ -91,7 +83,7 @@ func azureDevOpsAuthDataSourceAttributes(nameRequired bool) map[string]dschema.A
 func (d *AzureDevOpsAuthDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single Azure DevOps organization authentication configuration by organization name from the configured Azure SRE Agent data-plane instance. Never exposes stored tokens.",
-		Attributes:          azureDevOpsAuthDataSourceAttributes(true),
+		Attributes:          azureDevOpsAuthDataSourceAttributes(),
 	}
 }
 

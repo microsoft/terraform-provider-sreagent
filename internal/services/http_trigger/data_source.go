@@ -34,21 +34,13 @@ func (d *HTTPTriggerDataSource) Metadata(_ context.Context, req datasource.Metad
 	resp.TypeName = req.ProviderTypeName + "_http_trigger"
 }
 
-func httpTriggerDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the HTTP trigger.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func httpTriggerDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the HTTP trigger to look up.",
 			Validators:          httpTriggerNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"agent_prompt": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Optional prompt sent to the agent when the trigger is called.",
@@ -95,7 +87,7 @@ func httpTriggerDataSourceAttributes(nameRequired bool) map[string]dschema.Attri
 func (d *HTTPTriggerDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single HTTP trigger by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          httpTriggerDataSourceAttributes(true),
+		Attributes:          httpTriggerDataSourceAttributes(),
 	}
 }
 

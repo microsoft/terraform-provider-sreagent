@@ -306,18 +306,16 @@ resource "sreagent_kusto_tool" "errors" {
   query       = "ServiceLogs | where Service == '{service}' and Level == 'Error' | take {limit}"
   tool_mode   = "Manual"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       description = "Service name."
       required    = true
-    },
-    {
-      name        = "limit"
+    }
+    limit = {
       type        = "integer"
       description = "Maximum rows to return."
-    },
-  ]
+    }
+  }
 }
 `
 
@@ -343,7 +341,7 @@ resource "sreagent_kusto_tool" "errors" {
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "tool_mode", "Auto"),
 			resource.TestCheckNoResourceAttr("sreagent_kusto_tool.errors", "description"),
 			resource.TestCheckNoResourceAttr("sreagent_kusto_tool.errors", "cluster_uri"),
-			resource.TestCheckNoResourceAttr("sreagent_kusto_tool.errors", "parameters.#"),
+			resource.TestCheckNoResourceAttr("sreagent_kusto_tool.errors", "parameters.%"),
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
@@ -354,13 +352,13 @@ resource "sreagent_kusto_tool" "errors" {
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "database", "ServiceTelemetry"),
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "query", "ServiceLogs | where Service == '{service}' and Level == 'Error' | take {limit}"),
 			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.0.name", "service"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.0.type", "string"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.0.required", "true"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.1.name", "limit"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.1.type", "integer"),
-			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.1.required", "false"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.service.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.service.description", "Service name."),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.service.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.limit.type", "integer"),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.limit.description", "Maximum rows to return."),
+			resource.TestCheckResourceAttr("sreagent_kusto_tool.errors", "parameters.limit.required", "false"),
 		},
 		ImportStateID:                        "recent-service-errors",
 		ImportStateVerifyIdentifierAttribute: "name",
@@ -489,12 +487,12 @@ resource "sreagent_kusto_tool" "preserve" {
 	})
 }
 
-func TestUnit_KustoToolResource_TypeMismatchAndDataSourceFiltering(t *testing.T) {
+func TestUnit_KustoToolResource_TypeMismatchAndDataSource(t *testing.T) {
 	srv := newMockToolServer(t)
 
-	srv.seedRaw("kusto-b", map[string]any{
+	srv.seedRaw("kusto-empty", map[string]any{
 		"type":        client.ToolTypeKusto,
-		"description": "Kusto B",
+		"description": "Kusto Empty",
 		"connector":   "conn-b",
 		"database":    "db-b",
 		"query":       "TableB | take 1",
@@ -506,8 +504,16 @@ func TestUnit_KustoToolResource_TypeMismatchAndDataSourceFiltering(t *testing.T)
 		"connector":   "conn-a",
 		"clusterUri":  "https://help.kusto.windows.net",
 		"database":    "db-a",
-		"query":       "TableA | take 1",
+		"query":       "TableA | take {limit}",
 		"toolMode":    "Manual",
+		"parameters": []map[string]any{
+			{
+				"name":        "limit",
+				"type":        "integer",
+				"description": "Row limit.",
+				"required":    true,
+			},
+		},
 	})
 	srv.seedRaw("link-other", map[string]any{
 		"type":     client.ToolTypeLink,
@@ -523,7 +529,9 @@ data "sreagent_kusto_tool" "one" {
   name = "kusto-a"
 }
 
-data "sreagent_kusto_tools" "all" {}
+data "sreagent_kusto_tool" "empty" {
+  name = "kusto-empty"
+}
 `
 
 	dsMismatch := providerBlock(srv.url()) + `
@@ -550,11 +558,14 @@ resource "sreagent_kusto_tool" "wrong" {
 					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "connector", "conn-a"),
 					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "cluster_uri", "https://help.kusto.windows.net"),
 					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "database", "db-a"),
-					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "query", "TableA | take 1"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "query", "TableA | take {limit}"),
 					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "tool_mode", "Manual"),
-					resource.TestCheckResourceAttr("data.sreagent_kusto_tools.all", "kusto_tools.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_kusto_tools.all", "kusto_tools.0.name", "kusto-a"),
-					resource.TestCheckResourceAttr("data.sreagent_kusto_tools.all", "kusto_tools.1.name", "kusto-b"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "parameters.limit.type", "integer"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "parameters.limit.description", "Row limit."),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.one", "parameters.limit.required", "true"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.empty", "name", "kusto-empty"),
+					resource.TestCheckResourceAttr("data.sreagent_kusto_tool.empty", "parameters.%", "0"),
 				),
 			},
 			contract.ExpectErrorStep(dsMismatch, regexp.MustCompile(`Tool Type Mismatch`)),
@@ -711,18 +722,200 @@ resource "sreagent_kusto_tool" "guard" {
 	})
 }
 
+func TestUnit_KustoToolResource_ParametersMapOperations(t *testing.T) {
+	srv := newMockToolServer(t)
+
+	oneParamCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | where Service == '{service}' | take {limit}"
+
+  parameters = {
+    service = {
+      description = "Target service."
+      required    = true
+    }
+  }
+}
+`
+
+	twoParamsCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | where Service == '{service}' | take {limit}"
+
+  parameters = {
+    service = {
+      description = "Target service."
+      required    = true
+    }
+    limit = {
+      type        = "integer"
+      description = "Row limit."
+      required    = false
+    }
+  }
+}
+`
+
+	modifiedCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | where Service == '{service}' | take {limit}"
+
+  parameters = {
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+    limit = {
+      type        = "integer"
+      description = "Updated row limit."
+      required    = true
+    }
+  }
+}
+`
+
+	reorderedCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | where Service == '{service}' | take {limit}"
+
+  parameters = {
+    limit = {
+      type        = "integer"
+      description = "Updated row limit."
+      required    = true
+    }
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+  }
+}
+`
+
+	removedOneCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | where Service == '{service}'"
+
+  parameters = {
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+  }
+}
+`
+
+	emptyMapCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name       = "param-map-kusto"
+  database   = "ServiceTelemetry"
+  query      = "ServiceLogs | take 10"
+  parameters = {}
+}
+`
+
+	omittedCfg := providerBlock(srv.url()) + `
+resource "sreagent_kusto_tool" "params" {
+  name     = "param-map-kusto"
+  database = "ServiceTelemetry"
+  query    = "ServiceLogs | take 10"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			// 1. Initial single parameter.
+			{
+				Config: oneParamCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.service.type", "string"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.service.required", "true"),
+				),
+			},
+			// 2. Add second key; wire payload must be deterministically sorted by name (limit before service).
+			{
+				Config: twoParamsCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.limit.type", "integer"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.limit.required", "false"),
+					func(_ *terraform.State) error {
+						putProps := srv.lastPutProperties()
+						rawParams, _ := putProps["parameters"].([]any)
+						if len(rawParams) != 2 {
+							return fmt.Errorf("expected 2 wire parameters, got %v", putProps["parameters"])
+						}
+						p0, _ := rawParams[0].(map[string]any)
+						p1, _ := rawParams[1].(map[string]any)
+						if p0["name"] != "limit" || p1["name"] != "service" {
+							return fmt.Errorf("expected sorted wire parameters [limit, service], got [%v, %v]", p0["name"], p1["name"])
+						}
+						return nil
+					},
+				),
+			},
+			// 3. Modify parameters in-place.
+			{
+				Config: modifiedCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.service.description", "Updated target service."),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.limit.description", "Updated row limit."),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.limit.required", "true"),
+				),
+			},
+			// 4. Reorder keys in HCL -> empty plan (zero diff).
+			contract.EmptyPlanStep(reorderedCfg),
+			// 5. Remove one key.
+			{
+				Config: removedOneCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.service.description", "Updated target service."),
+					resource.TestCheckNoResourceAttr("sreagent_kusto_tool.params", "parameters.limit.type"),
+				),
+			},
+			// 6. Empty map {} preserved as non-null empty map.
+			{
+				Config: emptyMapCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_kusto_tool.params", "parameters.%", "0"),
+			},
+			contract.EmptyPlanStep(emptyMapCfg),
+			// 7. Omit parameters -> null map preserved.
+			{
+				Config: omittedCfg,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_kusto_tool.params", "parameters.%"),
+			},
+			contract.EmptyPlanStep(omittedCfg),
+		},
+	})
+}
+
 func TestUnit_KustoToolResource_ValidateConfigAndCasePreserving(t *testing.T) {
 	srv := newMockToolServer(t)
 
-	dupParamCfg := providerBlock(srv.url()) + `
+	blankKeyCfg := providerBlock(srv.url()) + `
 resource "sreagent_kusto_tool" "bad" {
-  name     = "dup-params"
+  name     = "blank-param-key"
   database = "ServiceTelemetry"
   query    = "ServiceLogs | where Id == '{id}'"
-  parameters = [
-    { name = "id" },
-    { name = "id", description = "Duplicate" },
-  ]
+  parameters = {
+    "   " = {
+      type = "string"
+    }
+  }
 }
 `
 	badModeCfg := providerBlock(srv.url()) + `
@@ -754,7 +947,7 @@ resource "sreagent_kusto_tool" "cased" {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(dupParamCfg, regexp.MustCompile(`Duplicate Parameter Name`)),
+			contract.ExpectErrorStep(blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`)),
 			contract.ExpectErrorStep(badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`)),
 			{
 				Config:             caseCfg,

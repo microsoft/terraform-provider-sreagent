@@ -37,23 +37,15 @@ func (d *A2AIncomingConnectionDataSource) Metadata(_ context.Context, req dataso
 	resp.TypeName = req.ProviderTypeName + "_a2a_incoming_connection"
 }
 
-func a2aIncomingConnectionDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Canonical incoming A2A connection caller key (`<tenant_id>_<object_id>`).",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func a2aIncomingConnectionDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Canonical incoming A2A connection caller key (`<lowercase_tenant_id>_<lowercase_object_id>`) to look up.",
 			Validators: []validator.String{
 				validators.A2ACallerKey(),
 			},
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"tenant_id": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Lowercase Microsoft Entra tenant ID (UUID) of the approved calling principal.",
@@ -76,11 +68,11 @@ func a2aIncomingConnectionDataSourceAttributes(nameRequired bool) map[string]dsc
 		},
 		"managed_identity_reference": dschema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "Optional Azure managed identity resource reference associated with the calling principal, or null when unset.",
+			MarkdownDescription: "Optional Azure ARM resource reference identifying the external calling principal's managed identity (`caller.managedIdentityReference`), or null when unset.",
 			Attributes: map[string]dschema.Attribute{
 				"type": dschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Managed identity type (`systemAssigned` or `userAssigned`).",
+					MarkdownDescription: "Calling managed identity type (`systemAssigned` or `userAssigned`).",
 				},
 				"resource_id": dschema.StringAttribute{
 					Computed:            true,
@@ -94,7 +86,7 @@ func a2aIncomingConnectionDataSourceAttributes(nameRequired bool) map[string]dsc
 func (d *A2AIncomingConnectionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "> **Preview:** This data source reads a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.\n\nReads a single incoming Agent-to-Agent (A2A) connection by canonical caller key from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          a2aIncomingConnectionDataSourceAttributes(true),
+		Attributes:          a2aIncomingConnectionDataSourceAttributes(),
 	}
 }
 

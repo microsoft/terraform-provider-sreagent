@@ -1,9 +1,8 @@
 # Resource Contract Specification: `sreagent_{{.Snake}}`
 
 `sreagent_{{.Snake}}` manages a {{.Noun}} on an Azure SRE Agent data-plane
-instance. Companion data sources are `data.sreagent_{{.Snake}}` (single lookup
-by `name`) and `data.sreagent_{{.PluralSnake}}` (sorted list of all
-{{.PluralNoun}}).
+instance. Its companion data source is `data.sreagent_{{.Snake}}` (single lookup
+by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -37,12 +36,10 @@ in [README.md](README.md).
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. |
 | `description` | `string` | Optional | None | Non-blank | TODO: replace with verified schema attributes. |
 
-## Data Source Schemas
+## Data Source Schema
 
-- **`data.sreagent_{{.Snake}}`:** `name` (Required) plus Computed attributes
+- `data.sreagent_{{.Snake}}`: `name` (Required) plus Computed attributes
   covering all resource attributes and any read-only server fields.
-- **`data.sreagent_{{.PluralSnake}}`:** Computed `{{.PluralSnake}}` list sorted
-  by `name` using the same item attributes.
 
 ## Observed Server Behavior (Pending Live Probe)
 

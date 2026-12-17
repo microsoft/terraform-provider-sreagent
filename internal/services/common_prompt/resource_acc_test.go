@@ -109,10 +109,6 @@ data "sreagent_common_prompt" "read" {
   name       = sreagent_common_prompt.test.name
   depends_on = [sreagent_common_prompt.test]
 }
-
-data "sreagent_common_prompts" "all" {
-  depends_on = [sreagent_common_prompt.test]
-}
 `, nameV1)
 
 	replaceCfg := fmt.Sprintf(`

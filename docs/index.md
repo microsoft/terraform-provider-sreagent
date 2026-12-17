@@ -28,7 +28,80 @@ provider "sreagent" {
 }
 ```
 
-## Authentication Precedence
+## Authentication
+
+Choose the authentication method that matches your execution environment.
+Avoid static service principal secrets (`client_secret`) and certificates
+(`client_certificate`) for new deployments; they exist only for legacy
+authentication workflows.
+
+### Local Development (Recommended: Azure CLI)
+
+For local development, sign in with `az login` and use Azure CLI
+authentication (also the default when no other method is configured):
+
+```terraform
+provider "sreagent" {
+  endpoint = "https://my-sre-agent.eastus2.azuresre.ai"
+  use_cli  = true
+}
+```
+
+### CI/CD Pipelines (Recommended: OpenID Connect)
+
+For GitHub Actions, Azure DevOps Pipelines, and other automated workflows, use
+federated OpenID Connect (`use_oidc = true`) so no long-lived credentials are
+stored:
+
+```terraform
+# GitHub Actions: set ARM_TENANT_ID / SREAGENT_TENANT_ID and
+# ARM_CLIENT_ID / SREAGENT_CLIENT_ID (ACTIONS_ID_TOKEN_REQUEST_* env vars
+# are detected automatically when id-token: write is granted).
+provider "sreagent" {
+  agent_resource_id = var.sre_agent_resource_id
+  use_oidc          = true
+}
+```
+
+For Azure DevOps Pipelines, also set `azure_devops_service_connection_id` (or
+`SREAGENT_ADO_PIPELINE_SERVICE_CONNECTION_ID` /
+`ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID`).
+
+### Azure-Hosted Runners (Recommended: Managed Identity)
+
+When Terraform runs on an Azure VM, AKS pod, or Azure Container Apps job with
+an attached managed identity, enable managed identity authentication:
+
+```terraform
+provider "sreagent" {
+  agent_resource_id = var.sre_agent_resource_id
+  use_msi           = true
+  # Optional: set client_id when selecting a specific user-assigned identity.
+  # client_id       = var.uami_client_id
+}
+```
+
+### Legacy Workflows Only (Not Recommended: Client Certificate or Secret)
+
+Service principal certificates and secrets require secret distribution and
+rotation and are provided only for legacy workflows where OIDC or Managed
+Identity cannot be used. Prefer passing secret values via environment
+variables (`SREAGENT_CLIENT_SECRET`, `SREAGENT_CLIENT_CERTIFICATE`,
+`SREAGENT_CLIENT_CERTIFICATE_PASSWORD`, or their `ARM_*` fallbacks) rather
+than committing them to `.tf` files:
+
+```terraform
+# Legacy only; prefer use_oidc or use_msi instead.
+provider "sreagent" {
+  endpoint  = var.sre_agent_endpoint
+  tenant_id = var.tenant_id
+  client_id = var.client_id
+  # Supply SREAGENT_CLIENT_CERTIFICATE (and optional password) or
+  # SREAGENT_CLIENT_SECRET via environment variables.
+}
+```
+
+### Authentication Precedence
 
 When multiple authentication options are configured or available in the
 environment, the provider selects a credential in this order:
@@ -43,29 +116,39 @@ environment, the provider selects a credential in this order:
 Environment variables prefixed with `SREAGENT_*` take precedence over `ARM_*`
 fallbacks. Explicit HCL attributes take precedence over environment variables.
 
-## Using with `azurerm_sre_agent`
+## Separating Control-Plane and Data-Plane Root Modules
 
-You can connect this provider to a control-plane agent managed by `azurerm`
-using either its exported endpoint or its ARM resource ID:
+Do not configure `provider "sreagent"` from an `azurerm_sre_agent` resource
+declared in the same Terraform root module. Terraform requires provider
+configuration attributes to be known during planning, so referencing a newly
+created `azurerm_sre_agent` in the same root module fails on the first apply
+and forces manual two-step workflows instead of repeatable CI/CD.
+
+Instead, split control-plane provisioning and data-plane configuration into
+two separate root modules:
+
+1. **Control-plane root module (`azurerm`):** Provision `azurerm_sre_agent`
+   and grant the deployment principal the `SRE Agent Administrator` role (for
+   example via `azurerm_role_assignment`, because `azurerm_sre_agent` does not
+   create data-plane RBAC assignments automatically). Export `endpoint` and
+   `id` as module outputs.
+2. **Data-plane root module (`sreagent`):** Pass the exported endpoint or ARM
+   resource ID via variables or remote state into `provider "sreagent"`:
 
 ```terraform
-provider "sreagent" {
-  agent_resource_id = azurerm_sre_agent.example.id
-  # Or pass the data-plane URL directly once known:
-  # endpoint = azurerm_sre_agent.example.endpoint
+variable "sre_agent_resource_id" {
+  type        = string
+  description = "ARM resource ID exported from the control-plane root module (azurerm_sre_agent.<name>.id)."
 }
+
+provider "sreagent" {
+  agent_resource_id = var.sre_agent_resource_id
+  use_oidc          = true
+}
+
+# Read the resolved data-plane endpoint if other resources or outputs need it.
+data "sreagent_client_config" "current" {}
 ```
-
-Keep two deployment rules in mind:
-
-1. Apply the control-plane agent first. Terraform requires provider attributes
-   to be known during planning, so place `azurerm_sre_agent` and `sreagent_*`
-   resources in separate state stacks or create the agent first
-   (`terraform apply -target=azurerm_sre_agent.example`).
-2. Assign RBAC separately. `azurerm_sre_agent` does not create data-plane role
-   assignments, so grant the caller principal the `SRE Agent Administrator`
-   role on the agent resource (for example with `azurerm_role_assignment`)
-   before running `sreagent` plans or applies.
 
 ## Preview Resources and Data Sources
 
@@ -82,13 +165,13 @@ change before general availability.
 ### Optional
 
 - `agent_name` (String) Azure SRE Agent resource name (`Microsoft.App/agents`), used for ARM endpoint discovery when `endpoint` and `agent_resource_id` are omitted. Can also be set with `SREAGENT_AGENT_NAME`.
-- `agent_resource_id` (String) Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, such as `azurerm_sre_agent.<name>.id`), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.
+- `agent_resource_id` (String) Full Azure Resource Manager ID of the SRE Agent (`/subscriptions/<subscription_id>/resourceGroups/<resource_group_name>/providers/Microsoft.App/agents/<agent_name>`, for example exported from a separate control-plane root module), used for ARM endpoint discovery when `endpoint` is omitted. Can also be set with `SREAGENT_AGENT_RESOURCE_ID`.
 - `azure_devops_service_connection_id` (String) Azure DevOps Pipelines service connection ID used with OIDC workload identity federation. Can also be set with `SREAGENT_ADO_PIPELINE_SERVICE_CONNECTION_ID` or `ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID`.
 - `client_certificate` (String, Sensitive) PEM certificate and key, base64-encoded PKCS#12/PEM payload, or path to a certificate file for service principal authentication. Can also be set with `SREAGENT_CLIENT_CERTIFICATE` or `ARM_CLIENT_CERTIFICATE`.
 - `client_certificate_password` (String, Sensitive) Password used to decrypt `client_certificate` when encrypted. Can also be set with `SREAGENT_CLIENT_CERTIFICATE_PASSWORD` or `ARM_CLIENT_CERTIFICATE_PASSWORD`.
 - `client_id` (String) Microsoft Entra application (client) ID or user-assigned managed identity client ID. Can also be set with `SREAGENT_CLIENT_ID` or `ARM_CLIENT_ID`.
 - `client_secret` (String, Sensitive) Client secret for service principal authentication. Can also be set with `SREAGENT_CLIENT_SECRET` or `ARM_CLIENT_SECRET`.
-- `endpoint` (String) Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai` or `azurerm_sre_agent.<name>.endpoint`). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.
+- `endpoint` (String) Base URL of the SRE Agent data-plane endpoint (for example `https://<agent>.azuresre.ai`, or an `endpoint` output exported from a separate control-plane root module). Can also be set with `SREAGENT_ENDPOINT`. Omit to discover the endpoint from Azure Resource Manager using `agent_resource_id` or `subscription_id`, `resource_group_name`, and `agent_name`.
 - `oidc_request_token` (String, Sensitive) Bearer token used to request an OIDC ID token from `oidc_request_url`. Can also be set with `SREAGENT_OIDC_REQUEST_TOKEN`, `ARM_OIDC_REQUEST_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, or `SYSTEM_ACCESSTOKEN`.
 - `oidc_request_url` (String) URL of the OIDC token endpoint (for example GitHub Actions or Azure DevOps Pipelines). Can also be set with `SREAGENT_OIDC_REQUEST_URL`, `ARM_OIDC_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_URL`, or `SYSTEM_OIDCREQUESTURI`.
 - `oidc_token` (String, Sensitive) Inline OIDC ID token for federated authentication. Can also be set with `SREAGENT_OIDC_TOKEN` or `ARM_OIDC_TOKEN`.

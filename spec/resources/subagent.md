@@ -1,8 +1,8 @@
 # Resource Contract Specification: `sreagent_subagent`
 
 `sreagent_subagent` manages a custom subagent on an Azure SRE Agent data-plane
-instance. Companion data sources are `data.sreagent_subagent` (single lookup by
-`name`) and `data.sreagent_subagents` (sorted list of all subagents).
+instance. Its companion data source is `data.sreagent_subagent` (single lookup
+by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -123,12 +123,10 @@ Each lifecycle event attribute (`start`, `pre_tool_use`, `post_tool_use`,
 | `model` | `string` | Optional | None | Non-blank | Optional LLM model override. |
 | `sources` | `set(string)` | Optional | None | Non-blank elements | Trigger sources; allowed only in `start` hooks. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_subagent`:** `name` (Required), plus Computed attributes
   covering every resource attribute above, including `hooks`.
-- **`data.sreagent_subagents`:** Computed `subagents` list sorted by `name`
-  using the same item attributes, including `hooks`.
 
 ## Provider Behavior (Unit-Tested)
 
@@ -157,7 +155,7 @@ Each lifecycle event attribute (`start`, `pre_tool_use`, `post_tool_use`,
 - The server enforces a minimum length of 50 characters on `instructions` and
   requires non-blank `handoffDescription` on create and update.
 - Legacy subagents created before `handoffDescription` became required may
-  return `""` on `GET`; data sources expose the raw value, while managing the
+  return `""` on `GET`; the data source exposes the raw value, while managing the
   subagent with `sreagent_subagent` requires setting a non-blank value.
 - When omitted on create, `commonPrompts` and `connectors` return `null` on
   `PUT` and `GET`; sending `[]` clears previously set values cleanly in place.

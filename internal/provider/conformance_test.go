@@ -153,9 +153,9 @@ func checkDataSourceBlocks(t *testing.T, owner string, blocks map[string]dschema
 	}
 }
 
-// singletonResources explicitly allowlists singleton resources that have no `name` key
-// or plural list data source, while still enforcing descriptions, Configure, ModifyPlan,
-// singleton ImportState ("default"), singular data-source parity, and docs/spec/examples.
+// singletonResources explicitly allowlists singleton resources that have no `name` key,
+// while still enforcing descriptions, Configure, ModifyPlan, singleton ImportState
+// ("default"), singular data-source parity, and docs/spec/examples.
 var singletonResources = map[string]bool{
 	"sreagent_agent_settings": true,
 }
@@ -170,7 +170,7 @@ type serverGeneratedNameSpec struct {
 // attribute is Computed (server-generated) from required identity attributes rather than
 // provided directly by the user. Conformance still verifies Computed `name`,
 // Required+RequiresReplace+validation on every identity attribute, Configure,
-// ModifyPlan, ImportState, singular/plural data-source parity, and docs/spec/examples.
+// ModifyPlan, ImportState, singular data-source parity, and docs/spec/examples.
 var serverGeneratedNameResources = map[string]serverGeneratedNameSpec{
 	"sreagent_plugin_installation": {
 		identityAttrs: []string{"marketplace_name", "plugin_name"},
@@ -451,36 +451,6 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 			}
 		}
 
-		// Non-singleton resources must also provide a plural list data source.
-		if !isSingleton {
-			pluralShort := pluralizeResourceName(shortName)
-			pluralType := pMeta.TypeName + "_" + pluralShort
-			pluralListAttr := pluralShort
-			pluralSchema, hasPlural := dsSchemas[pluralType]
-			if !hasPlural {
-				t.Errorf("resource %s is missing plural data source data.%s", typeName, pluralType)
-			} else {
-				rawListAttr, ok := pluralSchema.Attributes[pluralListAttr]
-				if !ok {
-					t.Errorf("data.%s missing list attribute %q", pluralType, pluralListAttr)
-				} else if listNested, ok := rawListAttr.(dschema.ListNestedAttribute); !ok {
-					t.Errorf("data.%s.%s is %T, want ListNestedAttribute", pluralType, pluralListAttr, rawListAttr)
-				} else {
-					for attrName, attr := range sResp.Schema.Attributes {
-						if isWriteOnlyResourceAttribute(typeName, attrName, attr) {
-							if _, leaked := listNested.NestedObject.Attributes[attrName]; leaked {
-								t.Errorf("data.%s.%s[] must not expose write-only attribute %q", pluralType, pluralListAttr, attrName)
-							}
-							continue
-						}
-						if _, ok := listNested.NestedObject.Attributes[attrName]; !ok {
-							t.Errorf("data.%s.%s[] missing resource attribute %q", pluralType, pluralListAttr, attrName)
-						}
-					}
-				}
-			}
-		}
-
 		// Verify spec, examples, and generated docs exist for every resource.
 		assertFileExists(t, root, "spec", "resources", shortName+".md")
 		assertFileExists(t, root, "examples", "resources", typeName, "resource.tf")
@@ -488,7 +458,10 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 		assertFileExists(t, root, "docs", "resources", shortName+".md")
 	}
 
-	// Verify internal/services/* directories match registered resources 1:1.
+	// Verify internal/services/* directories match registered resources + standalone data sources 1:1.
+	standaloneDataSourceDirs := map[string]bool{
+		"client_config": true,
+	}
 	entries, err := os.ReadDir(filepath.Join(root, "internal", "services"))
 	if err != nil {
 		t.Fatalf("reading internal/services: %v", err)
@@ -499,45 +472,22 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 			serviceDirs = append(serviceDirs, entry.Name())
 		}
 	}
-	var registeredList []string
+	var expectedDirs []string
 	for name := range registeredResources {
-		registeredList = append(registeredList, name)
+		expectedDirs = append(expectedDirs, name)
+	}
+	for name := range standaloneDataSourceDirs {
+		dsType := pMeta.TypeName + "_" + name
+		if _, ok := dsSchemas[dsType]; !ok {
+			t.Errorf("standalone data source directory internal/services/%s is not registered in DataSources() as data.%s", name, dsType)
+		}
+		expectedDirs = append(expectedDirs, name)
 	}
 	sort.Strings(serviceDirs)
-	sort.Strings(registeredList)
-	if strings.Join(serviceDirs, ",") != strings.Join(registeredList, ",") {
-		t.Errorf("internal/services directories %v do not match registered resources %v", serviceDirs, registeredList)
+	sort.Strings(expectedDirs)
+	if strings.Join(serviceDirs, ",") != strings.Join(expectedDirs, ",") {
+		t.Errorf("internal/services directories %v do not match registered services %v", serviceDirs, expectedDirs)
 	}
-}
-
-func pluralizeResourceName(name string) string {
-	if name == "" {
-		return name
-	}
-	parts := strings.Split(name, "_")
-	last := parts[len(parts)-1]
-	if len(last) >= 2 && strings.HasSuffix(last, "y") {
-		switch last[len(last)-2] {
-		case 'a', 'e', 'i', 'o', 'u':
-			last += "s"
-		default:
-			last = last[:len(last)-1] + "ies"
-		}
-	} else {
-		matched := false
-		for _, suffix := range []string{"s", "x", "z", "ch", "sh"} {
-			if strings.HasSuffix(last, suffix) {
-				last += "es"
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			last += "s"
-		}
-	}
-	parts[len(parts)-1] = last
-	return strings.Join(parts, "_")
 }
 
 func nonNullObjectValue(t tftypes.Type) tftypes.Value {
@@ -614,25 +564,15 @@ func TestConformance_ServiceInvariants(t *testing.T) {
 		shortName := strings.TrimPrefix(meta.TypeName, pMeta.TypeName+"_")
 		isPreview := strings.Contains(sResp.Schema.MarkdownDescription, "**Preview:**")
 
-		// Locate matching service directory for singular or plural data source.
-		serviceDir := shortName
-		if _, exists := previewResources[serviceDir]; !exists {
-			for svc := range previewResources {
-				if pluralizeResourceName(svc) == shortName {
-					serviceDir = svc
-					break
-				}
-			}
+		if resIsPreview, hasRes := previewResources[shortName]; hasRes && isPreview != resIsPreview {
+			t.Errorf("data source data.%s preview status (%v) does not match resource sreagent_%s (%v)", meta.TypeName, isPreview, shortName, resIsPreview)
 		}
-		dsFile := "data_source.go"
-		if serviceDir != shortName {
-			dsFile = "list_data_source.go"
-		}
-		dsPath := filepath.Join(root, "internal", "services", serviceDir, dsFile)
+
+		dsPath := filepath.Join(root, "internal", "services", shortName, "data_source.go")
 		calls := collectProviderDataCalls(t, dsPath)
 
 		if isPreview && !calls["RequirePreviewDataSource"] {
-			t.Errorf("preview data source data.%s has a Preview doc notice but %s/%s does not call providerdata.RequirePreviewDataSource", meta.TypeName, serviceDir, dsFile)
+			t.Errorf("preview data source data.%s has a Preview doc notice but %s/data_source.go does not call providerdata.RequirePreviewDataSource", meta.TypeName, shortName)
 		}
 		if !isPreview && calls["RequirePreviewDataSource"] {
 			t.Errorf("data source data.%s calls providerdata.RequirePreviewDataSource but its schema MarkdownDescription is missing a '**Preview:**' notice", meta.TypeName)

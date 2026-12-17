@@ -32,9 +32,7 @@ type scaffoldData struct {
 	Noun            string // e.g. alert rule
 	PluralNoun      string // e.g. alert rules
 	TitleNoun       string // e.g. Alert rule
-	TitlePluralNoun string // e.g. Alert rules
 	TitlePascalNoun string // e.g. Alert Rule
-	PluralTitleNoun string // e.g. Alert Rules
 	Kebab           string // e.g. alert-rule
 	APIPath         string // e.g. /api/v2/extendedAgent/alertRules
 	WireType        string // e.g. AlertRule
@@ -79,11 +77,11 @@ func runScaffoldCmd(args []string) error {
 	}
 	fmt.Printf(`
 Next steps:
-1. Wire %s.NewResource, %s.NewDataSource, and %s.NewListDataSource into internal/provider/provider.go.
+1. Wire %s.NewResource and %s.NewDataSource into internal/provider/provider.go.
 2. Add sreagent_%s to the Resources list in README.md.
 3. Probe the live API on a dev agent (prefix test names with tfprobe-), update schema/properties/tests, and run:
    go run -C tools ./cmd/providertool check -fix
-`, data.Snake, data.Snake, data.Snake, data.Snake)
+`, data.Snake, data.Snake, data.Snake)
 
 	return nil
 }
@@ -113,13 +111,11 @@ func scaffoldResource(repoRoot, name, apiPath, wireType string) ([]string, scaff
 		{tmplName: "model.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "model.go")), isGo: true},
 		{tmplName: "resource.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "resource.go")), isGo: true},
 		{tmplName: "data_source.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "data_source.go")), isGo: true},
-		{tmplName: "list_data_source.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "list_data_source.go")), isGo: true},
 		{tmplName: "resource_test.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "resource_test.go")), isGo: true},
 		{tmplName: "resource_acc_test.go.tmpl", relPath: filepath.ToSlash(filepath.Join("internal", "services", data.Snake, "resource_acc_test.go")), isGo: true},
 		{tmplName: "example_resource.tf.tmpl", relPath: filepath.ToSlash(filepath.Join("examples", "resources", "sreagent_"+data.Snake, "resource.tf"))},
 		{tmplName: "example_import.sh.tmpl", relPath: filepath.ToSlash(filepath.Join("examples", "resources", "sreagent_"+data.Snake, "import.sh"))},
 		{tmplName: "example_data_source.tf.tmpl", relPath: filepath.ToSlash(filepath.Join("examples", "data-sources", "sreagent_"+data.Snake, "data-source.tf"))},
-		{tmplName: "example_list_data_source.tf.tmpl", relPath: filepath.ToSlash(filepath.Join("examples", "data-sources", "sreagent_"+data.PluralSnake, "data-source.tf"))},
 	}
 
 	// Refuse to overwrite any existing file before writing anything.
@@ -173,9 +169,7 @@ func buildScaffoldData(snake, apiPath, wireType string) scaffoldData {
 	noun := strings.ReplaceAll(snake, "_", " ")
 	pluralNoun := strings.ReplaceAll(pluralSnake, "_", " ")
 	titleNoun := snakeToSentenceCase(snake)
-	titlePluralNoun := snakeToSentenceCase(pluralSnake)
 	titlePascalNoun := snakeToTitleWords(snake)
-	pluralTitleNoun := snakeToTitleWords(pluralSnake)
 	kebab := strings.ReplaceAll(snake, "_", "-")
 
 	return scaffoldData{
@@ -188,9 +182,7 @@ func buildScaffoldData(snake, apiPath, wireType string) scaffoldData {
 		Noun:            noun,
 		PluralNoun:      pluralNoun,
 		TitleNoun:       titleNoun,
-		TitlePluralNoun: titlePluralNoun,
 		TitlePascalNoun: titlePascalNoun,
-		PluralTitleNoun: pluralTitleNoun,
 		Kebab:           kebab,
 		APIPath:         apiPath,
 		WireType:        wireType,

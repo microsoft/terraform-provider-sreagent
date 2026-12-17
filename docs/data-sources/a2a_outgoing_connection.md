@@ -34,12 +34,12 @@ data "sreagent_a2a_outgoing_connection" "peer" {
 - `agent_card_url` (String) Absolute HTTPS DNS URL pointing to the remote peer's A2A Agent Card.
 - `description` (String) Human-readable description explaining when to delegate work to this remote A2A peer.
 - `enabled` (Boolean) Whether this outgoing A2A connection is enabled for delegation.
-- `managed_identity` (Attributes) Optional managed identity selector used to acquire Microsoft Entra tokens for this peer, or null when using the agent's default managed identity. (see [below for nested schema](#nestedatt--managed_identity))
+- `managed_identity` (Attributes) Optional selector specifying which of this SRE Agent's own managed identities acquires outbound Microsoft Entra tokens for this peer (`authentication.identity`), or null when using the agent's default managed identity. (see [below for nested schema](#nestedatt--managed_identity))
 
 <a id="nestedatt--managed_identity"></a>
 ### Nested Schema for `managed_identity`
 
 Read-Only:
 
-- `type` (String) Managed identity selector type (`client_id`, `mi_res_id`, `principal_id`, or `object_id`).
+- `type` (String) Outbound managed identity selector type (`client_id`, `mi_res_id`, `principal_id`, or `object_id`).
 - `value` (String) Identifier value matching `type`.

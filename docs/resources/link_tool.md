@@ -19,20 +19,18 @@ resource "sreagent_link_tool" "service_runbook" {
   template    = "https://docs.contoso.com/runbooks/{service}?region={region}"
   tool_mode   = "Auto"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       type        = "string"
       description = "Name of the target service."
       required    = true
-    },
-    {
-      name        = "region"
+    }
+    region = {
       type        = "string"
       description = "Azure region slug (for example eastus2)."
       required    = false
-    },
-  ]
+    }
+  }
 }
 ```
 
@@ -47,15 +45,11 @@ resource "sreagent_link_tool" "service_runbook" {
 ### Optional
 
 - `description` (String) Optional human-readable description explaining when the agent should use this link tool.
-- `parameters` (Attributes List) Ordered list of input parameters substituted into `{parameter}` placeholders in `template`. Parameter `name` values must be unique. (see [below for nested schema](#nestedatt--parameters))
+- `parameters` (Attributes Map) Map of input parameters keyed by parameter name, substituted into `{parameter}` placeholders in `template`. (see [below for nested schema](#nestedatt--parameters))
 - `tool_mode` (String) Invocation approval mode: `Auto` (invoke automatically) or `Manual` (require user approval). Defaults to `Auto`.
 
 <a id="nestedatt--parameters"></a>
 ### Nested Schema for `parameters`
-
-Required:
-
-- `name` (String) Unique parameter name matching a placeholder in `template`.
 
 Optional:
 

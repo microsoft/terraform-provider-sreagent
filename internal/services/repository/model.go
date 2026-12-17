@@ -35,7 +35,7 @@ type RepositoryResourceModel struct {
 	FeedCredentials     types.List   `tfsdk:"feed_credentials"`
 }
 
-// RepositoryDataSourceModel maps both data.sreagent_repository and items in data.sreagent_repositories.repositories.
+// RepositoryDataSourceModel maps data.sreagent_repository.
 type RepositoryDataSourceModel struct {
 	Name                types.String `tfsdk:"name"`
 	URL                 types.String `tfsdk:"url"`
@@ -49,32 +49,6 @@ type RepositoryDataSourceModel struct {
 	LatestCommit        types.String `tfsdk:"latest_commit"`
 	LastSuccessfulSync  types.String `tfsdk:"last_successful_sync"`
 	ScanStatus          types.String `tfsdk:"scan_status"`
-}
-
-// RepositoriesListDataSourceModel maps the data.sreagent_repositories list data source schema.
-type RepositoriesListDataSourceModel struct {
-	Repositories types.List `tfsdk:"repositories"`
-}
-
-func repositoryDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                  types.StringType,
-		"url":                   types.StringType,
-		"description":           types.StringType,
-		"type":                  types.StringType,
-		"branch":                types.StringType,
-		"sparse_checkout_paths": types.SetType{ElemType: types.StringType},
-		"auto_register_skills":  types.BoolType,
-		"clone_status":          types.StringType,
-		"local_path":            types.StringType,
-		"latest_commit":         types.StringType,
-		"last_successful_sync":  types.StringType,
-		"scan_status":           types.StringType,
-	}
-}
-
-func repositoryDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: repositoryDataSourceAttrTypes()}
 }
 
 func feedCredentialAttrTypes() map[string]attr.Type {

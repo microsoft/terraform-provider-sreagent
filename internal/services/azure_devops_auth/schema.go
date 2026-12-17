@@ -131,7 +131,7 @@ func (m preserveExpiresOnWhenCredentialUnchanged) PlanModifyString(ctx context.C
 func azureDevOpsAuthResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages an Azure DevOps organization authentication credential (Personal Access Token or Managed Identity with optional workload identity federation) on an Azure SRE Agent data-plane instance. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so Personal Access Tokens are never written to Terraform plan or state.",
+		MarkdownDescription: "Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer `ManagedIdentity` (with optional workload identity federation) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
@@ -143,7 +143,7 @@ func azureDevOpsAuthResourceSchema() rschema.Schema {
 			},
 			"auth_type": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Authentication method for this Azure DevOps organization. Allowed values are `Pat` (Personal Access Token) and `ManagedIdentity` (Azure Managed Identity with optional federated identity credentials).",
+				MarkdownDescription: "Authentication method for this Azure DevOps organization. Allowed values are `ManagedIdentity` (recommended: Azure Managed Identity with optional federated identity credentials) and `Pat` (not recommended: Personal Access Token for legacy workflows only).",
 				Validators: []validator.String{
 					stringvalidator.OneOf("Pat", "ManagedIdentity"),
 				},

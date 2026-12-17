@@ -35,21 +35,13 @@ func (d *HookDataSource) Metadata(_ context.Context, req datasource.MetadataRequ
 	resp.TypeName = req.ProviderTypeName + "_hook"
 }
 
-func hookDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the hook.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func hookDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the hook to look up.",
 			Validators:          hookNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"event_type": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Agent lifecycle event that triggers the hook (`Start`, `PreToolUse`, `PostToolUse`, or `Stop`).",
@@ -109,7 +101,7 @@ func hookDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
 func (d *HookDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single global lifecycle hook by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          hookDataSourceAttributes(true),
+		Attributes:          hookDataSourceAttributes(),
 	}
 }
 

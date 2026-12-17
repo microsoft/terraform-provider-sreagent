@@ -39,7 +39,7 @@ type ResponsePlanResourceModel struct {
 	CreatedAt                      types.String `tfsdk:"created_at"`
 }
 
-// ResponsePlanDataSourceModel maps both sreagent_response_plan and items in sreagent_response_plans.response_plans.
+// ResponsePlanDataSourceModel maps sreagent_response_plan.
 type ResponsePlanDataSourceModel struct {
 	Name                           types.String `tfsdk:"name"`
 	DisplayName                    types.String `tfsdk:"display_name"`
@@ -63,42 +63,6 @@ type ResponsePlanDataSourceModel struct {
 	MaxInvestigationAttempts       types.Int64  `tfsdk:"max_investigation_attempts"`
 	InvestigationStartDelaySeconds types.Int64  `tfsdk:"investigation_start_delay_seconds"`
 	CreatedAt                      types.String `tfsdk:"created_at"`
-}
-
-// ResponsePlansListDataSourceModel maps the sreagent_response_plans list data source schema.
-type ResponsePlansListDataSourceModel struct {
-	ResponsePlans types.List `tfsdk:"response_plans"`
-}
-
-func responsePlanDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":                              types.StringType,
-		"display_name":                      types.StringType,
-		"incident_platform":                 types.StringType,
-		"handling_agent":                    types.StringType,
-		"agent_mode":                        types.StringType,
-		"enabled":                           types.BoolType,
-		"priorities":                        types.SetType{ElemType: types.StringType},
-		"title_contains":                    types.StringType,
-		"title_contains_all":                types.SetType{ElemType: types.StringType},
-		"title_contains_any":                types.SetType{ElemType: types.StringType},
-		"title_not_contains":                types.SetType{ElemType: types.StringType},
-		"incident_types":                    types.SetType{ElemType: types.StringType},
-		"impacted_service":                  types.StringType,
-		"owning_team_ids":                   types.SetType{ElemType: types.StringType},
-		"alert_id":                          types.StringType,
-		"target_resource_type":              types.StringType,
-		"target_resource":                   types.StringType,
-		"merge_enabled":                     types.BoolType,
-		"merge_window_hours":                types.Int64Type,
-		"max_investigation_attempts":        types.Int64Type,
-		"investigation_start_delay_seconds": types.Int64Type,
-		"created_at":                        types.StringType,
-	}
-}
-
-func responsePlanDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: responsePlanDataSourceAttrTypes()}
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane ResponsePlanProperties payload.

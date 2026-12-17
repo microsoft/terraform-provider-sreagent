@@ -128,10 +128,6 @@ data "sreagent_plugin_installation" "read" {
   name       = sreagent_plugin_installation.test.name
   depends_on = [sreagent_plugin_installation.test]
 }
-
-data "sreagent_plugin_installations" "list" {
-  depends_on = [sreagent_plugin_installation.test]
-}
 `, mktName, pluginV1)
 
 	replaceCfg := fmt.Sprintf(`
@@ -175,7 +171,6 @@ resource "sreagent_plugin_installation" "test" {
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "name", installNameV1),
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "auto_update", "true"),
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "mcp_connector_status.known_status", "true"),
-			resource.TestCheckResourceAttrSet("data.sreagent_plugin_installations.list", "plugin_installations.#"),
 		},
 		ImportStateID:                        installNameV1,
 		ImportStateVerifyIdentifierAttribute: "name",

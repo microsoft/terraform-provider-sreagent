@@ -301,3 +301,33 @@ func (v stringRuleValidator) ValidateString(_ context.Context, req validator.Str
 		resp.Diagnostics.AddAttributeError(req.Path, v.summary, err.Error())
 	}
 }
+
+// NonNullMapValues returns a map validator that rejects null map element values at plan time.
+func NonNullMapValues() validator.Map {
+	return nonNullMapValuesValidator{}
+}
+
+type nonNullMapValuesValidator struct{}
+
+func (v nonNullMapValuesValidator) Description(_ context.Context) string {
+	return "map entries must not have null values"
+}
+
+func (v nonNullMapValuesValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v nonNullMapValuesValidator) ValidateMap(_ context.Context, req validator.MapRequest, resp *validator.MapResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	for k, elem := range req.ConfigValue.Elements() {
+		if elem.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				req.Path.AtMapKey(k),
+				"Null Map Entry Value",
+				fmt.Sprintf("Map entry %q must not be null. Remove the key to omit it instead of assigning null.", k),
+			)
+		}
+	}
+}

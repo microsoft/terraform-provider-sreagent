@@ -1,5 +1,0 @@
-data "sreagent_{{.PluralSnake}}" "all" {}
-
-output "{{.Snake}}_names" {
-  value = [for item in data.sreagent_{{.PluralSnake}}.all.{{.PluralSnake}} : item.name]
-}

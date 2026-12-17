@@ -272,18 +272,16 @@ resource "sreagent_link_tool" "runbook" {
   template    = "https://docs.contoso.com/runbooks/{service}?region={region}"
   tool_mode   = "Manual"
 
-  parameters = [
-    {
-      name        = "service"
+  parameters = {
+    service = {
       description = "Service name."
       required    = true
-    },
-    {
-      name        = "region"
+    }
+    region = {
       type        = "string"
       description = "Azure region slug."
-    },
-  ]
+    }
+  }
 }
 `
 
@@ -304,7 +302,7 @@ resource "sreagent_link_tool" "runbook" {
 			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "template", "https://docs.contoso.com/runbooks/{service}"),
 			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "tool_mode", "Auto"),
 			resource.TestCheckNoResourceAttr("sreagent_link_tool.runbook", "description"),
-			resource.TestCheckNoResourceAttr("sreagent_link_tool.runbook", "parameters.#"),
+			resource.TestCheckNoResourceAttr("sreagent_link_tool.runbook", "parameters.%"),
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
@@ -312,12 +310,13 @@ resource "sreagent_link_tool" "runbook" {
 			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "description", "Open service runbook for a target region."),
 			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "template", "https://docs.contoso.com/runbooks/{service}?region={region}"),
 			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "tool_mode", "Manual"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.#", "2"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.0.name", "service"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.0.type", "string"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.0.required", "true"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.1.name", "region"),
-			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.1.required", "false"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.%", "2"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.service.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.service.description", "Service name."),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.service.required", "true"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.region.type", "string"),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.region.description", "Azure region slug."),
+			resource.TestCheckResourceAttr("sreagent_link_tool.runbook", "parameters.region.required", "false"),
 		},
 		ImportStateID:                        "service-runbook",
 		ImportStateVerifyIdentifierAttribute: "name",
@@ -424,39 +423,43 @@ resource "sreagent_link_tool" "preserve" {
 	})
 }
 
-func TestUnit_LinkToolResource_TypeMismatchAndDataSourceFiltering(t *testing.T) {
+func TestUnit_LinkToolResource_TypeMismatchAndDataSource(t *testing.T) {
 	srv := newMockToolServer(t)
 
-	srv.seedRaw("link-b", map[string]any{
-		"type":        client.ToolTypeLink,
-		"description": "Link B",
-		"template":    "https://docs.contoso.com/b",
-		"toolMode":    "Auto",
-	})
 	srv.seedRaw("link-a", map[string]any{
 		"type":        client.ToolTypeLink,
 		"description": "Link A",
-		"template":    "https://docs.contoso.com/a",
+		"template":    "https://docs.contoso.com/a/{service}",
 		"toolMode":    "Manual",
+		"parameters": []map[string]any{
+			{
+				"name":        "service",
+				"type":        "string",
+				"description": "Target service.",
+				"required":    true,
+			},
+		},
+	})
+	srv.seedRaw("link-empty", map[string]any{
+		"type":        client.ToolTypeLink,
+		"description": "Link Empty",
+		"template":    "https://docs.contoso.com/empty",
+		"toolMode":    "Auto",
 	})
 	srv.seedRaw("py-other", map[string]any{
 		"type":         client.ToolTypePythonFunction,
 		"description":  "Python tool",
 		"functionCode": "def main(): return 1",
 	})
-	srv.seedRaw("kusto-other", map[string]any{
-		"type":     "KustoTool",
-		"database": "telemetry",
-		"query":    "StormEvents | take 1",
-	})
 
-	// Data source list filters to LinkTool only and sorts by name; singular reads LinkTool cleanly.
 	dsOK := providerBlock(srv.url()) + `
 data "sreagent_link_tool" "one" {
   name = "link-a"
 }
 
-data "sreagent_link_tools" "all" {}
+data "sreagent_link_tool" "empty" {
+  name = "link-empty"
+}
 `
 
 	// Singular data source rejects PythonFunctionTool with Tool Type Mismatch.
@@ -481,11 +484,14 @@ resource "sreagent_link_tool" "wrong" {
 				Config: dsOK,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "name", "link-a"),
-					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "template", "https://docs.contoso.com/a"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "template", "https://docs.contoso.com/a/{service}"),
 					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "tool_mode", "Manual"),
-					resource.TestCheckResourceAttr("data.sreagent_link_tools.all", "link_tools.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_link_tools.all", "link_tools.0.name", "link-a"),
-					resource.TestCheckResourceAttr("data.sreagent_link_tools.all", "link_tools.1.name", "link-b"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "parameters.service.type", "string"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "parameters.service.description", "Target service."),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.one", "parameters.service.required", "true"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.empty", "name", "link-empty"),
+					resource.TestCheckResourceAttr("data.sreagent_link_tool.empty", "parameters.%", "0"),
 				),
 			},
 			contract.ExpectErrorStep(dsMismatch, regexp.MustCompile(`Tool Type Mismatch`)),
@@ -586,17 +592,192 @@ resource "sreagent_link_tool" "guard" {
 	})
 }
 
+func TestUnit_LinkToolResource_ParametersMapOperations(t *testing.T) {
+	srv := newMockToolServer(t)
+
+	oneParamCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks/{service}?region={region}"
+
+  parameters = {
+    service = {
+      description = "Target service."
+      required    = true
+    }
+  }
+}
+`
+
+	twoParamsCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks/{service}?region={region}"
+
+  parameters = {
+    service = {
+      description = "Target service."
+      required    = true
+    }
+    region = {
+      type        = "string"
+      description = "Azure region."
+      required    = false
+    }
+  }
+}
+`
+
+	modifiedCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks/{service}?region={region}"
+
+  parameters = {
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+    region = {
+      type        = "string"
+      description = "Updated Azure region."
+      required    = true
+    }
+  }
+}
+`
+
+	reorderedCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks/{service}?region={region}"
+
+  parameters = {
+    region = {
+      type        = "string"
+      description = "Updated Azure region."
+      required    = true
+    }
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+  }
+}
+`
+
+	removedOneCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks/{service}"
+
+  parameters = {
+    service = {
+      description = "Updated target service."
+      required    = true
+    }
+  }
+}
+`
+
+	emptyMapCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name       = "param-map-link"
+  template   = "https://docs.contoso.com/runbooks"
+  parameters = {}
+}
+`
+
+	omittedCfg := providerBlock(srv.url()) + `
+resource "sreagent_link_tool" "params" {
+  name     = "param-map-link"
+  template = "https://docs.contoso.com/runbooks"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			// 1. Initial single parameter.
+			{
+				Config: oneParamCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.service.type", "string"),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.service.description", "Target service."),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.service.required", "true"),
+				),
+			},
+			// 2. Add second key; wire payload must be deterministically sorted by name (region before service).
+			{
+				Config: twoParamsCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.region.required", "false"),
+					func(_ *terraform.State) error {
+						putProps := srv.lastPutProperties()
+						rawParams, _ := putProps["parameters"].([]any)
+						if len(rawParams) != 2 {
+							return fmt.Errorf("expected 2 wire parameters, got %v", putProps["parameters"])
+						}
+						p0, _ := rawParams[0].(map[string]any)
+						p1, _ := rawParams[1].(map[string]any)
+						if p0["name"] != "region" || p1["name"] != "service" {
+							return fmt.Errorf("expected sorted wire parameters [region, service], got [%v, %v]", p0["name"], p1["name"])
+						}
+						return nil
+					},
+				),
+			},
+			// 3. Modify parameters in-place.
+			{
+				Config: modifiedCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "2"),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.service.description", "Updated target service."),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.region.description", "Updated Azure region."),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.region.required", "true"),
+				),
+			},
+			// 4. Reorder keys in HCL -> empty plan (zero diff).
+			contract.EmptyPlanStep(reorderedCfg),
+			// 5. Remove one key.
+			{
+				Config: removedOneCfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "1"),
+					resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.service.description", "Updated target service."),
+					resource.TestCheckNoResourceAttr("sreagent_link_tool.params", "parameters.region.description"),
+				),
+			},
+			// 6. Empty map {} preserved as non-null empty map.
+			{
+				Config: emptyMapCfg,
+				Check:  resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "0"),
+			},
+			contract.EmptyPlanStep(emptyMapCfg),
+			// 7. Omit parameters -> null map preserved.
+			{
+				Config: omittedCfg,
+				Check:  resource.TestCheckNoResourceAttr("sreagent_link_tool.params", "parameters.%"),
+			},
+			contract.EmptyPlanStep(omittedCfg),
+		},
+	})
+}
+
 func TestUnit_LinkToolResource_ValidateConfigAndCasePreserving(t *testing.T) {
 	srv := newMockToolServer(t)
 
-	dupParamCfg := providerBlock(srv.url()) + `
+	blankKeyCfg := providerBlock(srv.url()) + `
 resource "sreagent_link_tool" "bad" {
-  name     = "dup-params"
+  name     = "blank-param-key"
   template = "https://docs.contoso.com/{id}"
-  parameters = [
-    { name = "id" },
-    { name = "id", description = "Duplicate" },
-  ]
+  parameters = {
+    "   " = {
+      type = "string"
+    }
+  }
 }
 `
 	badModeCfg := providerBlock(srv.url()) + `
@@ -623,7 +804,7 @@ resource "sreagent_link_tool" "cased" {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(dupParamCfg, regexp.MustCompile(`Duplicate Parameter Name`)),
+			contract.ExpectErrorStep(blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`)),
 			contract.ExpectErrorStep(badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`)),
 			{
 				Config:             caseCfg,

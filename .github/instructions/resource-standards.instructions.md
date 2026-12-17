@@ -74,9 +74,15 @@ across multiple resources.
 - **Case-preserving names:** On case-insensitive routes (`skill`, `subagent`,
   `hook`, `scheduled_task`), preserve `prior.Name` via `tfconv.PreserveCaseName`
   when `strings.EqualFold(env.Name, prior.Name)`.
-- **Data-source sharing:** Share one data-source model and one
-  `dataSourceAttributes(nameRequired bool)` map between singular and plural
-  data sources when their fields match.
-- **Inline file content:** Keep bundled files inline (`file_path` and
-  `content`) so users load disk files with Terraform's
+- **Companion data source:** Provide one singular companion data source per
+  resource (`data.sreagent_<name>`) exposing all non-write-only resource
+  attributes. Do not add plural list data sources unless a clear Terraform
+  use case requires unfiltered enumeration.
+- **Keyed collections:** Model keyed nested collections (such as bundled files
+  or named tool parameters) as `MapAttribute` or `MapNestedAttribute` rather
+  than sets or lists so reordering produces no diff and single-item edits stay
+  keyed. Reserve `ListNestedAttribute` for collections whose order is
+  semantically significant (such as lifecycle hooks) or that lack a natural key.
+- **Inline file content:** Keep bundled files inline as a `map(string)` keyed
+  by relative POSIX path so users load disk files with Terraform's
   `file("${path.module}/...")` function.

@@ -59,15 +59,15 @@ func TestRequirePreviewDataSource(t *testing.T) {
 	t.Parallel()
 
 	var diags diag.Diagnostics
-	if RequirePreviewDataSource(newTestClient(t, false), "sreagent_a2a_incoming_connections", &diags) {
+	if RequirePreviewDataSource(newTestClient(t, false), "sreagent_a2a_incoming_connection", &diags) {
 		t.Fatal("expected false when preview=false")
 	}
-	if !diags.HasError() || !strings.Contains(diags[0].Detail(), "data.sreagent_a2a_incoming_connections") {
+	if !diags.HasError() || !strings.Contains(diags[0].Detail(), "data.sreagent_a2a_incoming_connection") {
 		t.Fatalf("expected preview data source diagnostic, got: %v", diags)
 	}
 
 	var okDiags diag.Diagnostics
-	if !RequirePreviewDataSource(newTestClient(t, true), "sreagent_a2a_incoming_connections", &okDiags) {
+	if !RequirePreviewDataSource(newTestClient(t, true), "sreagent_a2a_incoming_connection", &okDiags) {
 		t.Fatal("expected true when preview=true")
 	}
 	if okDiags.HasError() {

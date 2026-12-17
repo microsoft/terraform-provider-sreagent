@@ -4,7 +4,6 @@
 package http_trigger
 
 import (
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/tfconv"
@@ -25,7 +24,7 @@ type HTTPTriggerResourceModel struct {
 	CreatedAt      types.String `tfsdk:"created_at"`
 }
 
-// HTTPTriggerDataSourceModel maps both sreagent_http_trigger and items in sreagent_http_triggers.http_triggers.
+// HTTPTriggerDataSourceModel maps sreagent_http_trigger.
 type HTTPTriggerDataSourceModel struct {
 	Name           types.String `tfsdk:"name"`
 	AgentPrompt    types.String `tfsdk:"agent_prompt"`
@@ -38,31 +37,6 @@ type HTTPTriggerDataSourceModel struct {
 	TriggerEnabled types.Bool   `tfsdk:"trigger_enabled"`
 	CreatedBy      types.String `tfsdk:"created_by"`
 	CreatedAt      types.String `tfsdk:"created_at"`
-}
-
-// HTTPTriggersListDataSourceModel maps the sreagent_http_triggers list data source schema.
-type HTTPTriggersListDataSourceModel struct {
-	HTTPTriggers types.List `tfsdk:"http_triggers"`
-}
-
-func httpTriggerDataSourceAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":            types.StringType,
-		"agent_prompt":    types.StringType,
-		"description":     types.StringType,
-		"agent":           types.StringType,
-		"agent_mode":      types.StringType,
-		"model_tier":      types.StringType,
-		"thread_id":       types.StringType,
-		"trigger_url":     types.StringType,
-		"trigger_enabled": types.BoolType,
-		"created_by":      types.StringType,
-		"created_at":      types.StringType,
-	}
-}
-
-func httpTriggerDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: httpTriggerDataSourceAttrTypes()}
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane HTTPTriggerProperties payload.

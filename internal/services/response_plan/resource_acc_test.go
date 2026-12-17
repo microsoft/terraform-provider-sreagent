@@ -240,10 +240,6 @@ data "sreagent_response_plan" "read" {
   name       = sreagent_response_plan.test.name
   depends_on = [sreagent_response_plan.test]
 }
-
-data "sreagent_response_plans" "list" {
-  depends_on = [sreagent_response_plan.test]
-}
 `, nameV1, plat.platform, formatHCLStringSet(plat.prioritiesV2), suffix, platformAttrs)
 
 	replaceCfg := fmt.Sprintf(`

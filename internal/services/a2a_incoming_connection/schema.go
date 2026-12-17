@@ -74,11 +74,11 @@ func a2aIncomingConnectionResourceSchema() rschema.Schema {
 			},
 			"managed_identity_reference": rschema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional Azure managed identity resource reference associated with the calling principal.",
+				MarkdownDescription: "Optional Azure ARM resource reference identifying the external calling principal's managed identity (`caller.managedIdentityReference`). Unlike `sreagent_a2a_outgoing_connection.managed_identity` (which selects which identity this agent uses to mint outbound tokens), this block records metadata about the inbound caller's Azure managed identity resource.",
 				Attributes: map[string]rschema.Attribute{
 					"type": rschema.StringAttribute{
 						Required:            true,
-						MarkdownDescription: "Managed identity type. Valid values are `systemAssigned` and `userAssigned`.",
+						MarkdownDescription: "Calling managed identity type. Valid values are `systemAssigned` and `userAssigned`.",
 						Validators: []validator.String{
 							stringvalidator.OneOf("systemAssigned", "userAssigned"),
 						},

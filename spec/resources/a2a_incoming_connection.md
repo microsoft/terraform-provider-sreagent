@@ -1,15 +1,13 @@
 # Resource Contract Specification: `sreagent_a2a_incoming_connection`
 
-> **Preview:** `sreagent_a2a_incoming_connection`,
-> `data.sreagent_a2a_incoming_connection`, and
-> `data.sreagent_a2a_incoming_connections` are preview features and require
+> **Preview:** `sreagent_a2a_incoming_connection` and
+> `data.sreagent_a2a_incoming_connection` are preview features and require
 > `preview = true` in the `provider "sreagent"` block (or
 > `SREAGENT_PREVIEW=true`).
 
 `sreagent_a2a_incoming_connection` manages an approved incoming Agent-to-Agent
 (A2A) caller connection on an Azure SRE Agent data-plane instance. Its companion
-data sources are `data.sreagent_a2a_incoming_connection` (singular) and
-`data.sreagent_a2a_incoming_connections` (plural list).
+data source is `data.sreagent_a2a_incoming_connection` (single lookup by `name`).
 
 Shared transport, pre-flight GET on Create, unmodeled-key preservation on
 Update, HTML/404 guards, external-ownership protection, pagination, and retry
@@ -63,15 +61,14 @@ ETag contention.
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | Disabling denies new requests and access to existing tasks. |
 | `managed_identity_reference` | `object` | Optional | None | `type` in `systemAssigned`/`userAssigned`; Azure resource ID validated against `type` | Optional Azure managed identity resource reference for the calling principal. |
 
-## Data Source Schemas
+## Data Source Schema
 
 - `data.sreagent_a2a_incoming_connection` takes Required `name` (`<lowercase_tenant_id>_<lowercase_object_id>`) and returns all resource attributes as Computed.
-- `data.sreagent_a2a_incoming_connections` takes no inputs and returns `a2a_incoming_connections`, sorted deterministically by `name`.
 
 ## Provider Behavior (Unit-Tested)
 
 - **Preview gate:** `ModifyPlan` (on non-destroy modifying plans), `Create`,
-  `Update`, and both companion data sources (`Read`) require `preview = true`
+  `Update`, and the companion data source (`Read`) require `preview = true`
   in the provider block (`SREAGENT_PREVIEW=true`). When preview is disabled,
   planning fails immediately with zero HTTP requests. Destroying a resource
   that is already in Terraform state remains permitted when `preview = false`.

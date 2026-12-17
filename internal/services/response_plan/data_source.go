@@ -35,21 +35,13 @@ func (d *ResponsePlanDataSource) Metadata(_ context.Context, req datasource.Meta
 	resp.TypeName = req.ProviderTypeName + "_response_plan"
 }
 
-func responsePlanDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the response plan.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func responsePlanDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the response plan to look up.",
 			Validators:          responsePlanNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"display_name": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Display name shown in the portal.",
@@ -146,7 +138,7 @@ func responsePlanDataSourceAttributes(nameRequired bool) map[string]dschema.Attr
 func (d *ResponsePlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single incident response plan (incident filter) by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          responsePlanDataSourceAttributes(true),
+		Attributes:          responsePlanDataSourceAttributes(),
 	}
 }
 

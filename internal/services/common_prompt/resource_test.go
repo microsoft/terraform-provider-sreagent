@@ -129,10 +129,6 @@ data "sreagent_common_prompt" "read" {
   name       = sreagent_common_prompt.test.name
   depends_on = [sreagent_common_prompt.test]
 }
-
-data "sreagent_common_prompts" "all" {
-  depends_on = [sreagent_common_prompt.test]
-}
 `
 	replaceCfg := providertest.ProviderBlock(srv.server.URL) + `
 resource "sreagent_common_prompt" "test" {
@@ -155,9 +151,6 @@ resource "sreagent_common_prompt" "test" {
 			resource.TestCheckResourceAttr("sreagent_common_prompt.test", "prompt", "Always cite the runbook section, resource ID, and metric window."),
 			resource.TestCheckResourceAttr("data.sreagent_common_prompt.read", "name", "example-common-prompt"),
 			resource.TestCheckResourceAttr("data.sreagent_common_prompt.read", "prompt", "Always cite the runbook section, resource ID, and metric window."),
-			resource.TestCheckResourceAttr("data.sreagent_common_prompts.all", "common_prompts.#", "1"),
-			resource.TestCheckResourceAttr("data.sreagent_common_prompts.all", "common_prompts.0.name", "example-common-prompt"),
-			resource.TestCheckResourceAttr("data.sreagent_common_prompts.all", "common_prompts.0.prompt", "Always cite the runbook section, resource ID, and metric window."),
 		},
 		ImportStateID:                        "example-common-prompt",
 		ImportStateVerifyIdentifierAttribute: "name",

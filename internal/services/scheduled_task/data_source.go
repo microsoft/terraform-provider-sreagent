@@ -34,21 +34,13 @@ func (d *ScheduledTaskDataSource) Metadata(_ context.Context, req datasource.Met
 	resp.TypeName = req.ProviderTypeName + "_scheduled_task"
 }
 
-func scheduledTaskDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the scheduled task.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func scheduledTaskDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the scheduled task to look up.",
 			Validators:          scheduledTaskNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"cron_expression": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Five-field UTC cron expression that triggers the task.",
@@ -111,7 +103,7 @@ func scheduledTaskDataSourceAttributes(nameRequired bool) map[string]dschema.Att
 func (d *ScheduledTaskDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single scheduled task by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          scheduledTaskDataSourceAttributes(true),
+		Attributes:          scheduledTaskDataSourceAttributes(),
 	}
 }
 

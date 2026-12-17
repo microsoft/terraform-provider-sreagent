@@ -5,6 +5,7 @@ package python_tool
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -64,18 +65,15 @@ func pythonToolResourceSchema() rschema.Schema {
 					validators.NonBlankString(),
 				},
 			},
-			"parameters": rschema.ListNestedAttribute{
+			"parameters": rschema.MapNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Ordered list of input parameters accepted by the Python function. Parameter `name` values must be unique.",
+				MarkdownDescription: "Map of input parameters keyed by parameter name, accepted by the Python function.",
+				Validators: []validator.Map{
+					mapvalidator.KeysAre(validators.NonBlankString()),
+					validators.NonNullMapValues(),
+				},
 				NestedObject: rschema.NestedAttributeObject{
 					Attributes: map[string]rschema.Attribute{
-						"name": rschema.StringAttribute{
-							Required:            true,
-							MarkdownDescription: "Unique parameter name passed to the Python function.",
-							Validators: []validator.String{
-								validators.NonBlankString(),
-							},
-						},
 						"type": rschema.StringAttribute{
 							Optional:            true,
 							Computed:            true,

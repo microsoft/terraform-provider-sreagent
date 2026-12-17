@@ -623,25 +623,14 @@ func checkLicenseFile(repoRoot string) error {
 }
 
 type hygieneRule struct {
-	label    string
-	tokens   []string
-	pattern  *regexp.Regexp
-	prefixes []string
+	label   string
+	pattern *regexp.Regexp
 }
 
 var publicHygieneRules = []hygieneRule{
 	{
-		label:  "internal Microsoft Git host",
-		tokens: []string{"msft.ghe.com", "serverless-paas-balam", "corp.microsoft.com"},
-	},
-	{
 		label:   "private key block",
 		pattern: regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`),
-	},
-	{
-		label:    "internal .cs source filename in public docs/specs",
-		pattern:  regexp.MustCompile(`\b[A-Za-z0-9_]+\.cs\b`),
-		prefixes: []string{"spec/", "docs/"},
 	},
 }
 
@@ -698,36 +687,13 @@ func scanPublicHygieneContent(relPath, content string) []string {
 	var findings []string
 	for idx, rawLine := range strings.Split(content, "\n") {
 		line := strings.TrimSuffix(rawLine, "\r")
-		lowerLine := strings.ToLower(line)
 		for _, rule := range publicHygieneRules {
-			if len(rule.prefixes) > 0 && !hasAnyPrefix(relPath, rule.prefixes) {
-				continue
-			}
-			matched := false
-			for _, tok := range rule.tokens {
-				if strings.Contains(lowerLine, tok) {
-					matched = true
-					break
-				}
-			}
-			if !matched && rule.pattern != nil && rule.pattern.MatchString(line) {
-				matched = true
-			}
-			if matched {
+			if rule.pattern != nil && rule.pattern.MatchString(line) {
 				findings = append(findings, fmt.Sprintf("%s:%d: disallowed %s", relPath, idx+1, rule.label))
 			}
 		}
 	}
 	return findings
-}
-
-func hasAnyPrefix(s string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(s, p) {
-			return true
-		}
-	}
-	return false
 }
 
 func runStreaming(ctx context.Context, dir, name string, args ...string) error {

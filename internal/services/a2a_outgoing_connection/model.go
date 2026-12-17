@@ -23,18 +23,13 @@ type A2AOutgoingConnectionResourceModel struct {
 	ManagedIdentity types.Object `tfsdk:"managed_identity"`
 }
 
-// A2AOutgoingConnectionDataSourceModel maps data.sreagent_a2a_outgoing_connection and list items.
+// A2AOutgoingConnectionDataSourceModel maps data.sreagent_a2a_outgoing_connection.
 type A2AOutgoingConnectionDataSourceModel struct {
 	Name            types.String `tfsdk:"name"`
 	Description     types.String `tfsdk:"description"`
 	AgentCardURL    types.String `tfsdk:"agent_card_url"`
 	Enabled         types.Bool   `tfsdk:"enabled"`
 	ManagedIdentity types.Object `tfsdk:"managed_identity"`
-}
-
-// A2AOutgoingConnectionsListDataSourceModel maps data.sreagent_a2a_outgoing_connections.
-type A2AOutgoingConnectionsListDataSourceModel struct {
-	A2AOutgoingConnections types.List `tfsdk:"a2a_outgoing_connections"`
 }
 
 // ManagedIdentitySelectorModel maps the nested managed_identity object.
@@ -47,18 +42,6 @@ func managedIdentityAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"type":  types.StringType,
 		"value": types.StringType,
-	}
-}
-
-func a2aOutgoingConnectionDataSourceObjectType() types.ObjectType {
-	return types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"name":             types.StringType,
-			"description":      types.StringType,
-			"agent_card_url":   types.StringType,
-			"enabled":          types.BoolType,
-			"managed_identity": types.ObjectType{AttrTypes: managedIdentityAttrTypes()},
-		},
 	}
 }
 

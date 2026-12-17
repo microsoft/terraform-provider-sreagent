@@ -194,10 +194,6 @@ data "sreagent_subagent" "read" {
   name       = sreagent_subagent.test.name
   depends_on = [sreagent_subagent.test]
 }
-
-data "sreagent_subagents" "list" {
-  depends_on = [sreagent_subagent.test]
-}
 `, promptName, nameV1)
 
 	clearOptionalCfg := fmt.Sprintf(`

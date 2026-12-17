@@ -337,10 +337,6 @@ data "sreagent_plugin_installation" "read" {
   name       = sreagent_plugin_installation.test.name
   depends_on = [sreagent_plugin_installation.test]
 }
-
-data "sreagent_plugin_installations" "all" {
-  depends_on = [sreagent_plugin_installation.test]
-}
 `, srv.url())
 
 	replaceCfg := fmt.Sprintf(`
@@ -386,8 +382,6 @@ resource "sreagent_plugin_installation" "test" {
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "mcp_connector_status.configured.0", "conn-a"),
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "mcp_connector_status.configured.1", "conn-b"),
 			resource.TestCheckResourceAttr("data.sreagent_plugin_installation.read", "mcp_connector_status.setup_required", "false"),
-			resource.TestCheckResourceAttr("data.sreagent_plugin_installations.all", "plugin_installations.#", "1"),
-			resource.TestCheckResourceAttr("data.sreagent_plugin_installations.all", "plugin_installations.0.name", "contoso-plugins_plugin-authoring"),
 		},
 		ImportStateID:                        "contoso-plugins_plugin-authoring",
 		ImportStateVerifyIdentifierAttribute: "name",
@@ -535,7 +529,7 @@ resource "sreagent_plugin_installation" "bad" {
 		})
 	})
 
-	t.Run("list data source sorts deterministically and handles standalone installs", func(t *testing.T) {
+	t.Run("data source handles standalone installs", func(t *testing.T) {
 		t.Parallel()
 		srv := newMockInstallationServer(t)
 		srv.seed(client.PluginInstallation{
@@ -566,8 +560,6 @@ provider "sreagent" {
   endpoint = %q
 }
 
-data "sreagent_plugin_installations" "all" {}
-
 data "sreagent_plugin_installation" "standalone" {
   name = "z-standalone"
 }
@@ -579,9 +571,6 @@ data "sreagent_plugin_installation" "standalone" {
 				{
 					Config: cfg,
 					Check: resource.ComposeAggregateTestCheckFunc(
-						resource.TestCheckResourceAttr("data.sreagent_plugin_installations.all", "plugin_installations.#", "2"),
-						resource.TestCheckResourceAttr("data.sreagent_plugin_installations.all", "plugin_installations.0.name", "a-mkt_plug"),
-						resource.TestCheckResourceAttr("data.sreagent_plugin_installations.all", "plugin_installations.1.name", "z-standalone"),
 						resource.TestCheckNoResourceAttr("data.sreagent_plugin_installation.standalone", "marketplace_name"),
 						resource.TestCheckResourceAttr("data.sreagent_plugin_installation.standalone", "plugin_name", "standalone-plug"),
 						resource.TestCheckResourceAttr("data.sreagent_plugin_installation.standalone", "auto_update_ref", "main"),

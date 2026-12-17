@@ -1,7 +1,7 @@
 // Copyright Microsoft Corporation 2026
 // SPDX-License-Identifier: MIT
 
-// Package kusto_tool implements the sreagent_kusto_tool resource and Kusto tool data sources.
+// Package kusto_tool implements the sreagent_kusto_tool resource and data source.
 package kusto_tool
 
 import (
@@ -34,76 +34,60 @@ func (d *KustoToolDataSource) Metadata(_ context.Context, req datasource.Metadat
 	resp.TypeName = req.ProviderTypeName + "_kusto_tool"
 }
 
-func kustoToolDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the Kusto tool.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
-			Required:            true,
-			MarkdownDescription: "Unique name of the Kusto tool to look up.",
-			Validators:          kustoToolNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
-		"description": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Optional human-readable description of the Kusto tool.",
-		},
-		"connector": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Optional name of the Kusto data connector configured on the SRE Agent instance.",
-		},
-		"cluster_uri": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Optional direct Azure Data Explorer cluster URI.",
-		},
-		"database": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Target Azure Data Explorer database name.",
-		},
-		"query": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "KQL query string with optional `{parameter}` placeholders.",
-		},
-		"parameters": dschema.ListNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Ordered list of input parameters substituted into `query`.",
-			NestedObject: dschema.NestedAttributeObject{
-				Attributes: map[string]dschema.Attribute{
-					"name": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Parameter name matching a placeholder in `query`.",
-					},
-					"type": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "JSON Schema parameter type.",
-					},
-					"description": dschema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Optional human-readable description of the parameter.",
-					},
-					"required": dschema.BoolAttribute{
-						Computed:            true,
-						MarkdownDescription: "Whether the parameter is required when invoking the tool.",
-					},
-				},
-			},
-		},
-		"tool_mode": dschema.StringAttribute{
-			Computed:            true,
-			MarkdownDescription: "Invocation approval mode (`Auto` or `Manual`).",
-		},
-	}
-}
-
 func (d *KustoToolDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single custom Kusto query tool (`KustoTool`) by name from the configured Azure SRE Agent data-plane instance. Returns a type-mismatch error if the named tool is not a `KustoTool`.",
-		Attributes:          kustoToolDataSourceAttributes(true),
+		Attributes: map[string]dschema.Attribute{
+			"name": dschema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Unique name of the Kusto tool to look up.",
+				Validators:          kustoToolNameValidators(),
+			},
+			"description": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Optional human-readable description of the Kusto tool.",
+			},
+			"connector": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Optional name of the Kusto data connector configured on the SRE Agent instance.",
+			},
+			"cluster_uri": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Optional direct Azure Data Explorer cluster URI.",
+			},
+			"database": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Target Azure Data Explorer database name.",
+			},
+			"query": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "KQL query string with optional `{parameter}` placeholders.",
+			},
+			"parameters": dschema.MapNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Map of input parameters keyed by parameter name, substituted into `query`.",
+				NestedObject: dschema.NestedAttributeObject{
+					Attributes: map[string]dschema.Attribute{
+						"type": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "JSON Schema parameter type.",
+						},
+						"description": dschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Optional human-readable description of the parameter.",
+						},
+						"required": dschema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Whether the parameter is required when invoking the tool.",
+						},
+					},
+				},
+			},
+			"tool_mode": dschema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Invocation approval mode (`Auto` or `Manual`).",
+			},
+		},
 	}
 }
 

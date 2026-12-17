@@ -846,8 +846,6 @@ func TestUnit_HookDataSources(t *testing.T) {
 data "sreagent_hook" "one" {
   name = "alpha-hook"
 }
-
-data "sreagent_hooks" "all" {}
 `
 
 	missingCfg := providerBlock(srv.url()) + `
@@ -874,11 +872,6 @@ data "sreagent_hook" "missing" {
 					resource.TestCheckResourceAttr("data.sreagent_hook.one", "sources.#", "2"),
 					resource.TestCheckTypeSetElemAttr("data.sreagent_hook.one", "sources.*", "Incident"),
 					resource.TestCheckTypeSetElemAttr("data.sreagent_hook.one", "sources.*", "Portal"),
-					// sreagent_hooks returns deterministically sorted list by name.
-					resource.TestCheckResourceAttr("data.sreagent_hooks.all", "hooks.#", "2"),
-					resource.TestCheckResourceAttr("data.sreagent_hooks.all", "hooks.0.name", "alpha-hook"),
-					resource.TestCheckResourceAttr("data.sreagent_hooks.all", "hooks.1.name", "zeta-hook"),
-					resource.TestCheckResourceAttr("data.sreagent_hooks.all", "hooks.1.max_rejections", "2"),
 				),
 			},
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Hook Not Found`)),

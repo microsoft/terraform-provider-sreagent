@@ -35,21 +35,13 @@ func (d *RepositoryDataSource) Metadata(_ context.Context, req datasource.Metada
 	resp.TypeName = req.ProviderTypeName + "_repository"
 }
 
-func repositoryDataSourceAttributes(nameRequired bool) map[string]dschema.Attribute {
-	nameAttr := dschema.StringAttribute{
-		Computed:            true,
-		MarkdownDescription: "Unique name of the repository.",
-	}
-	if nameRequired {
-		nameAttr = dschema.StringAttribute{
+func repositoryDataSourceAttributes() map[string]dschema.Attribute {
+	return map[string]dschema.Attribute{
+		"name": dschema.StringAttribute{
 			Required:            true,
 			MarkdownDescription: "Unique name of the repository to look up.",
 			Validators:          repositoryNameValidators(),
-		}
-	}
-
-	return map[string]dschema.Attribute{
-		"name": nameAttr,
+		},
 		"url": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Canonical HTTPS clone URL of the Git repository.",
@@ -101,7 +93,7 @@ func repositoryDataSourceAttributes(nameRequired bool) map[string]dschema.Attrib
 func (d *RepositoryDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dschema.Schema{
 		MarkdownDescription: "Reads a single connected Git code repository by name from the configured Azure SRE Agent data-plane instance.",
-		Attributes:          repositoryDataSourceAttributes(true),
+		Attributes:          repositoryDataSourceAttributes(),
 	}
 }
 

@@ -1,10 +1,8 @@
 # Resource Contract Specification: `sreagent_github_auth`
 
 `sreagent_github_auth` manages a GitHub authentication credential on an Azure
-SRE Agent data-plane instance. Companion data sources are
-`data.sreagent_github_auth` (single lookup by `name`) and
-`data.sreagent_github_auths` (sorted list of all GitHub authentication
-configurations).
+SRE Agent data-plane instance. Its companion data source is
+`data.sreagent_github_auth` (single lookup by `name`).
 
 Shared transport, pre-flight GET, unmodeled-key preservation, HTML/404 guards,
 import validation, external-ownership protection, and retry rules are defined
@@ -16,7 +14,7 @@ in [README.md](README.md).
   `github.com` only) and `GitHubApp` (bring-your-own GitHub App using an Azure
   Key Vault RSA signing key URI, supported on `github.com` and
   `<tenant>.ghe.com`). Interactive browser OAuth (`OAuth`) is readable through
-  the data sources but is not writable via `PUT`.
+  the data source but is not writable via `PUT`.
 - **Write-only PAT handling (Terraform 1.11+):** `pat_wo` sets `WriteOnly: true`
   so Terraform never writes the token into plan or state artifacts. `pat_wo` is
   read exclusively from `req.Config`, never from `req.Plan` or `req.State`, and
@@ -94,17 +92,15 @@ Bring-your-own GitHub App authentication:
 
 Volatile server health fields (`isHealthy`, `lastError`, `lastCheckedAt`) are
 excluded from the managed resource schema to prevent background health checks
-from causing plan drift, and are surfaced on the read-only data sources.
+from causing plan drift, and are surfaced on the read-only data source.
 
-## Data Source Schemas
+## Data Source Schema
 
 - **`data.sreagent_github_auth`:** `name` (Required), Computed attributes
   covering all non-write-only resource attributes (`auth_type`, `client_id`,
   `private_key_secret_uri`, `key_vault_managed_identity_id`, `scope`,
   `expires_on`) plus read-only health attributes (`is_healthy`, `last_error`,
   `last_checked_at`). Never exposes `pat_wo` or `pat_wo_version`.
-- **`data.sreagent_github_auths`:** Computed `github_auths` list sorted by
-  `name` using the same item attributes.
 
 ## Observed Server Behavior (Verified 2026-12-15)
 

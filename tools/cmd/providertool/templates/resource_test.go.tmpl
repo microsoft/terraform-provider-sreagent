@@ -123,10 +123,6 @@ data "sreagent_{{.Snake}}" "read" {
   name       = sreagent_{{.Snake}}.test.name
   depends_on = [sreagent_{{.Snake}}.test]
 }
-
-data "sreagent_{{.PluralSnake}}" "all" {
-  depends_on = [sreagent_{{.Snake}}.test]
-}
 `
 	replaceCfg := providertest.ProviderBlock(srv.server.URL) + `
 resource "sreagent_{{.Snake}}" "test" {
@@ -148,7 +144,6 @@ resource "sreagent_{{.Snake}}" "test" {
 			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "name", "example-{{.Kebab}}"),
 			resource.TestCheckResourceAttr("sreagent_{{.Snake}}.test", "description", "Updated {{.Noun}} description."),
 			resource.TestCheckResourceAttr("data.sreagent_{{.Snake}}.read", "name", "example-{{.Kebab}}"),
-			resource.TestCheckResourceAttr("data.sreagent_{{.PluralSnake}}.all", "{{.PluralSnake}}.#", "1"),
 		},
 		ImportStateID:                        "example-{{.Kebab}}",
 		ImportStateVerifyIdentifierAttribute: "name",
