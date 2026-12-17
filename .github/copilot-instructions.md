@@ -59,11 +59,12 @@ Pass `-fix` to format Go and Terraform files and accept regenerated docs. Pass
 updates. `make check` calls the same command, and CI runs
 `go run -C tools ./cmd/providertool check -race` plus `goreleaser check`,
 `govulncheck` on both modules, `dependency-review-action`, and `zizmor`. The
-gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection, public
-hygiene, documentation style, `go.mod` tidiness (root and `tools/`), `go build`,
-`go vet`, and `golangci-lint` (root and `tools/`, including `depguard`). It
-also runs unit and conformance tests, `terraform fmt`, `tfplugindocs` drift
-checks, and `terraform validate` across `examples/`.
+gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection,
+`.goreleaser.yml` checksum filtering, public hygiene, documentation style,
+`go.mod` tidiness (root and `tools/`), `go build`, `go vet`, and
+`golangci-lint` (root and `tools/`, including `depguard`). It also runs unit
+and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
+`terraform validate` across `examples/`.
 
 To install optional repo-local Git `pre-push` hooks (fast format, license,
 hygiene, tidy, vet, and `govulncheck` checks before pushing), run

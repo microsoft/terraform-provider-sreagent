@@ -40,6 +40,11 @@ func TestExecutePostToolHook(t *testing.T) {
 			wantText: "full commit SHA",
 		},
 		{
+			name:     "goreleaser edit nudges checksum verification",
+			payload:  `{"toolName":"edit","toolArgs":{"path":".goreleaser.yml"}}`,
+			wantText: "checksum.ids",
+		},
+		{
 			name:     "ordinary go file produces empty output",
 			payload:  `{"toolName":"edit","toolArgs":{"path":"internal/services/skill/resource.go"}}`,
 			wantText: "",
@@ -93,13 +98,16 @@ func TestExecutePreToolHook_DeniesPushWithDocsDriftOrBadLicense(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "LICENSE"), []byte("Custom Title\n\nMIT License\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(tmp, ".goreleaser.yml"), []byte("archives:\n  - formats: [zip]\nchecksum:\n  algorithm: sha256\nsboms:\n  - id: archive\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(tmp, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "docs", "index.md"), []byte("# Docs\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runGit("add", "LICENSE", "docs/index.md")
+	runGit("add", "LICENSE", ".goreleaser.yml", "docs/index.md")
 	runGit("commit", "-q", "-m", "initial")
 
 	// Introduce uncommitted docs drift.
@@ -132,7 +140,9 @@ func TestExecutePreToolHook_DeniesPushWithDocsDriftOrBadLicense(t *testing.T) {
 	if denied.PermissionDecision != "deny" {
 		t.Fatalf("permissionDecision = %q, want deny", denied.PermissionDecision)
 	}
-	if !strings.Contains(denied.PermissionDecisionReason, "docs/") || !strings.Contains(denied.PermissionDecisionReason, "MIT License") {
-		t.Fatalf("reason = %q, want docs/ and MIT License findings", denied.PermissionDecisionReason)
+	if !strings.Contains(denied.PermissionDecisionReason, "docs/") ||
+		!strings.Contains(denied.PermissionDecisionReason, "MIT License") ||
+		!strings.Contains(denied.PermissionDecisionReason, "checksum.ids") {
+		t.Fatalf("reason = %q, want docs/, MIT License, and checksum.ids findings", denied.PermissionDecisionReason)
 	}
 }

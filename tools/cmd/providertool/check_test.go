@@ -157,3 +157,85 @@ func TestScanPublicHygieneContent(t *testing.T) {
 		t.Fatalf("expected 1 finding for private key block, got %v", got)
 	}
 }
+
+func TestValidateGoReleaserChecksumConfig(t *testing.T) {
+	t.Parallel()
+
+	t.Run("accepts explicit archive id filtering when sboms are enabled", func(t *testing.T) {
+		t.Parallel()
+		cfg := strings.Join([]string{
+			"archives:",
+			"  - id: provider",
+			"    formats: [zip]",
+			"checksum:",
+			"  ids:",
+			"    - provider",
+			"sboms:",
+			"  - id: archive",
+			"    artifacts: archive",
+		}, "\n")
+		if err := validateGoReleaserChecksumConfig(cfg); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("rejects sboms without checksum.ids", func(t *testing.T) {
+		t.Parallel()
+		cfg := strings.Join([]string{
+			"archives:",
+			"  - formats: [zip]",
+			"checksum:",
+			"  algorithm: sha256",
+			"sboms:",
+			"  - id: archive",
+			"    artifacts: archive",
+		}, "\n")
+		if err := validateGoReleaserChecksumConfig(cfg); err == nil {
+			t.Fatal("expected error when sboms are configured without checksum.ids")
+		}
+	})
+
+	t.Run("rejects checksum.ids referencing an sbom id", func(t *testing.T) {
+		t.Parallel()
+		cfg := strings.Join([]string{
+			"archives:",
+			"  - id: provider",
+			"checksum:",
+			"  ids: [provider, archive]",
+			"sboms:",
+			"  - id: archive",
+		}, "\n")
+		if err := validateGoReleaserChecksumConfig(cfg); err == nil {
+			t.Fatal("expected error when checksum.ids includes an sbom id")
+		}
+	})
+
+	t.Run("rejects implicit default sbom id collision", func(t *testing.T) {
+		t.Parallel()
+		cfg := strings.Join([]string{
+			"archives:",
+			"    - id: default",
+			"checksum:",
+			"    ids:",
+			"        - default",
+			"sboms:",
+			"    - artifacts: archive",
+		}, "\n")
+		if err := validateGoReleaserChecksumConfig(cfg); err == nil {
+			t.Fatal("expected error when checksum.ids matches implicit default sbom id")
+		}
+	})
+
+	t.Run("allows config without sboms", func(t *testing.T) {
+		t.Parallel()
+		cfg := strings.Join([]string{
+			"archives:",
+			"  - formats: [zip]",
+			"checksum:",
+			"  algorithm: sha256",
+		}, "\n")
+		if err := validateGoReleaserChecksumConfig(cfg); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+}

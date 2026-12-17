@@ -97,6 +97,11 @@ func executePreToolHook(
 		blockers = append(blockers, err.Error())
 	}
 
+	// Block GoReleaser checksum regressions that include SBOMs in *_SHA256SUMS.
+	if err := checkGoReleaserChecksumConfig(repoRoot); err != nil {
+		blockers = append(blockers, err.Error())
+	}
+
 	// If go.mod or tools/go.mod is modified in the working tree, run tidy and govulncheck.
 	if changed, err := gitChangedFiles(hookCtx, repoRoot); err == nil {
 		for _, rel := range changed {
@@ -169,6 +174,8 @@ func postEditNudge(normRelPath string) string {
 		return "Example or doc template changed. Run 'go run -C tools ./cmd/providertool check -fix' to keep docs/ and Terraform formatting in sync."
 	case p == "LICENSE":
 		return "LICENSE changed. Keep 'MIT License' on the first line so GitHub and the Terraform Registry detect MIT."
+	case p == ".goreleaser.yml":
+		return ".goreleaser.yml changed. Run 'goreleaser check' and 'go run -C tools ./cmd/providertool check' to verify checksum.ids excludes *.sbom.json from *_SHA256SUMS."
 	default:
 		return ""
 	}
@@ -315,6 +322,10 @@ func runPrePushCmd(ctx context.Context, _ []string) error {
 		{
 			name: "Checking LICENSE file",
 			fn:   func() error { return checkLicenseFile(repoRoot) },
+		},
+		{
+			name: "Checking .goreleaser.yml checksum artifact filtering",
+			fn:   func() error { return checkGoReleaserChecksumConfig(repoRoot) },
 		},
 		{
 			name: "Checking public repository hygiene",
