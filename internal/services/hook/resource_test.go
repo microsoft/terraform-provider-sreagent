@@ -381,7 +381,6 @@ resource "sreagent_hook" "bash_script" {
 					resource.TestCheckResourceAttr("sreagent_hook.bash_script", "script", "#!/bin/bash\necho '{\"decision\":\"allow\"}'"),
 				),
 			},
-			contract.EmptyPlanStep(cfg),
 		},
 	})
 }

@@ -115,11 +115,14 @@ func checkDataSourceAttributes(t *testing.T, owner string, attrs map[string]dsch
 	}
 }
 
-// writeOnlyOmittedFromDataSources lists nested secret-bearing resource attributes that the
-// server intentionally omits from GET responses for security and therefore cannot appear on
-// read-only data sources.
+// writeOnlyOmittedFromDataSources lists resource attributes that the server never returns from
+// GET responses (secret-bearing credentials, uploaded file content, and hashes derived from that
+// content) and therefore cannot appear on read-only data sources.
 var writeOnlyOmittedFromDataSources = map[string]bool{
-	"sreagent_repository.feed_credentials": true,
+	"sreagent_repository.feed_credentials":   true,
+	"sreagent_knowledge_file.content":        true,
+	"sreagent_knowledge_file.content_base64": true,
+	"sreagent_knowledge_file.content_sha256": true,
 }
 
 func isWriteOnlyResourceAttribute(typeName, attrName string, attr rschema.Attribute) bool {

@@ -830,7 +830,6 @@ resource "sreagent_repository" "ado" {
 					resource.TestCheckResourceAttr("sreagent_repository.ado", "type", "AzureDevOps"),
 				),
 			},
-			contract.EmptyPlanStep(cfg),
 		},
 	})
 }
@@ -1026,7 +1025,8 @@ resource "sreagent_repository" "svc" {
 		ProtoV6ProviderFactories: mockProviderFactories(),
 		Steps: []resource.TestStep{
 			// Create with NuGet feed: server omits feedCredentials on GET, yet Terraform state preserves
-			// non-secret metadata and keeps pat_wo strictly null.
+			// non-secret metadata and keeps pat_wo strictly null. The step's post-apply refresh plan must be
+			// empty, which proves Read preserves that metadata.
 			{
 				Config: createCfg,
 				ConfigStateChecks: []statecheck.StateCheck{
@@ -1051,8 +1051,6 @@ resource "sreagent_repository" "svc" {
 					},
 				),
 			},
-			// Refresh / empty re-plan proves Read preserves non-secret metadata despite server omitting feedCredentials!
-			contract.EmptyPlanStep(createCfg),
 			// Metadata-only Update omits feedCredentials on PUT and preserves stored feed PAT on server.
 			{
 				Config: metaUpdateCfg,
@@ -1108,7 +1106,6 @@ resource "sreagent_repository" "svc" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(addAndRotateCfg),
 			// Clear feed_credentials: sends explicit feedCredentials=[].
 			{
 				Config: clearFeedsCfg,
@@ -1135,7 +1132,6 @@ resource "sreagent_repository" "svc" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(clearFeedsCfg),
 		},
 	})
 }

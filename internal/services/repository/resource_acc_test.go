@@ -309,7 +309,6 @@ resource "sreagent_repository" "test" {
 					assertNoRepoSecretInState(feedPatV1, feedPatV2),
 				),
 			},
-			contract.EmptyPlanStep(cfgV1),
 			{
 				Config: cfgMetaUpdate,
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -335,7 +334,6 @@ resource "sreagent_repository" "test" {
 					assertNoRepoSecretInState(feedPatV1, feedPatV2),
 				),
 			},
-			contract.EmptyPlanStep(cfgClear),
 		},
 	})
 }

@@ -19,22 +19,23 @@ resource "sreagent_subagent" "incident_investigator" {
   instructions        = "Inspect API gateway metrics, container logs, and recent deployments."
 }
 
+# incident_platform must match the incident management platform configured on
+# the agent (PagerDuty, ServiceNow, or AzMonitor). A mismatch fails with HTTP 400.
 resource "sreagent_response_plan" "sev1_api_alerts" {
-  name                              = "sev1-api-alerts"
-  display_name                      = "Sev1 API Alerts"
-  incident_platform                 = "AzMonitor"
-  handling_agent                    = sreagent_subagent.incident_investigator.name
-  agent_mode                        = "review"
-  enabled                           = true
-  priorities                        = ["Sev0", "Sev1"]
-  title_contains                    = "api-gateway"
-  title_not_contains                = ["synthetic", "canary"]
-  impacted_service                  = "checkout-api"
-  target_resource_type              = "Microsoft.App/containerApps"
-  merge_enabled                     = true
-  merge_window_hours                = 3
-  max_investigation_attempts        = 3
-  investigation_start_delay_seconds = 60
+  name                       = "sev1-api-alerts"
+  display_name               = "Sev1 API Alerts"
+  incident_platform          = "AzMonitor"
+  handling_agent             = sreagent_subagent.incident_investigator.name
+  agent_mode                 = "review"
+  enabled                    = true
+  priorities                 = ["Sev0", "Sev1"]
+  title_contains             = "api-gateway"
+  title_not_contains         = ["synthetic", "canary"]
+  impacted_service           = "checkout-api"
+  target_resource_type       = "Microsoft.App/containerApps"
+  merge_enabled              = true
+  merge_window_hours         = 3
+  max_investigation_attempts = 3
 }
 
 resource "sreagent_response_plan" "pagerduty_triage" {
@@ -55,7 +56,7 @@ resource "sreagent_response_plan" "pagerduty_triage" {
 ### Required
 
 - `handling_agent` (String) Name of the existing subagent (`sreagent_subagent.name`) that handles matched incidents, or `meta_agent` for the main agent.
-- `incident_platform` (String) Incident platform matched by this response plan (for example `AzMonitor`, `PagerDuty`, or `ServiceNow`). Must match the incident management platform configured on the SRE Agent.
+- `incident_platform` (String) Incident platform matched by this response plan (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). Must match the incident management platform configured on the SRE Agent. The data plane rejects a mismatched platform with HTTP 400.
 - `name` (String) Unique response plan identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Response plan names are matched case-sensitively on the data plane. Changing this forces a new response plan to be created.
 
 ### Optional
@@ -66,7 +67,6 @@ resource "sreagent_response_plan" "pagerduty_triage" {
 - `enabled` (Boolean) Whether this response plan is enabled (`properties.isEnabled`). Defaults to `true`.
 - `impacted_service` (String) Optional owning or impacted service filter.
 - `incident_types` (Set of String) Unordered set of incident types to match (for example `Incident` or `Alert`).
-- `investigation_start_delay_seconds` (Number) Number of seconds to wait before starting an automated investigation (must be `0` or greater). Defaults to `0`.
 - `max_investigation_attempts` (Number) Maximum number of automated investigation attempts per matched incident (must be at least `1`). Defaults to `3`.
 - `merge_enabled` (Boolean) Whether related incidents are merged into a single investigation thread. Defaults to `true`.
 - `merge_window_hours` (Number) Number of hours within which related incidents are merged (must be at least `1`). Defaults to `3`.

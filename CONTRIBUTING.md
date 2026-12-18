@@ -33,4 +33,8 @@ additional questions or comments.
    - Pass `-fix` to format Go/Terraform files and accept regenerated docs.
    - Pass `-deps` to run `govulncheck` (root and `tools/`) and check direct
      module updates.
+   - Pass `-quick` while iterating for a faster subset that skips Terraform
+     CLI-driven service tests, docs, and example validation.
+   - Pass `-nocache` to bypass the Go test cache, or `-p N` to change how many
+     test packages run at once (default 4).
 6. Ensure `git diff docs/` is clean after running doc generation.

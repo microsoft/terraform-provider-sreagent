@@ -10,6 +10,12 @@ applyTo: ".github/workflows/**"
   the specific job that requires them.
 - Pass `persist-credentials: false` to every `actions/checkout` step.
 - Set `cache: false` on `actions/setup-go` in release and artifact jobs to
-  prevent cache poisoning (enforced by `zizmor`).
+  prevent cache poisoning (enforced by `zizmor`). Non-publishing jobs, such as
+  the `test.yml` check job, may keep the default Go cache. `zizmor` treats any
+  job that uses a publisher action (for example `goreleaser/goreleaser-action`,
+  even with `args: check`) as publishing, so run those steps in a separate job
+  with `cache: false`.
+- Pass `-nocache` to `providertool check` in CI so a restored Go build cache
+  never replays cached test results.
 - Pin installed Go CLI tools (such as `govulncheck@v1.11.0`) to an explicit
   version tag instead of `@latest`, and cover both root and `tools/`.

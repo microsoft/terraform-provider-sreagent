@@ -150,11 +150,39 @@ func TestCheckLicenseFile(t *testing.T) {
 func TestScanPublicHygieneContent(t *testing.T) {
 	t.Parallel()
 
-	if got := scanPublicHygieneContent("README.md", "Public docs for registry.terraform.io/microsoft/sreagent\n"); len(got) != 0 {
+	if got := scanPublicHygieneContent("README.md", "Public docs for registry.terraform.io/microsoft/sreagent\n", publicHygieneRules); len(got) != 0 {
 		t.Fatalf("expected 0 findings on clean content, got %v", got)
 	}
-	if got := scanPublicHygieneContent("README.md", "-----BEGIN RSA PRIVATE KEY-----\n"); len(got) != 1 {
+	if got := scanPublicHygieneContent("README.md", "-----BEGIN RSA PRIVATE KEY-----\n", publicHygieneRules); len(got) != 1 {
 		t.Fatalf("expected 1 finding for private key block, got %v", got)
+	}
+}
+
+func TestPrivateDenylistRules(t *testing.T) {
+	t.Parallel()
+
+	rules := privateDenylistRules([]string{"# comment", "", " Zqterm \r", "zqterm", "other.term"})
+	if len(rules) != 2 {
+		t.Fatalf("expected 2 deduplicated rules, got %d", len(rules))
+	}
+	for _, line := range []string{"Route ZQTERM incidents.\n", "type = \"zqterm\"\n", "see other.term here\n"} {
+		got := scanPublicHygieneContent("README.md", line, rules)
+		if len(got) != 1 {
+			t.Fatalf("expected 1 finding for %q, got %v", line, got)
+		}
+		if strings.Contains(strings.ToLower(got[0]), "zqterm") || strings.Contains(got[0], "other.term") {
+			t.Fatalf("finding must not echo the private term: %q", got[0])
+		}
+	}
+	if got := scanPublicHygieneContent("README.md", "\"zqtermFilterSettings\": null\nanother_term\n", rules); len(got) != 0 {
+		t.Fatalf("expected no findings for longer identifiers, got %v", got)
+	}
+}
+
+func TestLoadPrivateDenylistRules_Env(t *testing.T) {
+	t.Setenv(privateDenylistEnv, "zqterm, second-term\nthird")
+	if got := loadPrivateDenylistRules(t.TempDir()); len(got) != 3 {
+		t.Fatalf("expected 3 rules from env, got %d", len(got))
 	}
 }
 

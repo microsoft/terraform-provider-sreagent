@@ -162,12 +162,10 @@ data "sreagent_a2a_outgoing_connection" "single" {
 					resource.TestCheckResourceAttr("sreagent_a2a_outgoing_connection.test", "enabled", "true"),
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_a2a_outgoing_connection.test", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_a2a_outgoing_connection.test", "enabled", "false"),
 				resource.TestCheckResourceAttr("data.sreagent_a2a_outgoing_connection.single", "name", name),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			{
 				ResourceName:                         "sreagent_a2a_outgoing_connection.test",
 				ImportState:                          true,

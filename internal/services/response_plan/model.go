@@ -15,54 +15,52 @@ import (
 
 // ResponsePlanResourceModel maps the sreagent_response_plan resource schema.
 type ResponsePlanResourceModel struct {
-	Name                           types.String `tfsdk:"name"`
-	DisplayName                    types.String `tfsdk:"display_name"`
-	IncidentPlatform               types.String `tfsdk:"incident_platform"`
-	HandlingAgent                  types.String `tfsdk:"handling_agent"`
-	AgentMode                      types.String `tfsdk:"agent_mode"`
-	Enabled                        types.Bool   `tfsdk:"enabled"`
-	Priorities                     types.Set    `tfsdk:"priorities"`
-	TitleContains                  types.String `tfsdk:"title_contains"`
-	TitleContainsAll               types.Set    `tfsdk:"title_contains_all"`
-	TitleContainsAny               types.Set    `tfsdk:"title_contains_any"`
-	TitleNotContains               types.Set    `tfsdk:"title_not_contains"`
-	IncidentTypes                  types.Set    `tfsdk:"incident_types"`
-	ImpactedService                types.String `tfsdk:"impacted_service"`
-	OwningTeamIDs                  types.Set    `tfsdk:"owning_team_ids"`
-	AlertID                        types.String `tfsdk:"alert_id"`
-	TargetResourceType             types.String `tfsdk:"target_resource_type"`
-	TargetResource                 types.String `tfsdk:"target_resource"`
-	MergeEnabled                   types.Bool   `tfsdk:"merge_enabled"`
-	MergeWindowHours               types.Int64  `tfsdk:"merge_window_hours"`
-	MaxInvestigationAttempts       types.Int64  `tfsdk:"max_investigation_attempts"`
-	InvestigationStartDelaySeconds types.Int64  `tfsdk:"investigation_start_delay_seconds"`
-	CreatedAt                      types.String `tfsdk:"created_at"`
+	Name                     types.String `tfsdk:"name"`
+	DisplayName              types.String `tfsdk:"display_name"`
+	IncidentPlatform         types.String `tfsdk:"incident_platform"`
+	HandlingAgent            types.String `tfsdk:"handling_agent"`
+	AgentMode                types.String `tfsdk:"agent_mode"`
+	Enabled                  types.Bool   `tfsdk:"enabled"`
+	Priorities               types.Set    `tfsdk:"priorities"`
+	TitleContains            types.String `tfsdk:"title_contains"`
+	TitleContainsAll         types.Set    `tfsdk:"title_contains_all"`
+	TitleContainsAny         types.Set    `tfsdk:"title_contains_any"`
+	TitleNotContains         types.Set    `tfsdk:"title_not_contains"`
+	IncidentTypes            types.Set    `tfsdk:"incident_types"`
+	ImpactedService          types.String `tfsdk:"impacted_service"`
+	OwningTeamIDs            types.Set    `tfsdk:"owning_team_ids"`
+	AlertID                  types.String `tfsdk:"alert_id"`
+	TargetResourceType       types.String `tfsdk:"target_resource_type"`
+	TargetResource           types.String `tfsdk:"target_resource"`
+	MergeEnabled             types.Bool   `tfsdk:"merge_enabled"`
+	MergeWindowHours         types.Int64  `tfsdk:"merge_window_hours"`
+	MaxInvestigationAttempts types.Int64  `tfsdk:"max_investigation_attempts"`
+	CreatedAt                types.String `tfsdk:"created_at"`
 }
 
 // ResponsePlanDataSourceModel maps sreagent_response_plan.
 type ResponsePlanDataSourceModel struct {
-	Name                           types.String `tfsdk:"name"`
-	DisplayName                    types.String `tfsdk:"display_name"`
-	IncidentPlatform               types.String `tfsdk:"incident_platform"`
-	HandlingAgent                  types.String `tfsdk:"handling_agent"`
-	AgentMode                      types.String `tfsdk:"agent_mode"`
-	Enabled                        types.Bool   `tfsdk:"enabled"`
-	Priorities                     types.Set    `tfsdk:"priorities"`
-	TitleContains                  types.String `tfsdk:"title_contains"`
-	TitleContainsAll               types.Set    `tfsdk:"title_contains_all"`
-	TitleContainsAny               types.Set    `tfsdk:"title_contains_any"`
-	TitleNotContains               types.Set    `tfsdk:"title_not_contains"`
-	IncidentTypes                  types.Set    `tfsdk:"incident_types"`
-	ImpactedService                types.String `tfsdk:"impacted_service"`
-	OwningTeamIDs                  types.Set    `tfsdk:"owning_team_ids"`
-	AlertID                        types.String `tfsdk:"alert_id"`
-	TargetResourceType             types.String `tfsdk:"target_resource_type"`
-	TargetResource                 types.String `tfsdk:"target_resource"`
-	MergeEnabled                   types.Bool   `tfsdk:"merge_enabled"`
-	MergeWindowHours               types.Int64  `tfsdk:"merge_window_hours"`
-	MaxInvestigationAttempts       types.Int64  `tfsdk:"max_investigation_attempts"`
-	InvestigationStartDelaySeconds types.Int64  `tfsdk:"investigation_start_delay_seconds"`
-	CreatedAt                      types.String `tfsdk:"created_at"`
+	Name                     types.String `tfsdk:"name"`
+	DisplayName              types.String `tfsdk:"display_name"`
+	IncidentPlatform         types.String `tfsdk:"incident_platform"`
+	HandlingAgent            types.String `tfsdk:"handling_agent"`
+	AgentMode                types.String `tfsdk:"agent_mode"`
+	Enabled                  types.Bool   `tfsdk:"enabled"`
+	Priorities               types.Set    `tfsdk:"priorities"`
+	TitleContains            types.String `tfsdk:"title_contains"`
+	TitleContainsAll         types.Set    `tfsdk:"title_contains_all"`
+	TitleContainsAny         types.Set    `tfsdk:"title_contains_any"`
+	TitleNotContains         types.Set    `tfsdk:"title_not_contains"`
+	IncidentTypes            types.Set    `tfsdk:"incident_types"`
+	ImpactedService          types.String `tfsdk:"impacted_service"`
+	OwningTeamIDs            types.Set    `tfsdk:"owning_team_ids"`
+	AlertID                  types.String `tfsdk:"alert_id"`
+	TargetResourceType       types.String `tfsdk:"target_resource_type"`
+	TargetResource           types.String `tfsdk:"target_resource"`
+	MergeEnabled             types.Bool   `tfsdk:"merge_enabled"`
+	MergeWindowHours         types.Int64  `tfsdk:"merge_window_hours"`
+	MaxInvestigationAttempts types.Int64  `tfsdk:"max_investigation_attempts"`
+	CreatedAt                types.String `tfsdk:"created_at"`
 }
 
 // toAPIProperties converts a Terraform resource plan into a data-plane ResponsePlanProperties payload.
@@ -131,7 +129,6 @@ func toAPIProperties(ctx context.Context, plan ResponsePlanResourceModel) (clien
 		MergeEnabled:                      tfconv.OptionalBoolPtr(plan.MergeEnabled),
 		MergeWindowHours:                  tfconv.OptionalInt64Ptr(plan.MergeWindowHours),
 		MaxAutomatedInvestigationAttempts: tfconv.OptionalInt64Ptr(plan.MaxInvestigationAttempts),
-		InvestigationStartDelaySeconds:    tfconv.OptionalInt64Ptr(plan.InvestigationStartDelaySeconds),
 	}, diags
 }
 
@@ -191,28 +188,27 @@ func fromAPIEnvelope(ctx context.Context, env *client.ResponsePlanEnvelope, prio
 	}
 
 	return ResponsePlanResourceModel{
-		Name:                           types.StringValue(env.Name),
-		DisplayName:                    tfconv.NormalizeStringValue(env.Properties.Name),
-		IncidentPlatform:               types.StringValue(env.Properties.IncidentPlatform),
-		HandlingAgent:                  types.StringValue(resolveHandlingAgent(env.Properties)),
-		AgentMode:                      tfconv.NormalizeStringValue(env.Properties.AgentMode),
-		Enabled:                        types.BoolPointerValue(env.Properties.IsEnabled),
-		Priorities:                     priorities,
-		TitleContains:                  tfconv.NormalizeOptionalString(env.Properties.TitleContains),
-		TitleContainsAll:               titleContainsAll,
-		TitleContainsAny:               titleContainsAny,
-		TitleNotContains:               titleNotContains,
-		IncidentTypes:                  incidentTypes,
-		ImpactedService:                tfconv.NormalizeOptionalString(env.Properties.ImpactedService),
-		OwningTeamIDs:                  owningTeamIDs,
-		AlertID:                        tfconv.NormalizeOptionalString(env.Properties.AlertID),
-		TargetResourceType:             targetResourceType,
-		TargetResource:                 targetResource,
-		MergeEnabled:                   types.BoolPointerValue(env.Properties.MergeEnabled),
-		MergeWindowHours:               types.Int64PointerValue(env.Properties.MergeWindowHours),
-		MaxInvestigationAttempts:       types.Int64PointerValue(env.Properties.MaxAutomatedInvestigationAttempts),
-		InvestigationStartDelaySeconds: types.Int64PointerValue(env.Properties.InvestigationStartDelaySeconds),
-		CreatedAt:                      tfconv.NormalizeStringValue(env.Properties.CreatedAt),
+		Name:                     types.StringValue(env.Name),
+		DisplayName:              tfconv.NormalizeStringValue(env.Properties.Name),
+		IncidentPlatform:         types.StringValue(env.Properties.IncidentPlatform),
+		HandlingAgent:            types.StringValue(resolveHandlingAgent(env.Properties)),
+		AgentMode:                tfconv.NormalizeStringValue(env.Properties.AgentMode),
+		Enabled:                  types.BoolPointerValue(env.Properties.IsEnabled),
+		Priorities:               priorities,
+		TitleContains:            tfconv.NormalizeOptionalString(env.Properties.TitleContains),
+		TitleContainsAll:         titleContainsAll,
+		TitleContainsAny:         titleContainsAny,
+		TitleNotContains:         titleNotContains,
+		IncidentTypes:            incidentTypes,
+		ImpactedService:          tfconv.NormalizeOptionalString(env.Properties.ImpactedService),
+		OwningTeamIDs:            owningTeamIDs,
+		AlertID:                  tfconv.NormalizeOptionalString(env.Properties.AlertID),
+		TargetResourceType:       targetResourceType,
+		TargetResource:           targetResource,
+		MergeEnabled:             types.BoolPointerValue(env.Properties.MergeEnabled),
+		MergeWindowHours:         types.Int64PointerValue(env.Properties.MergeWindowHours),
+		MaxInvestigationAttempts: types.Int64PointerValue(env.Properties.MaxAutomatedInvestigationAttempts),
+		CreatedAt:                tfconv.NormalizeStringValue(env.Properties.CreatedAt),
 	}, diags
 }
 

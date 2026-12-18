@@ -19,6 +19,7 @@ data-plane endpoint:
 - [`sreagent_github_auth`](docs/resources/github_auth.md): Manages GitHub host, organization, or repository authentication (bring-your-own GitHub App with Azure Key Vault signing key, or write-only PAT).
 - [`sreagent_hook`](docs/resources/hook.md): Manages a global agent lifecycle prompt or command hook.
 - [`sreagent_http_trigger`](docs/resources/http_trigger.md): Manages an inbound Entra-authenticated webhook HTTP trigger.
+- [`sreagent_knowledge_file`](docs/resources/knowledge_file.md): Uploads a knowledge file (`KnowledgeFile` connector) that the agent indexes for semantic search, from UTF-8 text or base64-encoded binary content.
 - [`sreagent_kusto_tool`](docs/resources/kusto_tool.md): Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`), its connector or cluster URI, database, KQL query, and parameters.
 - [`sreagent_link_tool`](docs/resources/link_tool.md): Manages a custom URL template link tool (`LinkTool`) and its parameters.
 - [`sreagent_plugin_installation`](docs/resources/plugin_installation.md): Installs and manages a plugin from a connected `sreagent_plugin_marketplace`, materializing imported skills, pinning `source_commit`, and controlling `auto_update`.

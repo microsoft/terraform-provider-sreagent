@@ -264,12 +264,10 @@ resource "sreagent_plugin_marketplace" "test" {
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.read", "credentials.auth_method", "host-default"),
 				),
 			},
-			contract.EmptyPlanStep(cfgHostDefault),
 			{
 				Config: cfgCleared,
 				Check:  resource.TestCheckNoResourceAttr("sreagent_plugin_marketplace.test", "credentials.auth_method"),
 			},
-			contract.EmptyPlanStep(cfgCleared),
 		},
 	})
 }

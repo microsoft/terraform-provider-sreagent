@@ -40,7 +40,6 @@ output "sev1_api_alerts_agent" {
 - `impacted_service` (String) Owning or impacted service matched by this response plan.
 - `incident_platform` (String) Incident platform matched by this response plan.
 - `incident_types` (Set of String) Incident types matched by this response plan.
-- `investigation_start_delay_seconds` (Number) Seconds to wait before starting an automated investigation.
 - `max_investigation_attempts` (Number) Maximum automated investigation attempts per matched incident.
 - `merge_enabled` (Boolean) Whether related incidents are merged into one investigation thread.
 - `merge_window_hours` (Number) Hours within which related incidents are merged.

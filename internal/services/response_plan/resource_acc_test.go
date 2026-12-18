@@ -233,7 +233,6 @@ resource "sreagent_response_plan" "test" {
   merge_enabled                     = false
   merge_window_hours                = 6
   max_investigation_attempts        = 2
-  investigation_start_delay_seconds = 60
 %s}
 
 data "sreagent_response_plan" "read" {
@@ -275,7 +274,6 @@ resource "sreagent_response_plan" "test" {
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_enabled", "true"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_window_hours", "3"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "max_investigation_attempts", "3"),
-			resource.TestCheckResourceAttr("sreagent_response_plan.test", "investigation_start_delay_seconds", "0"),
 			resource.TestCheckResourceAttrSet("sreagent_response_plan.test", "created_at"),
 		},
 		UpdateConfig: updateCfg,
@@ -293,7 +291,6 @@ resource "sreagent_response_plan" "test" {
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_enabled", "false"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_window_hours", "6"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "max_investigation_attempts", "2"),
-			resource.TestCheckResourceAttr("sreagent_response_plan.test", "investigation_start_delay_seconds", "60"),
 			resource.TestCheckResourceAttr("data.sreagent_response_plan.read", "name", nameV1),
 			resource.TestCheckResourceAttr("data.sreagent_response_plan.read", "agent_mode", "autonomous"),
 			resource.TestCheckResourceAttr("data.sreagent_response_plan.read", "merge_window_hours", "6"),
@@ -309,7 +306,6 @@ resource "sreagent_response_plan" "test" {
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_enabled", "true"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_window_hours", "3"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "max_investigation_attempts", "3"),
-			resource.TestCheckResourceAttr("sreagent_response_plan.test", "investigation_start_delay_seconds", "0"),
 		},
 		CheckDestroy: func(_ *terraform.State) error {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

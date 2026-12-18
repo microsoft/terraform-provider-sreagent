@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -29,18 +30,23 @@ func stringPtr(v string) *string { return &v }
 func boolPtr(v bool) *bool       { return &v }
 func int64Ptr(v int64) *int64    { return &v }
 
+// writeViewRejectedKeys lists property keys the public incidentFilters PUT rejects with HTTP 400.
+// Remove a key here when the data plane accepts it and the provider models it.
+var writeViewRejectedKeys = []string{"investigationStartDelaySeconds"}
+
 // mockResponsePlanServer simulates the SRE Agent data-plane incidentFilters API,
 // including server defaults, full-replacement PUT semantics, and title-filter validation.
 type mockResponsePlanServer struct {
-	mu               sync.Mutex
-	plans            map[string]client.ResponsePlanEnvelope
-	putCount         int
-	deleteCount      int
-	requestCount     int
-	failNext502      int
-	returnHTMLStatus int
-	listEnvelopeMode string
-	server           *httptest.Server
+	mu                sync.Mutex
+	plans             map[string]client.ResponsePlanEnvelope
+	lastPutProperties map[string]json.RawMessage
+	putCount          int
+	deleteCount       int
+	requestCount      int
+	failNext502       int
+	returnHTMLStatus  int
+	listEnvelopeMode  string
+	server            *httptest.Server
 }
 
 func newMockResponsePlanServer(t *testing.T) *mockResponsePlanServer {
@@ -75,9 +81,6 @@ func (m *mockResponsePlanServer) seed(env client.ResponsePlanEnvelope) {
 	}
 	if env.Properties.MaxAutomatedInvestigationAttempts == nil {
 		env.Properties.MaxAutomatedInvestigationAttempts = int64Ptr(3)
-	}
-	if env.Properties.InvestigationStartDelaySeconds == nil {
-		env.Properties.InvestigationStartDelaySeconds = int64Ptr(0)
 	}
 	if env.Properties.CreatedAt == "" {
 		env.Properties.CreatedAt = "2026-12-12T00:00:00Z"
@@ -195,8 +198,33 @@ func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) 
 		_ = json.NewEncoder(w).Encode(env)
 
 	case http.MethodPut:
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		// Mirror the live IncidentFilterWriteView, which rejects unknown JSON properties.
+		var raw struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(body, &raw); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for _, rejected := range writeViewRejectedKeys {
+			if _, ok := raw.Properties[rejected]; ok {
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = fmt.Fprintf(w, `{"status":400,"errors":{"$.%s":["The JSON property '%s' could not be mapped to any .NET member contained in type 'IncidentFilterWriteView'."]}}`, rejected, rejected)
+				return
+			}
+		}
+		m.mu.Lock()
+		m.lastPutProperties = raw.Properties
+		m.mu.Unlock()
+
 		var env client.ResponsePlanEnvelope
-		if err := json.NewDecoder(r.Body).Decode(&env); err != nil {
+		if err := json.Unmarshal(body, &env); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -234,9 +262,6 @@ func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) 
 		}
 		if env.Properties.MaxAutomatedInvestigationAttempts == nil {
 			env.Properties.MaxAutomatedInvestigationAttempts = int64Ptr(3)
-		}
-		if env.Properties.InvestigationStartDelaySeconds == nil {
-			env.Properties.InvestigationStartDelaySeconds = int64Ptr(0)
 		}
 		if env.Properties.HandlingAgent != "" {
 			env.Properties.HandlingAgents = []string{env.Properties.HandlingAgent}
@@ -315,7 +340,7 @@ func providerBlock(endpoint string) string {
 func TestUnit_ResponsePlanResource_FullLifecycleContract(t *testing.T) {
 	srv := newMockResponsePlanServer(t)
 
-	// Omit enabled and merge/attempt/delay fields on Create to verify server defaults.
+	// Omit enabled and merge/attempt fields on Create to verify server defaults.
 	createCfg := providerBlock(srv.url()) + `
 resource "sreagent_response_plan" "alerts" {
   name                 = "sev1-api-alerts"
@@ -347,7 +372,6 @@ resource "sreagent_response_plan" "alerts" {
   merge_enabled                     = false
   merge_window_hours                = 6
   max_investigation_attempts        = 2
-  investigation_start_delay_seconds = 90
 }
 `
 
@@ -383,7 +407,6 @@ resource "sreagent_response_plan" "alerts" {
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "merge_enabled", "true"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "merge_window_hours", "3"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "max_investigation_attempts", "3"),
-			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "investigation_start_delay_seconds", "0"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "created_at", "2026-12-12T00:00:00Z"),
 		},
 		UpdateConfig: updateCfg,
@@ -404,7 +427,6 @@ resource "sreagent_response_plan" "alerts" {
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "merge_enabled", "false"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "merge_window_hours", "6"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "max_investigation_attempts", "2"),
-			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "investigation_start_delay_seconds", "90"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.alerts", "created_at", "2026-12-12T00:00:00Z"),
 		},
 		ImportStateID:                        "sev1-api-alerts",
@@ -440,6 +462,47 @@ resource "sreagent_response_plan" "alerts" {
 				return fmt.Errorf("response plan sev1-api-alerts-v2 still exists after destroy")
 			}
 			return nil
+		},
+	})
+}
+
+func TestUnit_ResponsePlanResource_MinimalConfigPutBodyMatchesWriteView(t *testing.T) {
+	srv := newMockResponsePlanServer(t)
+
+	cfg := providerBlock(srv.url()) + `
+resource "sreagent_response_plan" "minimal" {
+  name              = "minimal-plan"
+  incident_platform = "AzMonitor"
+  handling_agent    = "meta_agent"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_response_plan.minimal", "agent_mode", "autonomous"),
+					func(_ *terraform.State) error {
+						srv.mu.Lock()
+						defer srv.mu.Unlock()
+						if srv.lastPutProperties == nil {
+							return fmt.Errorf("expected a captured PUT body")
+						}
+						for _, rejected := range writeViewRejectedKeys {
+							if _, ok := srv.lastPutProperties[rejected]; ok {
+								return fmt.Errorf("PUT body contains %q, which the live write view rejects", rejected)
+							}
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config:   cfg,
+				PlanOnly: true,
+			},
 		},
 	})
 }
@@ -568,18 +631,6 @@ resource "sreagent_response_plan" "bad" {
 }
 `,
 			wantError: `Attribute max_investigation_attempts value must be at least 1`,
-		},
-		{
-			name: "investigation_start_delay_seconds below 0 rejected",
-			hcl: `
-resource "sreagent_response_plan" "bad" {
-  name                              = "bad-plan"
-  incident_platform                 = "AzMonitor"
-  handling_agent                    = "meta_agent"
-  investigation_start_delay_seconds = -1
-}
-`,
-			wantError: `Attribute investigation_start_delay_seconds value must be at least 0`,
 		},
 	}
 

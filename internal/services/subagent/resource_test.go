@@ -789,14 +789,12 @@ resource "sreagent_subagent" "v2" {
 					resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "connectors.*", "kusto-prod"),
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_subagent.v2", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_subagent.v2", "common_prompts.#", "2"),
 				resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "common_prompts.*", "escalation-format"),
 				resource.TestCheckResourceAttr("sreagent_subagent.v2", "connectors.#", "2"),
 				resource.TestCheckTypeSetElemAttr("sreagent_subagent.v2", "connectors.*", "metrics-prod"),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			{
 				ResourceName:                         "sreagent_subagent.v2",
 				ImportState:                          true,
@@ -819,7 +817,6 @@ resource "sreagent_subagent" "v2" {
 					return nil
 				},
 			),
-			contract.EmptyPlanStep(clearCfg),
 		},
 	})
 }
@@ -979,7 +976,6 @@ resource "sreagent_subagent" "hooked" {
 					resource.TestCheckNoResourceAttr("sreagent_subagent.hooked", "hooks.post_tool_use"),
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_subagent.hooked", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_subagent.hooked", "hooks.start.#", "1"),
 				resource.TestCheckResourceAttr("sreagent_subagent.hooked", "hooks.start.0.model", "gpt-4.1"),
@@ -998,7 +994,6 @@ resource "sreagent_subagent" "hooked" {
 				resource.TestCheckResourceAttr("sreagent_subagent.hooked", "hooks.stop.0.timeout", "45"),
 				resource.TestCheckResourceAttr("sreagent_subagent.hooked", "hooks.stop.0.max_rejections", "3"),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			{
 				ResourceName:                         "sreagent_subagent.hooked",
 				ImportState:                          true,
@@ -1028,7 +1023,6 @@ resource "sreagent_subagent" "hooked" {
 				},
 				Check: resource.TestCheckResourceAttr("sreagent_subagent.hooked", "hooks.pre_tool_use.0.command", "echo first"),
 			},
-			contract.EmptyPlanStep(updateCfg),
 			// Removing hooks clears them in place on the server.
 			contract.ExpectActionStep(clearCfg, "sreagent_subagent.hooked", plancheck.ResourceActionUpdate,
 				resource.TestCheckNoResourceAttr("sreagent_subagent.hooked", "hooks"),
@@ -1043,7 +1037,6 @@ resource "sreagent_subagent" "hooked" {
 					return nil
 				},
 			),
-			contract.EmptyPlanStep(clearCfg),
 		},
 	})
 }

@@ -142,7 +142,6 @@ data "sreagent_a2a_incoming_connection" "single" {
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "managed_identity_reference.resource_id", userMI),
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_a2a_incoming_connection.test", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "handler", "triage-agent"),
 				resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "enabled", "false"),
@@ -150,7 +149,6 @@ data "sreagent_a2a_incoming_connection" "single" {
 				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connection.single", "name", expectedKey),
 				resource.TestCheckResourceAttr("data.sreagent_a2a_incoming_connection.single", "handler", "triage-agent"),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			{
 				ResourceName:                         "sreagent_a2a_incoming_connection.test",
 				ImportState:                          true,

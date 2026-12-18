@@ -459,7 +459,6 @@ resource "sreagent_scheduled_task" "quirk" {
 				resource.TestCheckNoResourceAttr("sreagent_scheduled_task.quirk", "end_time"),
 				resource.TestCheckNoResourceAttr("sreagent_scheduled_task.quirk", "max_executions"),
 			),
-			contract.EmptyPlanStep(clearEndTimeAndMaxExecCfg),
 		},
 	})
 }

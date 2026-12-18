@@ -871,7 +871,6 @@ resource "sreagent_plugin_marketplace" "spaced" {
 				Config: cfg,
 				Check:  resource.TestCheckResourceAttr("sreagent_plugin_marketplace.spaced", "owner.name", "Platform Team "),
 			},
-			contract.EmptyPlanStep(cfg),
 		},
 	})
 }
@@ -1018,7 +1017,6 @@ resource "sreagent_plugin_marketplace" "priv" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(createPatCfg),
 			// Metadata-only Update: PUT must omit credentials, preserving stored PAT v1 without resending.
 			{
 				Config: metaUpdateCfg,
@@ -1048,7 +1046,6 @@ resource "sreagent_plugin_marketplace" "priv" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(metaUpdateCfg),
 			// Rotate PAT via pat_wo_version 1 -> 2.
 			{
 				Config: rotatePatCfg,
@@ -1102,13 +1099,11 @@ resource "sreagent_plugin_marketplace" "priv" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(clearByOmitCfg),
 			// Explicit host-default credentials block stays free of drift.
 			{
 				Config: explicitHostDefaultCfg,
 				Check:  resource.TestCheckResourceAttr("sreagent_plugin_marketplace.priv", "credentials.auth_method", "host-default"),
 			},
-			contract.EmptyPlanStep(explicitHostDefaultCfg),
 		},
 	})
 }
@@ -1198,7 +1193,6 @@ resource "sreagent_plugin_marketplace" "oob" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(v2Cfg),
 			// Importing a marketplace with an out-of-band PAT also keeps credentials null so HCL without credentials stays drift-free.
 			{
 				ResourceName:                         "sreagent_plugin_marketplace.oob",

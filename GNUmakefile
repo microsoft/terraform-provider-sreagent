@@ -6,10 +6,13 @@ ifeq ($(OS),Windows_NT)
 	BINARY_EXT := .exe
 endif
 
-.PHONY: build install fmt lint generate test check check-fix deps dev-overrides install-hooks testacc
+.PHONY: build install fmt lint generate test check check-quick check-fix deps dev-overrides install-hooks testacc
 
 check:
 	go run -C tools ./cmd/providertool check
+
+check-quick:
+	go run -C tools ./cmd/providertool check -quick
 
 check-fix:
 	go run -C tools ./cmd/providertool check -fix

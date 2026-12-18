@@ -124,10 +124,6 @@ func responsePlanDataSourceAttributes() map[string]dschema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "Maximum automated investigation attempts per matched incident.",
 		},
-		"investigation_start_delay_seconds": dschema.Int64Attribute{
-			Computed:            true,
-			MarkdownDescription: "Seconds to wait before starting an automated investigation.",
-		},
 		"created_at": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "UTC creation timestamp recorded by the server.",

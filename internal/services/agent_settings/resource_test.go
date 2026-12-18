@@ -298,12 +298,10 @@ resource "sreagent_agent_settings" "default" {}
 					},
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(approvalNoMinutesCfg, "sreagent_agent_settings.default", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "approval_expiration.enabled", "true"),
 				resource.TestCheckNoResourceAttr("sreagent_agent_settings.default", "approval_expiration.expiration_in_minutes"),
 			),
-			contract.EmptyPlanStep(approvalNoMinutesCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_agent_settings.default", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "custom_instructions", "Summarize root cause and impacted resources concisely."),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_permissions.allow.#", "2"),
@@ -326,7 +324,6 @@ resource "sreagent_agent_settings" "default" {}
 				// Server omits disabled skills sparsely, so skill_statuses is empty in the data source.
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "skill_statuses.%", "0"),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			// Import returns full server state including server-seeded tool_statuses.
 			{
 				ResourceName:            "sreagent_agent_settings.default",
@@ -375,7 +372,6 @@ resource "sreagent_agent_settings" "default" {}
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.MitigateIncident", "true"),
 				),
 			},
-			contract.EmptyPlanStep(updateCfg),
 			// Out-of-band JSON 404 returns an error and preserves state instead of triggering a destructive recreate.
 			{
 				PreConfig:   func() { state.setMissing() },
@@ -404,7 +400,6 @@ resource "sreagent_agent_settings" "default" {}
 				resource.TestCheckNoResourceAttr("sreagent_agent_settings.default", "tool_statuses"),
 				resource.TestCheckNoResourceAttr("sreagent_agent_settings.default", "skill_statuses"),
 			),
-			contract.EmptyPlanStep(clearCfg),
 		},
 	})
 }

@@ -22,7 +22,12 @@ Schema, import, and registration conformance checks run automatically in
 
 - **Lifecycle contract:** Create, empty re-plan, in-place Update, Import with
   `ImportStateVerify`, out-of-band drift reconciliation, out-of-band 404 delete
-  recovery, immutable key Replace, and `CheckDestroy`.
+  recovery, immutable key Replace, and `CheckDestroy`. Every `Config` step in
+  `terraform-plugin-testing` already fails on a non-empty post-apply plan, with
+  and without refresh, so do not follow a step with `contract.EmptyPlanStep` for
+  the same config. Use it only for a different but equivalent config or after
+  a step that skips that check (`ImportStatePersist`, `PlanOnly`,
+  `ExpectNonEmptyPlan`, or `ExpectError`).
 - **Pre-flight GET on Create:** Seed an existing resource and assert `Create`
   fails with an import hint and zero `PUT` calls.
 - **Unmodeled property preservation on Update:** Verify unmodeled server keys

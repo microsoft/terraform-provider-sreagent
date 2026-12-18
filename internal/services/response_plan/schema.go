@@ -22,13 +22,11 @@ import (
 )
 
 const (
-	defaultResponsePlanAgentMode                = "autonomous"
-	defaultMergeWindowHours               int64 = 3
-	defaultMaxInvestigationAttempts       int64 = 3
-	defaultInvestigationStartDelaySeconds int64 = 0
-	minMergeWindowHours                   int64 = 1
-	minMaxInvestigationAttempts           int64 = 1
-	minInvestigationStartDelaySeconds     int64 = 0
+	defaultResponsePlanAgentMode          = "autonomous"
+	defaultMergeWindowHours         int64 = 3
+	defaultMaxInvestigationAttempts int64 = 3
+	minMergeWindowHours             int64 = 1
+	minMaxInvestigationAttempts     int64 = 1
 )
 
 type defaultDisplayNameToName struct{}
@@ -91,7 +89,7 @@ func responsePlanResourceSchema() rschema.Schema {
 			},
 			"incident_platform": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Incident platform matched by this response plan (for example `AzMonitor`, `PagerDuty`, or `ServiceNow`). Must match the incident management platform configured on the SRE Agent.",
+				MarkdownDescription: "Incident platform matched by this response plan (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). Must match the incident management platform configured on the SRE Agent. The data plane rejects a mismatched platform with HTTP 400.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 				},
@@ -211,15 +209,6 @@ func responsePlanResourceSchema() rschema.Schema {
 				MarkdownDescription: "Maximum number of automated investigation attempts per matched incident (must be at least `1`). Defaults to `3`.",
 				Validators: []validator.Int64{
 					int64validator.AtLeast(minMaxInvestigationAttempts),
-				},
-			},
-			"investigation_start_delay_seconds": rschema.Int64Attribute{
-				Optional:            true,
-				Computed:            true,
-				Default:             int64default.StaticInt64(defaultInvestigationStartDelaySeconds),
-				MarkdownDescription: "Number of seconds to wait before starting an automated investigation (must be `0` or greater). Defaults to `0`.",
-				Validators: []validator.Int64{
-					int64validator.AtLeast(minInvestigationStartDelaySeconds),
 				},
 			},
 			"created_at": rschema.StringAttribute{
