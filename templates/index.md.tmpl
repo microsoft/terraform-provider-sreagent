@@ -104,27 +104,92 @@ fallbacks. Explicit HCL attributes take precedence over environment variables.
 
 ## Separating Control-Plane and Data-Plane Root Modules
 
-Do not configure `provider "sreagent"` from an `azurerm_sre_agent` resource
-declared in the same Terraform root module. Terraform requires provider
-configuration attributes to be known during planning, so referencing a newly
-created `azurerm_sre_agent` in the same root module fails on the first apply
-and forces manual two-step workflows instead of repeatable CI/CD.
+Do not configure `provider "sreagent"` from an SRE Agent resource declared in
+the same Terraform root module. Terraform requires provider configuration
+attributes to be known during planning. Referencing a newly created agent in
+the same root module fails on the first apply, which forces manual two-step
+workflows instead of repeatable CI/CD.
 
 Instead, split control-plane provisioning and data-plane configuration into
 two separate root modules:
 
-1. **Control-plane root module (`azurerm`):** Provision `azurerm_sre_agent`
-   and grant the deployment principal the `SRE Agent Administrator` role (for
-   example via `azurerm_role_assignment`, because `azurerm_sre_agent` does not
-   create data-plane RBAC assignments automatically). Export `endpoint` and
-   `id` as module outputs.
+1. **Control-plane root module:** Create the `Microsoft.App/agents` resource
+   and grant the deployment principal the `SRE Agent Administrator` role.
+   Export the agent's `id` and endpoint as module outputs.
 2. **Data-plane root module (`sreagent`):** Pass the exported endpoint or ARM
-   resource ID via variables or remote state into `provider "sreagent"`:
+   resource ID via variables or remote state into `provider "sreagent"`.
+
+### Control Plane Today: AzAPI
+
+The AzureRM provider does not have an SRE Agent resource yet. Until
+`azurerm_sre_agent`
+([hashicorp/terraform-provider-azurerm#33823](https://github.com/hashicorp/terraform-provider-azurerm/pull/33823))
+ships in an AzureRM release, create the agent with the
+[AzAPI provider](https://registry.terraform.io/providers/Azure/azapi/latest)
+and the stable `Microsoft.App/agents@2026-07-01` API. The
+[AzAPI SRE Agent example](https://github.com/Azure/terraform-provider-azapi/tree/main/examples/Microsoft.App_agents%402026-07-01)
+shows a complete configuration, including VNet and sandbox settings.
+
+```terraform
+resource "azapi_resource" "sre_agent" {
+  type      = "Microsoft.App/agents@2026-07-01"
+  name      = "contoso-sre-agent"
+  parent_id = azapi_resource.resource_group.id
+  location  = "eastus2"
+
+  identity {
+    type         = "SystemAssigned, UserAssigned"
+    identity_ids = [azapi_resource.agent_identity.id]
+  }
+
+  body = {
+    properties = {
+      actionConfiguration = {
+        accessLevel = "Low"
+        identity    = azapi_resource.agent_identity.id
+        mode        = "Review"
+      }
+      defaultModel = {
+        name     = "Automatic"
+        provider = "MicrosoftFoundry"
+      }
+      incidentManagementConfiguration = {
+        type           = "AzMonitor"
+        connectionName = "azmonitor"
+      }
+      knowledgeGraphConfiguration = {
+        identity         = azapi_resource.agent_identity.id
+        managedResources = [azapi_resource.resource_group.id]
+      }
+    }
+  }
+
+  response_export_values = ["properties.agentEndpoint"]
+}
+
+output "sre_agent_id" {
+  value = azapi_resource.sre_agent.id
+}
+
+output "sre_agent_endpoint" {
+  value = azapi_resource.sre_agent.output.properties.agentEndpoint
+}
+```
+
+Grant the deployment principal the `SRE Agent Administrator` role on the
+agent (for example with `azurerm_role_assignment`). Creating the agent does
+not create data-plane RBAC assignments.
+
+After `azurerm_sre_agent` ships, it becomes the recommended control-plane
+resource. The two-root-module split and the data-plane configuration below
+stay the same.
+
+### Data-Plane Root Module
 
 ```terraform
 variable "sre_agent_resource_id" {
   type        = string
-  description = "ARM resource ID exported from the control-plane root module (azurerm_sre_agent.<name>.id)."
+  description = "ARM resource ID exported from the control-plane root module."
 }
 
 provider "sreagent" {

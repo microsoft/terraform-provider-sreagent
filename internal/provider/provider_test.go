@@ -120,8 +120,8 @@ func TestProviderConfigureUnknownEndpoint(t *testing.T) {
 	if !cfgResp.Diagnostics.HasError() {
 		t.Fatal("Configure() expected error for unknown endpoint, got none")
 	}
-	if !strings.Contains(cfgResp.Diagnostics[0].Detail(), "azurerm_sre_agent") {
-		t.Fatalf("expected two-stage azurerm_sre_agent guidance, got %q", cfgResp.Diagnostics[0].Detail())
+	if detail := cfgResp.Diagnostics[0].Detail(); !strings.Contains(detail, "azapi_resource") || !strings.Contains(detail, "azurerm_sre_agent") {
+		t.Fatalf("expected two-stage azapi_resource and azurerm_sre_agent guidance, got %q", detail)
 	}
 }
 

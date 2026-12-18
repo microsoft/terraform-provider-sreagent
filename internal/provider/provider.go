@@ -388,7 +388,7 @@ func checkUnknowns(data providerconfig.ProviderModel, resp *provider.ConfigureRe
 		if f.isUnknown {
 			detail := "The provider cannot be configured because " + f.name + " is not known at plan time. Set a static value or apply dependencies before configuring the provider."
 			if f.isTarget {
-				detail = "The provider cannot be configured because " + f.name + " is not known at plan time. Create the Azure SRE Agent control-plane resource (azurerm_sre_agent) in a separate Terraform root module and pass its exported endpoint or resource ID into the root module that configures provider \"sreagent\"."
+				detail = "The provider cannot be configured because " + f.name + " is not known at plan time. Create the Azure SRE Agent control-plane resource (azapi_resource Microsoft.App/agents, or azurerm_sre_agent once available) in a separate Terraform root module and pass its exported endpoint or resource ID into the root module that configures provider \"sreagent\"."
 			}
 			resp.Diagnostics.AddAttributeError(
 				path.Root(f.name),
