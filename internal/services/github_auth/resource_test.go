@@ -282,9 +282,7 @@ resource "sreagent_github_auth" "test" {
 					},
 				),
 			},
-			// Step 2: Empty re-plan with pat_wo unchanged.
-			contract.EmptyPlanStep(patV1Cfg),
-			// Step 3: Rotate PAT by bumping pat_wo_version 1 -> 2.
+			// Step 2: Rotate PAT by bumping pat_wo_version 1 -> 2.
 			{
 				Config: patV2Cfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -309,8 +307,7 @@ resource "sreagent_github_auth" "test" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(patV2Cfg),
-			// Step 5: Switch in-place to GitHubApp and verify data source.
+			// Step 3: Switch in-place to GitHubApp and verify data source.
 			{
 				Config: appCfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -333,8 +330,7 @@ resource "sreagent_github_auth" "test" {
 					assertNoSecretInState(patV1, patV2),
 				),
 			},
-			contract.EmptyPlanStep(appCfg),
-			// Step 7: ImportStateVerify on GitHubApp config (zero ignored fields).
+			// Step 4: ImportStateVerify on GitHubApp config (zero ignored fields).
 			{
 				ResourceName:                         "sreagent_github_auth.test",
 				ImportState:                          true,
@@ -342,7 +338,7 @@ resource "sreagent_github_auth" "test" {
 				ImportStateVerify:                    true,
 				ImportStateVerifyIdentifierAttribute: "name",
 			},
-			// Step 8: Out-of-band drift reconciliation.
+			// Step 5: Out-of-band drift reconciliation.
 			{
 				PreConfig: func() {
 					mock.mu.Lock()
@@ -358,7 +354,7 @@ resource "sreagent_github_auth" "test" {
 				},
 				Check: resource.TestCheckResourceAttr("sreagent_github_auth.test", "client_id", "Iv1.0123456789abcdef"),
 			},
-			// Step 9: Out-of-band 404 delete recovery.
+			// Step 6: Out-of-band 404 delete recovery.
 			{
 				PreConfig: func() {
 					mock.mu.Lock()
@@ -373,7 +369,7 @@ resource "sreagent_github_auth" "test" {
 				},
 				Check: resource.TestCheckResourceAttr("sreagent_github_auth.test", "name", "github_com|contoso"),
 			},
-			// Step 10: Replace when immutable name changes.
+			// Step 7: Replace when immutable name changes.
 			{
 				Config: replaceCfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -386,7 +382,6 @@ resource "sreagent_github_auth" "test" {
 					resource.TestCheckResourceAttr("sreagent_github_auth.test", "scope.github_domain", "contoso.ghe.com"),
 				),
 			},
-			contract.EmptyPlanStep(replaceCfg),
 		},
 	})
 }
@@ -679,7 +674,6 @@ resource "sreagent_github_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV1Cfg),
 			// Rotate PAT (pat_wo_version 1 -> 2) with a new server-returned expires_on.
 			{
 				Config: patV2Cfg,
@@ -694,7 +688,6 @@ resource "sreagent_github_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV2Cfg),
 			// Switch auth_type Pat -> GitHubApp where expires_on transitions from timestamp to null.
 			{
 				Config: appCfg1,
@@ -708,7 +701,6 @@ resource "sreagent_github_auth" "rot" {
 					resource.TestCheckNoResourceAttr("sreagent_github_auth.rot", "expires_on"),
 				),
 			},
-			contract.EmptyPlanStep(appCfg1),
 			// Non-credential-type update preserves null expires_on without spurious diff.
 			{
 				Config: appCfg2,
@@ -729,7 +721,6 @@ resource "sreagent_github_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV3Cfg),
 		},
 	})
 }

@@ -755,13 +755,11 @@ resource "sreagent_link_tool" "params" {
 				Config: emptyMapCfg,
 				Check:  resource.TestCheckResourceAttr("sreagent_link_tool.params", "parameters.%", "0"),
 			},
-			contract.EmptyPlanStep(emptyMapCfg),
 			// 7. Omit parameters -> null map preserved.
 			{
 				Config: omittedCfg,
 				Check:  resource.TestCheckNoResourceAttr("sreagent_link_tool.params", "parameters.%"),
 			},
-			contract.EmptyPlanStep(omittedCfg),
 		},
 	})
 }

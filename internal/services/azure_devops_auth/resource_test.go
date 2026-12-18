@@ -269,7 +269,6 @@ resource "sreagent_azure_devops_auth" "test" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(patV1Cfg),
 			{
 				Config: patV2Cfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -294,7 +293,6 @@ resource "sreagent_azure_devops_auth" "test" {
 					},
 				),
 			},
-			contract.EmptyPlanStep(patV2Cfg),
 			{
 				Config: miCfg,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -314,7 +312,6 @@ resource "sreagent_azure_devops_auth" "test" {
 					assertNoSecretInState(patV1, patV2),
 				),
 			},
-			contract.EmptyPlanStep(miCfg),
 			{
 				ResourceName:                         "sreagent_azure_devops_auth.test",
 				ImportState:                          true,
@@ -363,7 +360,6 @@ resource "sreagent_azure_devops_auth" "test" {
 					resource.TestCheckResourceAttr("sreagent_azure_devops_auth.test", "identity", "system"),
 				),
 			},
-			contract.EmptyPlanStep(replaceCfg),
 		},
 	})
 }
@@ -616,7 +612,6 @@ resource "sreagent_azure_devops_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV1Cfg),
 			// Rotate PAT (pat_wo_version 1 -> 2) with a new server-returned expires_on.
 			{
 				Config: patV2Cfg,
@@ -631,7 +626,6 @@ resource "sreagent_azure_devops_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV2Cfg),
 			// Switch auth_type Pat -> ManagedIdentity where expires_on transitions from timestamp to null.
 			{
 				Config: miCfg,
@@ -645,7 +639,6 @@ resource "sreagent_azure_devops_auth" "rot" {
 					resource.TestCheckNoResourceAttr("sreagent_azure_devops_auth.rot", "expires_on"),
 				),
 			},
-			contract.EmptyPlanStep(miCfg),
 			// Switch auth_type ManagedIdentity -> Pat where expires_on transitions from null to a new timestamp.
 			{
 				Config: patV3Cfg,
@@ -661,7 +654,6 @@ resource "sreagent_azure_devops_auth" "rot" {
 					assertNoSecretInState(patV1, patV2, patV3),
 				),
 			},
-			contract.EmptyPlanStep(patV3Cfg),
 		},
 	})
 }

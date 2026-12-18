@@ -26,6 +26,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/hook"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/http_trigger"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/knowledge_file"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/kusto_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/link_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_installation"
@@ -314,6 +315,7 @@ func (p *SREAgentProvider) Resources(_ context.Context) []func() resource.Resour
 		github_auth.NewResource,
 		hook.NewResource,
 		http_trigger.NewResource,
+		knowledge_file.NewResource,
 		kusto_tool.NewResource,
 		link_tool.NewResource,
 		plugin_installation.NewResource,
@@ -338,6 +340,7 @@ func (p *SREAgentProvider) DataSources(_ context.Context) []func() datasource.Da
 		github_auth.NewDataSource,
 		hook.NewDataSource,
 		http_trigger.NewDataSource,
+		knowledge_file.NewDataSource,
 		kusto_tool.NewDataSource,
 		link_tool.NewDataSource,
 		plugin_installation.NewDataSource,

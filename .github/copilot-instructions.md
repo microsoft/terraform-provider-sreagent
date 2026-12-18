@@ -56,15 +56,26 @@ go run -C tools ./cmd/providertool check
 
 Pass `-fix` to format Go and Terraform files and accept regenerated docs. Pass
 `-deps` to run `govulncheck` (both root and `tools/`) and inspect direct module
-updates. `make check` calls the same command, and CI runs
-`go run -C tools ./cmd/providertool check -race` plus `goreleaser check`,
-`govulncheck` on both modules, `dependency-review-action`, and `zizmor`. The
+updates. `make check` calls the same command. CI runs
+`go run -C tools ./cmd/providertool check -nocache -race` on pull requests and
+pushes, and `-race-all` instead of `-race` on scheduled and manual runs. CI also
+runs `goreleaser check`, `govulncheck` on both modules,
+`dependency-review-action`, and `zizmor`. The
 gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection,
 `.goreleaser.yml` checksum filtering, public hygiene, documentation style,
 `go.mod` tidiness (root and `tools/`), `go build`, `go vet`, and
 `golangci-lint` (root and `tools/`, including `depguard`). It also runs unit
 and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
 `terraform validate` across `examples/`.
+
+For the inner loop, run `go run -C tools ./cmd/providertool check -quick`
+(`make check-quick`). It runs the static checks, `go build`, `go vet`,
+`golangci-lint`, and tests for packages that do not drive the Terraform CLI
+concurrently, and skips service tests, docs, and example validation. Run the
+full `check` before finishing a change. Local runs reuse the Go test cache;
+pass `-nocache` to force every test to run. `-p` sets how many test packages
+run at once (default 4) to bound memory use. `-race` race-tests packages that
+do not drive the Terraform CLI, and `-race-all` race-tests every package.
 
 To install optional repo-local Git `pre-push` hooks (fast format, license,
 hygiene, tidy, vet, and `govulncheck` checks before pushing), run

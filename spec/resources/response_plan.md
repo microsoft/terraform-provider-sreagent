@@ -44,8 +44,7 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
     },
     "mergeEnabled": true,
     "mergeWindowHours": 3,
-    "maxAutomatedInvestigationAttempts": 3,
-    "investigationStartDelaySeconds": 60
+    "maxAutomatedInvestigationAttempts": 3
   }
 }
 ```
@@ -56,7 +55,7 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Matched case-sensitively. |
 | `display_name` | `string` | Optional, Computed | Defaults to `name` when omitted | Non-blank | Portal display name (`properties.name`), matching `az sre response-plan create`. |
-| `incident_platform` | `string` | Required | None | Non-blank | Platform configured on the agent (for example `AzMonitor`, `PagerDuty`, `ServiceNow`). |
+| `incident_platform` | `string` | Required | None | Non-blank | Must match the incident management platform configured on the agent (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). A mismatch returns HTTP `400`. |
 | `handling_agent` | `string` | Required | None | Non-blank | Existing subagent name (`sreagent_subagent.name`) or `meta_agent`. |
 | `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `readonly`, `review`, `autonomous` | Static constant default matching `az sre response-plan create`. |
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | Maps to `properties.isEnabled`. |
@@ -74,7 +73,6 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 | `merge_enabled` | `bool` | Optional, Computed | Default `true` | None | Static constant default. |
 | `merge_window_hours` | `int64` | Optional, Computed | Default `3` | `>= 1` | Static constant default. |
 | `max_investigation_attempts` | `int64` | Optional, Computed | Default `3` | `>= 1` | Maps to `maxAutomatedInvestigationAttempts` (static default). |
-| `investigation_start_delay_seconds` | `int64` | Optional, Computed | Default `0` | `>= 0` | Maps to `investigationStartDelaySeconds` (static default). |
 | `created_at` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded UTC creation timestamp. |
 
 ## Data Source Schema
@@ -89,16 +87,20 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
   and `owningTeams`) on `Update`.
 - Defaults `display_name` to `name` via plan modifier when omitted, and uses
   static defaults for `enabled` (`true`), `agent_mode` (`"autonomous"`),
-  `merge_enabled` (`true`), `merge_window_hours` (`3`),
-  `max_investigation_attempts` (`3`), and
-  `investigation_start_delay_seconds` (`0`).
+  `merge_enabled` (`true`), `merge_window_hours` (`3`), and
+  `max_investigation_attempts` (`3`).
+- Does not model a response plan start delay. The public incident filter
+  write API does not accept `investigationStartDelaySeconds` today; add the
+  attribute when the data plane supports it for public incident platforms. The
+  unit-test mock rejects that key on `PUT` the same way the live write view
+  does.
 - `ValidateConfig` rejects combining `title_contains` with
   `title_contains_all`/`title_contains_any` and rejects `target_resource*` on
   non-`AzMonitor` platforms.
 - Synchronizes legacy singular fields (`incidentType`, `owningTeamId`) on write
   and read fallback.
 
-## Observed Server Behavior (Verified 2026-12-14)
+## Observed Server Behavior (Verified 2026-12-14, Updated 2026-12-18)
 
 - `PUT` performs full replacement of modeled fields while preserving
   `createdAt` and returning the stored `IncidentFilter` envelope directly.
@@ -106,5 +108,15 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 - `updatedAt`, `etag`, `isSelectable`, and `configurationWarning` are excluded
   from managed state because they mutate across `PUT`/`GET` calls or mirror
   other fields.
+- On 2026-12-17 and 2026-12-18, `PUT` with
+  `properties.investigationStartDelaySeconds` returned HTTP `400` because the
+  incident filter write view has no member for that JSON property.
+  `GET` does not return the key, and `az sre` does not model it. Provider
+  v0.1.1 sent it on every `PUT` through a static default of `0`, so every
+  create failed. The provider removed `investigation_start_delay_seconds`
+  until start delay is available for public incident platforms.
+- `incident_platform` must match the incident management platform configured
+  on the agent (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). The
+  data plane rejects a mismatched platform with HTTP `400`.
 - Linked instruction handlers (`/api/v2/extendedAgent/incidentHandlers`) are
   deferred because current runtimes serve an HTML fallback page on that route.

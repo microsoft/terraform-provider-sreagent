@@ -35,8 +35,10 @@ type LifecycleConfig struct {
 	ReplaceChecks                        []resource.TestCheckFunc
 }
 
-// RunLifecycleContract runs Create, empty re-plan, Update, Import, out-of-band drift,
-// out-of-band 404 delete recovery, and Replace steps.
+// RunLifecycleContract runs Create, Update, Import, out-of-band drift,
+// out-of-band 404 delete recovery, and Replace steps. Every Config step
+// already fails on a non-empty post-apply plan (both with and without refresh),
+// so the contract does not add separate empty re-plan steps.
 func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 	t.Helper()
 
@@ -45,7 +47,6 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 			Config: cfg.CreateConfig,
 			Check:  resource.ComposeAggregateTestCheckFunc(cfg.CreateChecks...),
 		},
-		EmptyPlanStep(cfg.CreateConfig),
 	}
 
 	activeConfig := cfg.CreateConfig
@@ -53,7 +54,6 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 	if cfg.UpdateConfig != "" {
 		steps = append(steps,
 			ExpectActionStep(cfg.UpdateConfig, cfg.ResourceAddress, plancheck.ResourceActionUpdate, cfg.UpdateChecks...),
-			EmptyPlanStep(cfg.UpdateConfig),
 		)
 		activeConfig = cfg.UpdateConfig
 		activeChecks = cfg.UpdateChecks
@@ -82,7 +82,6 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(activeChecks...),
 			},
-			EmptyPlanStep(activeConfig),
 		)
 	}
 
@@ -98,14 +97,12 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(activeChecks...),
 			},
-			EmptyPlanStep(activeConfig),
 		)
 	}
 
 	if cfg.ReplaceConfig != "" {
 		steps = append(steps,
 			ExpectActionStep(cfg.ReplaceConfig, cfg.ResourceAddress, plancheck.ResourceActionReplace, cfg.ReplaceChecks...),
-			EmptyPlanStep(cfg.ReplaceConfig),
 		)
 	}
 
@@ -124,6 +121,13 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 }
 
 // EmptyPlanStep returns a step verifying zero drift against config.
+//
+// terraform-plugin-testing already runs a non-refresh plan and a refresh plan
+// after every Config step and fails if either is non-empty, so repeating the
+// previous step's config adds no coverage. Use EmptyPlanStep only when it adds
+// a check: a different but equivalent config, or after a step that skips the
+// post-apply plan check (ImportState with ImportStatePersist, PlanOnly,
+// ExpectNonEmptyPlan, or ExpectError).
 func EmptyPlanStep(config string) resource.TestStep {
 	return resource.TestStep{
 		Config: config,

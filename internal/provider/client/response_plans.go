@@ -94,7 +94,6 @@ type ResponsePlanProperties struct {
 	MergeEnabled                      *bool                    `json:"mergeEnabled,omitempty"`
 	MergeWindowHours                  *int64                   `json:"mergeWindowHours,omitempty"`
 	MaxAutomatedInvestigationAttempts *int64                   `json:"maxAutomatedInvestigationAttempts,omitempty"`
-	InvestigationStartDelaySeconds    *int64                   `json:"investigationStartDelaySeconds,omitempty"`
 	CreatedAt                         string                   `json:"createdAt,omitempty"`
 	OwnershipFields
 }

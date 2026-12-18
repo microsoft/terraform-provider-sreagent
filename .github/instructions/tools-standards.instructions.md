@@ -18,3 +18,16 @@ excludeAgent: "code-review"
   write prose to stdout.
 - Run `go run -C tools ./cmd/providertool check -deps` after changing tooling;
   it runs `go vet`, `golangci-lint`, `go test`, and `govulncheck` on `tools/`.
+- The public hygiene check also blocks maintainer-only terms listed in the
+  untracked file `.git/info/hygiene-denylist` or the `PROVIDERTOOL_DENYLIST`
+  variable (one term per line or comma separated). CI reads the variable from
+  a repository secret. Never commit those terms, and never print a matched term.
+- `check` flags: `-quick` runs the inner-loop subset with concurrent steps and
+  buffered per-step output. It covers static checks, `go mod tidy -diff`,
+  `go build`, `go vet`, `golangci-lint`, and cached tests for packages whose
+  tests do not drive the Terraform CLI. `-nocache` adds `-count=1` and defaults
+  to on when `CI=true`. `-p` sets `go test -p` (default 4; 0 uses the Go
+  default). `-race` race-tests packages that do not drive the Terraform CLI,
+  and `-race-all` race-tests every package.
+- Mark new `check` steps `parallel` only when they do not write files that
+  other steps read, and `fullOnly` when they are too slow for `-quick`.

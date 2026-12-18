@@ -286,7 +286,6 @@ resource "sreagent_subagent" "test" {
 					resource.TestCheckResourceAttr("sreagent_subagent.test", "hooks.stop.0.max_rejections", "2"),
 				),
 			},
-			contract.EmptyPlanStep(createCfg),
 			contract.ExpectActionStep(updateCfg, "sreagent_subagent.test", plancheck.ResourceActionUpdate,
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "name", nameV1),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "handoff_description", "Use for updated Terraform acceptance test read-only checks."),
@@ -314,7 +313,6 @@ resource "sreagent_subagent" "test" {
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "hooks.post_tool_use.#", "1"),
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "hooks.stop.0.max_rejections", "3"),
 			),
-			contract.EmptyPlanStep(updateCfg),
 			{
 				ResourceName:                         "sreagent_subagent.test",
 				ImportState:                          true,
@@ -330,13 +328,11 @@ resource "sreagent_subagent" "test" {
 				resource.TestCheckResourceAttr("data.sreagent_subagent.read", "connectors.#", "0"),
 				resource.TestCheckNoResourceAttr("data.sreagent_subagent.read", "hooks"),
 			),
-			contract.EmptyPlanStep(clearOptionalCfg),
 			contract.ExpectActionStep(replaceCfg, "sreagent_subagent.test", plancheck.ResourceActionReplace,
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "name", nameV2),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "handoff_description", "Use for replaced Terraform acceptance test checks."),
 				resource.TestCheckResourceAttr("sreagent_subagent.test", "common_prompts.#", "1"),
 			),
-			contract.EmptyPlanStep(replaceCfg),
 		},
 	})
 }

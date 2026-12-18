@@ -29,10 +29,17 @@ var exampleModuleFileRe = regexp.MustCompile(`file\("\$\{path\.module\}/([^"]+)"
 func runCheckCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fix := fs.Bool("fix", false, "Apply automatic formatting fixes and accept regenerated docs")
-	race := fs.Bool("race", false, "Enable the Go race detector for unit tests")
+	race := fs.Bool("race", false, "Enable the Go race detector for packages whose tests do not drive the Terraform CLI")
+	raceAll := fs.Bool("race-all", false, "Enable the Go race detector for every package, including Terraform CLI-driven tests")
 	deps := fs.Bool("deps", false, "Run govulncheck and inspect direct dependency updates")
+	quick := fs.Bool("quick", false, "Run the fast inner-loop subset concurrently (static checks, build, vet, lint, and cached tests that do not drive the Terraform CLI)")
+	nocache := fs.Bool("nocache", os.Getenv("CI") == "true", "Bypass the Go test result cache with -count=1 (default true when CI=true)")
+	parallel := fs.Int("p", 4, "Number of test packages to run in parallel (go test -p); 0 uses the Go default")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *quick && *deps {
+		return errors.New("-quick cannot be combined with -deps")
 	}
 
 	cwd, err := os.Getwd()
@@ -45,14 +52,23 @@ func runCheckCmd(ctx context.Context, args []string) error {
 	}
 	toolsDir := filepath.Join(repoRoot, "tools")
 
-	steps := []struct {
-		name string
-		fn   func() error
-	}{
+	testOpts := goTestOptions{
+		race:     *race,
+		raceAll:  *raceAll,
+		nocache:  *nocache,
+		parallel: *parallel,
+		quick:    *quick,
+	}
+
+	steps := []checkStep{
 		{
 			name: "Checking required tools",
-			fn: func() error {
-				for _, tool := range []string{"go", "terraform", "golangci-lint"} {
+			fn: func(io.Writer) error {
+				required := []string{"go", "terraform", "golangci-lint"}
+				if *quick {
+					required = []string{"go", "golangci-lint"}
+				}
+				for _, tool := range required {
 					if _, err := exec.LookPath(tool); err != nil {
 						return fmt.Errorf("required tool %q was not found on PATH", tool)
 					}
@@ -62,9 +78,11 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		},
 		{
 			name: "Checking gofmt (root and tools/)",
-			fn: func() error {
+			// gofmt -w rewrites files, so -fix runs it alone before concurrent steps read sources.
+			parallel: !*fix,
+			fn: func(w io.Writer) error {
 				if *fix {
-					if err := runStreaming(ctx, repoRoot, "gofmt", "-s", "-w", "."); err != nil {
+					if err := runTo(ctx, w, repoRoot, "gofmt", "-s", "-w", "."); err != nil {
 						return err
 					}
 				}
@@ -80,7 +98,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 				}
 				if len(unformatted) > 0 {
 					for _, f := range unformatted {
-						fmt.Printf("  unformatted: %s\n", f)
+						_, _ = fmt.Fprintf(w, "  unformatted: %s\n", f)
 					}
 					return errors.New("run 'gofmt -s -w .' or 'go run -C tools ./cmd/providertool check -fix' to fix formatting")
 				}
@@ -88,15 +106,16 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking MIT SPDX headers on all .go files",
-			fn: func() error {
+			name:     "Checking MIT SPDX headers on all .go files",
+			parallel: true,
+			fn: func(w io.Writer) error {
 				missing, err := checkAllGoHeaders(repoRoot)
 				if err != nil {
 					return err
 				}
 				if len(missing) > 0 {
 					for _, f := range missing {
-						fmt.Printf("  missing/invalid header: %s\n", f)
+						_, _ = fmt.Fprintf(w, "  missing/invalid header: %s\n", f)
 					}
 					return errors.New("one or more .go files are missing the required MIT SPDX header")
 				}
@@ -104,27 +123,30 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking LICENSE file for MIT detection",
-			fn: func() error {
+			name:     "Checking LICENSE file for MIT detection",
+			parallel: true,
+			fn: func(io.Writer) error {
 				return checkLicenseFile(repoRoot)
 			},
 		},
 		{
-			name: "Checking .goreleaser.yml checksum artifact filtering",
-			fn: func() error {
+			name:     "Checking .goreleaser.yml checksum artifact filtering",
+			parallel: true,
+			fn: func(io.Writer) error {
 				return checkGoReleaserChecksumConfig(repoRoot)
 			},
 		},
 		{
-			name: "Checking public repository hygiene",
-			fn: func() error {
+			name:     "Checking public repository hygiene",
+			parallel: true,
+			fn: func(w io.Writer) error {
 				findings, err := checkPublicHygiene(repoRoot)
 				if err != nil {
 					return err
 				}
 				if len(findings) > 0 {
 					for _, f := range findings {
-						fmt.Printf("  %s\n", f)
+						_, _ = fmt.Fprintf(w, "  %s\n", f)
 					}
 					return fmt.Errorf("found %d public-hygiene issue(s)", len(findings))
 				}
@@ -132,15 +154,16 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking documentation style",
-			fn: func() error {
+			name:     "Checking documentation style",
+			parallel: true,
+			fn: func(w io.Writer) error {
 				issues, err := checkDocStyle(repoRoot)
 				if err != nil {
 					return err
 				}
 				if len(issues) > 0 {
 					for _, iss := range issues {
-						fmt.Printf("  %s\n", iss.String())
+						_, _ = fmt.Fprintf(w, "  %s\n", iss.String())
 					}
 					return fmt.Errorf("found %d documentation style issue(s)", len(issues))
 				}
@@ -148,15 +171,16 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking spec/resources for unresolved TODOs",
-			fn: func() error {
+			name:     "Checking spec/resources for unresolved TODOs",
+			parallel: true,
+			fn: func(w io.Writer) error {
 				todos, err := checkSpecTODOs(repoRoot)
 				if err != nil {
 					return err
 				}
 				if len(todos) > 0 {
 					for _, t := range todos {
-						fmt.Printf("  %s\n", t)
+						_, _ = fmt.Fprintf(w, "  %s\n", t)
 					}
 					return fmt.Errorf("found %d unresolved TODO marker(s) in spec/resources/", len(todos))
 				}
@@ -164,15 +188,16 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking go.mod for local replace directives (root and tools/)",
-			fn: func() error {
+			name:     "Checking go.mod for local replace directives (root and tools/)",
+			parallel: true,
+			fn: func(w io.Writer) error {
 				violations, err := checkGoModLocalReplaces(repoRoot)
 				if err != nil {
 					return err
 				}
 				if len(violations) > 0 {
 					for _, v := range violations {
-						fmt.Printf("  %s\n", v)
+						_, _ = fmt.Fprintf(w, "  %s\n", v)
 					}
 					return errors.New("remove local filesystem replace directives from go.mod before committing")
 				}
@@ -180,101 +205,98 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
-			name: "Checking go.mod tidy (root and tools/)",
-			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, "go", "mod", "tidy", "-diff"); err != nil {
+			name:     "Checking go.mod tidy (root and tools/)",
+			parallel: true,
+			fn: func(w io.Writer) error {
+				if err := runTo(ctx, w, repoRoot, "go", "mod", "tidy", "-diff"); err != nil {
 					return fmt.Errorf("root go.mod is not tidy: %w", err)
 				}
-				if err := runStreaming(ctx, toolsDir, "go", "mod", "tidy", "-diff"); err != nil {
+				if err := runTo(ctx, w, toolsDir, "go", "mod", "tidy", "-diff"); err != nil {
 					return fmt.Errorf("tools/go.mod is not tidy: %w", err)
 				}
 				return nil
 			},
 		},
 		{
-			name: "Running go build ./... (root and tools/)",
-			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, "go", "build", "./..."); err != nil {
+			name:     "Running go build ./... (root and tools/)",
+			parallel: *quick,
+			fn: func(w io.Writer) error {
+				if err := runTo(ctx, w, repoRoot, "go", "build", "./..."); err != nil {
 					return err
 				}
-				return runStreaming(ctx, toolsDir, "go", "build", "./...")
+				return runTo(ctx, w, toolsDir, "go", "build", "./...")
 			},
 		},
 		{
-			name: "Running go vet ./... (root and tools/)",
-			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, "go", "vet", "./..."); err != nil {
+			name:     "Running go vet ./... (root and tools/)",
+			parallel: *quick,
+			fn: func(w io.Writer) error {
+				if err := runTo(ctx, w, repoRoot, "go", "vet", "./..."); err != nil {
 					return err
 				}
-				return runStreaming(ctx, toolsDir, "go", "vet", "./...")
+				return runTo(ctx, w, toolsDir, "go", "vet", "./...")
 			},
 		},
 		{
-			name: "Running golangci-lint run (root and tools/)",
-			fn: func() error {
-				if err := runStreaming(ctx, repoRoot, "golangci-lint", "run"); err != nil {
+			name:     "Running golangci-lint run (root and tools/)",
+			parallel: *quick,
+			fn: func(w io.Writer) error {
+				if err := runTo(ctx, w, repoRoot, "golangci-lint", "run"); err != nil {
 					return err
 				}
 				cfgPath := filepath.Join(repoRoot, ".golangci.yml")
-				return runStreaming(ctx, toolsDir, "golangci-lint", "run", "--config", cfgPath)
+				return runTo(ctx, w, toolsDir, "golangci-lint", "run", "--config", cfgPath)
 			},
 		},
 		{
-			name: "Running go test (root and tools/)",
-			fn: func() error {
-				testArgs := []string{"test", "-count=1"}
-				if *race {
-					testArgs = append(testArgs, "-race")
-				}
-				testArgs = append(testArgs, "./...")
-				if err := runStreaming(ctx, repoRoot, "go", testArgs...); err != nil {
-					return err
-				}
-				return runStreaming(ctx, toolsDir, "go", testArgs...)
+			name:     "Running go test (root and tools/)",
+			parallel: *quick,
+			fn: func(w io.Writer) error {
+				return runGoTests(ctx, w, repoRoot, toolsDir, testOpts)
 			},
 		},
 		{
-			name: "Checking Terraform example formatting",
-			fn: func() error {
+			name:     "Checking Terraform example formatting",
+			fullOnly: true,
+			fn: func(w io.Writer) error {
 				if *fix {
-					if err := runStreaming(ctx, repoRoot, "terraform", "fmt", "-recursive", "examples/"); err != nil {
+					if err := runTo(ctx, w, repoRoot, "terraform", "fmt", "-recursive", "examples/"); err != nil {
 						return err
 					}
 				}
-				return runStreaming(ctx, repoRoot, "terraform", "fmt", "-check", "-recursive", "examples/")
+				return runTo(ctx, w, repoRoot, "terraform", "fmt", "-check", "-recursive", "examples/")
 			},
 		},
 		{
-			name: "Generating and validating documentation (tfplugindocs)",
-			fn: func() error {
+			name:     "Generating and validating documentation (tfplugindocs)",
+			fullOnly: true,
+			fn: func(io.Writer) error {
 				return checkAndValidateDocs(ctx, repoRoot, toolsDir, *fix)
 			},
 		},
 		{
-			name: "Validating Terraform examples against built provider binary",
-			fn: func() error {
+			name:     "Validating Terraform examples against built provider binary",
+			fullOnly: true,
+			fn: func(io.Writer) error {
 				return validateExamples(ctx, repoRoot)
 			},
 		},
 	}
 
 	if *deps {
-		steps = append(steps, struct {
-			name string
-			fn   func() error
-		}{
+		steps = append(steps, checkStep{
 			name: "Checking vulnerabilities and direct dependency updates (root and tools/)",
-			fn: func() error {
+			fn: func(io.Writer) error {
 				return checkDependencies(ctx, repoRoot, toolsDir)
 			},
 		})
 	}
 
-	for _, step := range steps {
-		fmt.Printf("==> %s\n", step.name)
-		if err := step.fn(); err != nil {
-			return fmt.Errorf("%s: %w", step.name, err)
-		}
+	if *quick {
+		steps = quickCheckSteps(steps)
+	}
+	if err := runCheckSteps(os.Stdout, steps); err != nil {
+		return err
 	}
 
 	fmt.Println("All checks passed.")
@@ -745,7 +767,52 @@ var publicHygieneRules = []hygieneRule{
 	},
 }
 
+const privateDenylistEnv = "PROVIDERTOOL_DENYLIST"
+
+// loadPrivateDenylistRules reads maintainer-only terms that must not appear in
+// the public repository. Terms come from PROVIDERTOOL_DENYLIST (newline or
+// comma separated) and from the untracked file .git/info/hygiene-denylist.
+// Findings never print the matched term.
+func loadPrivateDenylistRules(repoRoot string) []hygieneRule {
+	var raw []string
+	if v := os.Getenv(privateDenylistEnv); v != "" {
+		raw = append(raw, strings.FieldsFunc(v, func(r rune) bool { return r == '\n' || r == ',' })...)
+	}
+	if out, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--git-path", "info/hygiene-denylist").Output(); err == nil {
+		path := strings.TrimSpace(string(out))
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(repoRoot, path)
+		}
+		if data, err := os.ReadFile(path); err == nil {
+			raw = append(raw, strings.Split(string(data), "\n")...)
+		}
+	}
+	return privateDenylistRules(raw)
+}
+
+func privateDenylistRules(terms []string) []hygieneRule {
+	seen := make(map[string]struct{})
+	var rules []hygieneRule
+	for _, term := range terms {
+		term = strings.TrimSpace(strings.TrimSuffix(term, "\r"))
+		if term == "" || strings.HasPrefix(term, "#") {
+			continue
+		}
+		key := strings.ToLower(term)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		rules = append(rules, hygieneRule{
+			label:   "private denylist term",
+			pattern: regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(term) + `\b`),
+		})
+	}
+	return rules
+}
+
 func checkPublicHygiene(repoRoot string) ([]string, error) {
+	rules := append(append([]hygieneRule{}, publicHygieneRules...), loadPrivateDenylistRules(repoRoot)...)
 	var findings []string
 	err := filepath.WalkDir(repoRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -774,7 +841,7 @@ func checkPublicHygiene(repoRoot string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		findings = append(findings, scanPublicHygieneContent(norm, string(raw))...)
+		findings = append(findings, scanPublicHygieneContent(norm, string(raw), rules)...)
 		return nil
 	})
 	if err != nil {
@@ -794,11 +861,11 @@ func isScannableTextFile(normPath string) bool {
 	return base == "LICENSE" || base == "CODEOWNERS" || base == "GNUmakefile"
 }
 
-func scanPublicHygieneContent(relPath, content string) []string {
+func scanPublicHygieneContent(relPath, content string, rules []hygieneRule) []string {
 	var findings []string
 	for idx, rawLine := range strings.Split(content, "\n") {
 		line := strings.TrimSuffix(rawLine, "\r")
-		for _, rule := range publicHygieneRules {
+		for _, rule := range rules {
 			if rule.pattern != nil && rule.pattern.MatchString(line) {
 				findings = append(findings, fmt.Sprintf("%s:%d: disallowed %s", relPath, idx+1, rule.label))
 			}

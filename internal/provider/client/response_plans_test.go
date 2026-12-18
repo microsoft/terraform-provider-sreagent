@@ -34,7 +34,6 @@ func TestResponsePlansClient_ListEnvelopeFormats(t *testing.T) {
 				MergeEnabled:                      boolPtr(true),
 				MergeWindowHours:                  int64Ptr(3),
 				MaxAutomatedInvestigationAttempts: int64Ptr(3),
-				InvestigationStartDelaySeconds:    int64Ptr(0),
 				CreatedAt:                         "2026-07-01T00:00:00Z",
 			},
 		},
@@ -292,9 +291,6 @@ func TestResponsePlansClient_CRUDAndIdempotentDelete(t *testing.T) {
 			}
 			if resp.Properties.MaxAutomatedInvestigationAttempts == nil {
 				resp.Properties.MaxAutomatedInvestigationAttempts = int64Ptr(3)
-			}
-			if resp.Properties.InvestigationStartDelaySeconds == nil {
-				resp.Properties.InvestigationStartDelaySeconds = int64Ptr(0)
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(resp)

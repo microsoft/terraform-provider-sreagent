@@ -747,13 +747,11 @@ resource "sreagent_skill" "bad" {
 				Config: emptyMapCfg,
 				Check:  resource.TestCheckResourceAttr("sreagent_skill.files", "additional_files.%", "0"),
 			},
-			contract.EmptyPlanStep(emptyMapCfg),
 			// 7. Omit additional_files -> null map preserved.
 			{
 				Config: omittedCfg,
 				Check:  resource.TestCheckNoResourceAttr("sreagent_skill.files", "additional_files.%"),
 			},
-			contract.EmptyPlanStep(omittedCfg),
 		},
 	})
 }
