@@ -210,7 +210,7 @@ func (m *mockSkillServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(skill.NewResource, skill.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -218,6 +218,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_SkillResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -316,6 +318,8 @@ resource "sreagent_skill" "triage" {
 }
 
 func TestUnit_SkillResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 	srv.seed(client.SkillEnvelope{
 		Name: "existing-skill",
@@ -346,6 +350,8 @@ resource "sreagent_skill" "dup" {
 }
 
 func TestUnit_SkillResource_IdempotentDestroyAfterOutOfBand404(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -375,6 +381,8 @@ resource "sreagent_skill" "ephemeral" {
 }
 
 func TestUnit_SkillResource_GatewayResilienceAndHTML404PreservesState(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -432,6 +440,8 @@ resource "sreagent_skill" "resilient" {
 }
 
 func TestUnit_SkillResource_ExternallyOwnedRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		skillName string
@@ -472,6 +482,7 @@ func TestUnit_SkillResource_ExternallyOwnedRefused(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockSkillServer(t)
 
 			cfg := providerBlock(srv.url()) + fmt.Sprintf(`
@@ -491,7 +502,7 @@ resource "sreagent_skill" "managed" {
 `, tc.skillName)
 
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: providertest.ProviderFactories(),
+				ProtoV6ProviderFactories: testProviderFactories(),
 				Steps: []resource.TestStep{
 					{
 						Config: cfg,
@@ -526,6 +537,8 @@ resource "sreagent_skill" "managed" {
 }
 
 func TestUnit_SkillResource_CaseInsensitiveNamePreserved(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 	srv.caseFoldLookup = true
 
@@ -538,7 +551,7 @@ resource "sreagent_skill" "cased" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,
@@ -594,6 +607,8 @@ func TestUnit_SkillResource_ImportInvalidID(t *testing.T) {
 }
 
 func TestUnit_SkillResource_AdditionalFilesMapOperations(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 
 	oneFileCfg := providerBlock(srv.url()) + `
@@ -689,10 +704,11 @@ resource "sreagent_skill" "bad" {
 }
 `
 
+	providertest.ExpectConfigError(t, testProviderFactories(), invalidKeyCfg, regexp.MustCompile(`Invalid File Path`))
+
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(invalidKeyCfg, regexp.MustCompile(`Invalid File Path`)),
 			// 1. Initial single key.
 			{
 				Config: oneFileCfg,
@@ -757,6 +773,8 @@ resource "sreagent_skill" "bad" {
 }
 
 func TestUnit_SkillDataSource(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSkillServer(t)
 	srv.seed(client.SkillEnvelope{
 		Name: "zeta-skill",

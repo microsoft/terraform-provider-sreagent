@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/agent_settings"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -256,7 +257,7 @@ resource "sreagent_agent_settings" "default" {}
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
 		CheckDestroy: func(_ *terraform.State) error {
 			if got := state.deleteCalls.Load(); got != 0 {
 				return fmt.Errorf("expected 0 remote DELETE calls on singleton destroy, got %d", got)
@@ -415,7 +416,7 @@ resource "sreagent_agent_settings" "default" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,
@@ -461,7 +462,7 @@ resource "sreagent_agent_settings" "default" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfgV1,
@@ -495,38 +496,41 @@ func TestUnit_AgentSettingsResource_ValidationErrors(t *testing.T) {
 	srv, _ := newSeededMockSettingsServer(t)
 	providerBlock := providertest.ProviderBlock(srv.URL)
 
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
-		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(providerBlock+`
+	cases := []struct {
+		hcl  string
+		want string
+	}{
+		{`
 resource "sreagent_agent_settings" "default" {
   custom_instructions = "   "
 }
-`, regexp.MustCompile(`Invalid Blank Value`)),
-			contract.ExpectErrorStep(providerBlock+`
+`, `Invalid Blank Value`},
+		{`
 resource "sreagent_agent_settings" "default" {
   approval_expiration = {
     enabled               = true
     expiration_in_minutes = 0
   }
 }
-`, regexp.MustCompile(`value must be at least 1`)),
-			contract.ExpectErrorStep(providerBlock+`
+`, `value must be at least 1`},
+		{`
 resource "sreagent_agent_settings" "default" {
   tool_permissions = {
     allow = ["   "]
   }
 }
-`, regexp.MustCompile(`Invalid Blank Value`)),
-			contract.ExpectErrorStep(providerBlock+`
+`, `Invalid Blank Value`},
+		{`
 resource "sreagent_agent_settings" "default" {
   tool_statuses = {
     "" = true
   }
 }
-`, regexp.MustCompile(`Invalid Blank Value`)),
-		},
-	})
+`, `Invalid Blank Value`},
+	}
+	for _, tc := range cases {
+		providertest.ExpectConfigError(t, providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource), providerBlock+tc.hcl, regexp.MustCompile(tc.want))
+	}
 }
 
 func TestUnit_AgentSettingsDataSource_NotFoundReturnsDefaults(t *testing.T) {
@@ -536,7 +540,7 @@ func TestUnit_AgentSettingsDataSource_NotFoundReturnsDefaults(t *testing.T) {
 	state.setMissing()
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: providertest.ProviderBlock(srv.URL) + `

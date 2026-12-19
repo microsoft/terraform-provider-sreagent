@@ -56,9 +56,25 @@ go run -C tools ./cmd/providertool check
 
 Pass `-fix` to format Go and Terraform files and accept regenerated docs. Pass
 `-deps` to run `govulncheck` (both root and `tools/`) and inspect direct module
-updates. `make check` calls the same command. CI runs
-`go run -C tools ./cmd/providertool check -nocache -race` on pull requests and
-pushes, and `-race-all` instead of `-race` on scheduled and manual runs. CI also
+updates. `make check` calls the same command. On pull requests, CI picks a
+tier from the changed files:
+
+- **Code** (Go, `go.mod`/`go.sum`, `tools/`, lint, build, release, or workflow
+  files, or any unlisted path): the full gate. One job runs
+  `go run -C tools ./cmd/providertool check -nocache -race -skip-cli-tests`,
+  and a two-shard matrix runs the Terraform CLI-driven service tests with
+  `go run -C tools ./cmd/providertool test-cli -nocache -shard k/2`.
+- **Docs** (only `docs/`, `templates/`, or `examples/`): `check -docs`, which
+  runs the static checks, `terraform fmt`, `tfplugindocs` drift, and example
+  validation without Go tests or `golangci-lint`.
+- **Text** (only Markdown, `spec/`, instructions, skills, agents, `CODEOWNERS`,
+  or `LICENSE`): `check -static`, which runs the `LICENSE`, public hygiene,
+  documentation style, and spec TODO checks.
+
+Pushes to `main`, the nightly schedule, and manual runs always run the code
+tier; scheduled and manual runs add `-race` to `test-cli`. A `CI Summary` job
+reports the tier and each job's result. CodeQL skips analysis on pull requests
+that change no Go source or module files. CI also
 runs `goreleaser check`, `govulncheck` on both modules,
 `dependency-review-action`, and `zizmor`. The
 gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection,
@@ -76,6 +92,8 @@ full `check` before finishing a change. Local runs reuse the Go test cache;
 pass `-nocache` to force every test to run. `-p` sets how many test packages
 run at once (default 4) to bound memory use. `-race` race-tests packages that
 do not drive the Terraform CLI, and `-race-all` race-tests every package.
+`-skip-cli-tests` skips the Terraform CLI-driven packages, which
+`providertool test-cli [-shard k/n]` runs on their own.
 
 To install optional repo-local Git `pre-push` hooks (fast format, license,
 hygiene, tidy, vet, and `govulncheck` checks before pushing), run

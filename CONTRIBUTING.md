@@ -37,4 +37,9 @@ additional questions or comments.
      CLI-driven service tests, docs, and example validation.
    - Pass `-nocache` to bypass the Go test cache, or `-p N` to change how many
      test packages run at once (default 4).
+   - Run `go run -C tools ./cmd/providertool test-cli` to run only the
+     Terraform CLI-driven service tests. CI shards them with `-shard k/n`.
+   - Pull request CI runs only what the changed files need: the full gate for
+     code, `check -docs` for `docs/`, `templates/`, and `examples/`, and
+     `check -static` for Markdown and other text.
 6. Ensure `git diff docs/` is clean after running doc generation.

@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/link_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -248,7 +249,7 @@ func (m *mockToolServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(link_tool.NewResource, link_tool.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -256,6 +257,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_LinkToolResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -349,6 +352,8 @@ resource "sreagent_link_tool" "runbook" {
 }
 
 func TestUnit_LinkToolResource_PreFlightAndUnmodeledPreservation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	// Seed an existing Python tool sharing the same name namespace.
@@ -424,6 +429,8 @@ resource "sreagent_link_tool" "preserve" {
 }
 
 func TestUnit_LinkToolResource_TypeMismatchAndDataSource(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	srv.seedRaw("link-a", map[string]any{
@@ -507,6 +514,8 @@ resource "sreagent_link_tool" "wrong" {
 }
 
 func TestUnit_LinkToolResource_ExternalOwnershipProtection(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -553,6 +562,8 @@ resource "sreagent_link_tool" "owned" {
 }
 
 func TestUnit_LinkToolResource_HTMLGuardsAndRetry(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -593,6 +604,8 @@ resource "sreagent_link_tool" "guard" {
 }
 
 func TestUnit_LinkToolResource_ParametersMapOperations(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	oneParamCfg := providerBlock(srv.url()) + `
@@ -765,6 +778,8 @@ resource "sreagent_link_tool" "params" {
 }
 
 func TestUnit_LinkToolResource_ValidateConfigAndCasePreserving(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	blankKeyCfg := providerBlock(srv.url()) + `
@@ -799,11 +814,12 @@ resource "sreagent_link_tool" "cased" {
 }
 `
 
+	providertest.ExpectConfigError(t, testProviderFactories(), blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`))
+	providertest.ExpectConfigError(t, testProviderFactories(), badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`))
+
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`)),
-			contract.ExpectErrorStep(badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`)),
 			{
 				Config:             caseCfg,
 				ResourceName:       "sreagent_link_tool.cased",

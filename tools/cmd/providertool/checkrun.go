@@ -24,21 +24,24 @@ const terraformTestingResourcePkg = "github.com/hashicorp/terraform-plugin-testi
 
 // checkStep is one verification gate step. Consecutive parallel steps run
 // concurrently with buffered output; fullOnly steps are skipped by -quick.
+// static steps run in every mode, and docs steps also run in -docs mode.
 type checkStep struct {
 	name     string
 	parallel bool
 	fullOnly bool
+	static   bool
+	docs     bool
 	fn       func(w io.Writer) error
 }
 
-func quickCheckSteps(steps []checkStep) []checkStep {
-	var quick []checkStep
+func filterCheckSteps(steps []checkStep, keep func(checkStep) bool) []checkStep {
+	var kept []checkStep
 	for _, step := range steps {
-		if !step.fullOnly {
-			quick = append(quick, step)
+		if keep(step) {
+			kept = append(kept, step)
 		}
 	}
-	return quick
+	return kept
 }
 
 // runCheckSteps runs steps in order and stops at the first failing group.
@@ -129,6 +132,7 @@ type goTestOptions struct {
 	raceAll  bool
 	nocache  bool
 	quick    bool
+	skipCLI  bool
 	parallel int
 }
 
@@ -145,7 +149,7 @@ func (o goTestOptions) baseArgs() []string {
 
 // runGoTests runs root and tools/ tests. -race covers packages whose tests do
 // not drive the Terraform CLI; -race-all also covers CLI-driven packages.
-// -quick skips CLI-driven packages entirely.
+// -quick and -skip-cli-tests skip CLI-driven packages entirely.
 func runGoTests(ctx context.Context, w io.Writer, repoRoot, toolsDir string, o goTestOptions) error {
 	base := o.baseArgs()
 	race := o.race || o.raceAll
@@ -156,8 +160,9 @@ func runGoTests(ctx context.Context, w io.Writer, repoRoot, toolsDir string, o g
 		}
 		return args
 	}
+	skipCLI := o.quick || o.skipCLI
 
-	if (o.raceAll && !o.quick) || (!race && !o.quick) {
+	if !skipCLI && (o.raceAll || !race) {
 		if err := runTo(ctx, w, repoRoot, "go", append(withRace(base), "./...")...); err != nil {
 			return err
 		}
@@ -172,9 +177,12 @@ func runGoTests(ctx context.Context, w io.Writer, repoRoot, toolsDir string, o g
 				return err
 			}
 		}
-		if o.quick {
+		switch {
+		case o.quick:
 			_, _ = fmt.Fprintf(w, "  skipped %d Terraform CLI-driven package(s); run the full check to test them\n", len(cli))
-		} else if len(cli) > 0 {
+		case o.skipCLI:
+			_, _ = fmt.Fprintf(w, "  skipped %d Terraform CLI-driven package(s); run 'providertool test-cli' to test them\n", len(cli))
+		case len(cli) > 0:
 			if err := runTo(ctx, w, repoRoot, "go", append(slices.Clone(base), cli...)...); err != nil {
 				return err
 			}
@@ -186,13 +194,16 @@ func runGoTests(ctx context.Context, w io.Writer, repoRoot, toolsDir string, o g
 
 type goListPackage struct {
 	ImportPath   string   `json:"ImportPath"`
+	Dir          string   `json:"Dir"`
 	Deps         []string `json:"Deps"`
+	TestGoFiles  []string `json:"TestGoFiles"`
+	XTestGoFiles []string `json:"XTestGoFiles"`
 	TestImports  []string `json:"TestImports"`
 	XTestImports []string `json:"XTestImports"`
 }
 
 func listGoPackages(ctx context.Context, dir string) ([]goListPackage, error) {
-	stdout, stderr, err := runCapturedStdout(ctx, dir, nil, "go", "list", "-json=ImportPath,Deps,TestImports,XTestImports", "./...")
+	stdout, stderr, err := runCapturedStdout(ctx, dir, nil, "go", "list", "-json=ImportPath,Dir,Deps,TestGoFiles,XTestGoFiles,TestImports,XTestImports", "./...")
 	if err != nil {
 		return nil, fmt.Errorf("go list ./...: %w: %s", err, strings.TrimSpace(stderr))
 	}

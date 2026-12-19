@@ -28,6 +28,14 @@ excludeAgent: "code-review"
   tests do not drive the Terraform CLI. `-nocache` adds `-count=1` and defaults
   to on when `CI=true`. `-p` sets `go test -p` (default 4; 0 uses the Go
   default). `-race` race-tests packages that do not drive the Terraform CLI,
-  and `-race-all` race-tests every package.
+  and `-race-all` race-tests every package. `-skip-cli-tests` skips the
+  Terraform CLI-driven packages so CI can run them in parallel jobs. `-docs`
+  runs only steps marked `static` or `docs`, and `-static` runs only steps
+  marked `static`; CI uses them for docs-only and text-only pull requests.
+- `test-cli` runs only the Terraform CLI-driven packages. `-shard k/n` splits
+  them across n jobs by test file size with a deterministic greedy assignment,
+  and it accepts `-race`, `-nocache`, and `-p` like `check`.
 - Mark new `check` steps `parallel` only when they do not write files that
-  other steps read, and `fullOnly` when they are too slow for `-quick`.
+  other steps read, and `fullOnly` when they are too slow for `-quick`. Mark
+  them `static` when they need only Go and read text files, and `docs` when
+  they check generated docs or examples.

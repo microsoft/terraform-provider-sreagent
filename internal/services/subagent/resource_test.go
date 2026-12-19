@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/subagent"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
@@ -295,7 +296,7 @@ func (m *mockSubagentServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(subagent.NewResource, subagent.NewDataSource, common_prompt.NewResource, common_prompt.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -303,6 +304,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_SubagentResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -405,6 +408,8 @@ resource "sreagent_subagent" "investigator" {
 }
 
 func TestUnit_SubagentResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 	srv.seed(client.SubagentEnvelope{
 		Name: "existing-subagent",
@@ -435,6 +440,8 @@ resource "sreagent_subagent" "dup" {
 }
 
 func TestUnit_SubagentResource_IdempotentDestroyAfterOutOfBand404(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -464,6 +471,8 @@ resource "sreagent_subagent" "ephemeral" {
 }
 
 func TestUnit_SubagentResource_GatewayResilienceAndHTML404PreservesState(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -521,6 +530,8 @@ resource "sreagent_subagent" "resilient" {
 }
 
 func TestUnit_SubagentResource_ExternallyOwnedRefused(t *testing.T) {
+	t.Parallel()
+
 	baseInstructions := "Initially managed by Terraform for verifying external ownership protection."
 
 	cases := []struct {
@@ -583,6 +594,7 @@ func TestUnit_SubagentResource_ExternallyOwnedRefused(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockSubagentServer(t)
 
 			cfg := providerBlock(srv.url()) + fmt.Sprintf(`
@@ -637,6 +649,8 @@ resource "sreagent_subagent" "managed" {
 }
 
 func TestUnit_SubagentResource_UpdatePreservesUnmodeledProperties(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	initialCfg := providerBlock(srv.url()) + `
@@ -700,6 +714,8 @@ resource "sreagent_subagent" "portal" {
 }
 
 func TestUnit_SubagentResource_UpdatePreservesGrandfatheredHandoffsAndAgentsAsTools(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	initialCfg := providerBlock(srv.url()) + `
@@ -747,6 +763,8 @@ resource "sreagent_subagent" "legacy" {
 }
 
 func TestUnit_SubagentResource_V2DeclarativeFieldsLifecycleAndClear(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -822,6 +840,8 @@ resource "sreagent_subagent" "v2" {
 }
 
 func TestUnit_SubagentResource_V2DeclarativeFieldsValidation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	base := func(extraHCL string) string {
@@ -854,17 +874,15 @@ resource "sreagent_subagent" "invalid" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(base(tc.extraHCL), regexp.MustCompile(tc.wantError)),
-				},
-			})
+			t.Parallel()
+			providertest.ExpectConfigError(t, testProviderFactories(), base(tc.extraHCL), regexp.MustCompile(tc.wantError))
 		})
 	}
 }
 
 func TestUnit_SubagentResource_HooksLifecycleAndClear(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -1042,6 +1060,8 @@ resource "sreagent_subagent" "hooked" {
 }
 
 func TestUnit_SubagentResource_HooksValidation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 
 	base := func(hooksBlock string) string {
@@ -1126,12 +1146,8 @@ resource "sreagent_subagent" "invalid" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(base(tc.hooksHCL), regexp.MustCompile(tc.wantError)),
-				},
-			})
+			t.Parallel()
+			providertest.ExpectConfigError(t, testProviderFactories(), base(tc.hooksHCL), regexp.MustCompile(tc.wantError))
 		})
 	}
 }
@@ -1163,6 +1179,8 @@ func TestUnit_SubagentResource_ImportInvalidID(t *testing.T) {
 }
 
 func TestUnit_SubagentDataSources(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockSubagentServer(t)
 	srv.seed(client.SubagentEnvelope{
 		Name: "zeta-agent",
