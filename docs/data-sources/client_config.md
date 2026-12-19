@@ -13,6 +13,7 @@ Reads the resolved non-secret configuration of the active `sreagent` provider bl
 ## Example Usage
 
 ```terraform
+# ci tier probe
 data "sreagent_client_config" "current" {}
 
 output "sre_agent_endpoint" {
