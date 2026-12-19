@@ -225,7 +225,7 @@ func (m *mockHookServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(hook.NewResource, hook.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -233,6 +233,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_HookResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 
 	// Omit activation_mode and timeout on Create to verify server defaults ("always" and 30).
@@ -340,6 +342,8 @@ resource "sreagent_hook" "guard" {
 }
 
 func TestUnit_HookResource_StopAndCommandVariants(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -386,6 +390,8 @@ resource "sreagent_hook" "bash_script" {
 }
 
 func TestUnit_HookResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hcl       string
@@ -558,15 +564,9 @@ resource "sreagent_hook" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockHookServer(t)
-			cfg := providerBlock(srv.url()) + tc.hcl
-
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(cfg, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			providertest.ExpectConfigError(t, testProviderFactories(), providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 
 			if srv.requests() != 0 {
 				t.Fatalf("expected 0 HTTP requests for plan-time validation failure, got %d", srv.requests())
@@ -576,6 +576,8 @@ resource "sreagent_hook" "bad" {
 }
 
 func TestUnit_HookResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 	srv.seed(client.HookEnvelope{
 		Name: "existing-hook",
@@ -611,6 +613,8 @@ resource "sreagent_hook" "dup" {
 }
 
 func TestUnit_HookResource_IdempotentDestroyAfterOutOfBand404(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -641,6 +645,8 @@ resource "sreagent_hook" "ephemeral" {
 }
 
 func TestUnit_HookResource_GatewayResilienceAndHTML404PreservesState(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -694,6 +700,8 @@ resource "sreagent_hook" "resilient" {
 }
 
 func TestUnit_HookResource_ExternallyOwnedRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hookName  string
@@ -722,6 +730,7 @@ func TestUnit_HookResource_ExternallyOwnedRefused(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockHookServer(t)
 
 			cfg := providerBlock(srv.url()) + fmt.Sprintf(`
@@ -809,6 +818,8 @@ func TestUnit_HookResource_ImportInvalidID(t *testing.T) {
 }
 
 func TestUnit_HookDataSources(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHookServer(t)
 	srv.seed(client.HookEnvelope{
 		Name: "zeta-hook",

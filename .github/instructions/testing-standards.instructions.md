@@ -14,6 +14,15 @@ Schema, import, and registration conformance checks run automatically in
   `resource.UnitTest` against an in-process `httptest.Server`, share
   `internal/testhelp/providertest` for mock credentials and millisecond retry
   backoffs, and reuse `internal/testhelp/contract.RunLifecycleContract`.
+  Register only the services under test, for example
+  `providertest.ProviderFactories(hook.NewResource, hook.NewDataSource)`, so a
+  change in one service leaves the other packages' test results cached. Call
+  `t.Parallel()` in every test and per-case subtest that owns its mock server.
+- **Plan-time validation:** Check validator and `ValidateConfig` errors on a
+  new object with `providertest.ExpectConfigError` instead of a
+  `resource.UnitTest` step. It runs the validate, configure, and plan RPCs in
+  process with the same diagnostic text. Keep CLI steps for errors that need
+  Terraform core, prior state, or a remote read.
 - **`TestAcc_*`:** Live integration tests run with `TF_ACC=1` against a real
   agent using `SREAGENT_ENDPOINT` or ARM discovery variables. Prefix live test
   objects with `tfacc-` and verify cleanup in `CheckDestroy`.

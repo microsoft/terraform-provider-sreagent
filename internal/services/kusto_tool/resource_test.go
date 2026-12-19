@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/kusto_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -277,7 +278,7 @@ func (m *mockToolServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(kusto_tool.NewResource, kusto_tool.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -285,6 +286,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_KustoToolResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -394,6 +397,8 @@ resource "sreagent_kusto_tool" "errors" {
 }
 
 func TestUnit_KustoToolResource_PreFlightAndUnmodeledPreservation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	// Seed an existing LinkTool occupying the same name namespace.
@@ -488,6 +493,8 @@ resource "sreagent_kusto_tool" "preserve" {
 }
 
 func TestUnit_KustoToolResource_TypeMismatchAndDataSource(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	srv.seedRaw("kusto-empty", map[string]any{
@@ -581,6 +588,8 @@ resource "sreagent_kusto_tool" "wrong" {
 }
 
 func TestUnit_KustoToolResource_CrossTypeUpdateGuardRefusesOverwrite(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -634,6 +643,8 @@ resource "sreagent_kusto_tool" "guarded" {
 }
 
 func TestUnit_KustoToolResource_ExternalOwnershipProtection(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -682,6 +693,8 @@ resource "sreagent_kusto_tool" "owned" {
 }
 
 func TestUnit_KustoToolResource_HTMLGuardsAndRetry(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -723,6 +736,8 @@ resource "sreagent_kusto_tool" "guard" {
 }
 
 func TestUnit_KustoToolResource_ParametersMapOperations(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	oneParamCfg := providerBlock(srv.url()) + `
@@ -902,6 +917,8 @@ resource "sreagent_kusto_tool" "params" {
 }
 
 func TestUnit_KustoToolResource_ValidateConfigAndCasePreserving(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	blankKeyCfg := providerBlock(srv.url()) + `
@@ -942,11 +959,12 @@ resource "sreagent_kusto_tool" "cased" {
 }
 `
 
+	providertest.ExpectConfigError(t, testProviderFactories(), blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`))
+	providertest.ExpectConfigError(t, testProviderFactories(), badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`))
+
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories(),
 		Steps: []resource.TestStep{
-			contract.ExpectErrorStep(blankKeyCfg, regexp.MustCompile(`Invalid Blank Value`)),
-			contract.ExpectErrorStep(badModeCfg, regexp.MustCompile(`Invalid Attribute Value Match`)),
 			{
 				Config:             caseCfg,
 				ResourceName:       "sreagent_kusto_tool.cased",
