@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 var exampleModuleFileRe = regexp.MustCompile(`file\("\$\{path\.module\}/([^"]+)"\)`)
@@ -35,11 +36,23 @@ func runCheckCmd(ctx context.Context, args []string) error {
 	quick := fs.Bool("quick", false, "Run the fast inner-loop subset concurrently (static checks, build, vet, lint, and cached tests that do not drive the Terraform CLI)")
 	nocache := fs.Bool("nocache", os.Getenv("CI") == "true", "Bypass the Go test result cache with -count=1 (default true when CI=true)")
 	parallel := fs.Int("p", 4, "Number of test packages to run in parallel (go test -p); 0 uses the Go default")
+	skipCLI := fs.Bool("skip-cli-tests", false, "Skip tests of packages that drive the Terraform CLI (CI runs them with 'providertool test-cli -shard k/n')")
+	docsOnly := fs.Bool("docs", false, "Run only the static checks and the docs and example checks (terraform fmt, tfplugindocs drift, terraform validate), for changes limited to docs/, templates/, and examples/")
+	staticOnly := fs.Bool("static", false, "Run only the static text checks (LICENSE, public hygiene, documentation style, spec TODOs), for Markdown and text-only changes")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *quick && *deps {
-		return errors.New("-quick cannot be combined with -deps")
+	modes := 0
+	for _, on := range []bool{*quick, *docsOnly, *staticOnly} {
+		if on {
+			modes++
+		}
+	}
+	if modes > 1 {
+		return errors.New("-quick, -docs, and -static are mutually exclusive")
+	}
+	if modes > 0 && *deps {
+		return errors.New("-deps cannot be combined with -quick, -docs, or -static")
 	}
 
 	cwd, err := os.Getwd()
@@ -58,15 +71,22 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		nocache:  *nocache,
 		parallel: *parallel,
 		quick:    *quick,
+		skipCLI:  *skipCLI,
 	}
 
 	steps := []checkStep{
 		{
-			name: "Checking required tools",
+			name:   "Checking required tools",
+			static: true,
 			fn: func(io.Writer) error {
 				required := []string{"go", "terraform", "golangci-lint"}
-				if *quick {
+				switch {
+				case *quick:
 					required = []string{"go", "golangci-lint"}
+				case *docsOnly:
+					required = []string{"go", "terraform"}
+				case *staticOnly:
+					required = []string{"go"}
 				}
 				for _, tool := range required {
 					if _, err := exec.LookPath(tool); err != nil {
@@ -125,6 +145,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Checking LICENSE file for MIT detection",
 			parallel: true,
+			static:   true,
 			fn: func(io.Writer) error {
 				return checkLicenseFile(repoRoot)
 			},
@@ -139,6 +160,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Checking public repository hygiene",
 			parallel: true,
+			static:   true,
 			fn: func(w io.Writer) error {
 				findings, err := checkPublicHygiene(repoRoot)
 				if err != nil {
@@ -156,6 +178,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Checking documentation style",
 			parallel: true,
+			static:   true,
 			fn: func(w io.Writer) error {
 				issues, err := checkDocStyle(repoRoot)
 				if err != nil {
@@ -173,6 +196,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Checking spec/resources for unresolved TODOs",
 			parallel: true,
+			static:   true,
 			fn: func(w io.Writer) error {
 				todos, err := checkSpecTODOs(repoRoot)
 				if err != nil {
@@ -258,6 +282,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Checking Terraform example formatting",
 			fullOnly: true,
+			docs:     true,
 			fn: func(w io.Writer) error {
 				if *fix {
 					if err := runTo(ctx, w, repoRoot, "terraform", "fmt", "-recursive", "examples/"); err != nil {
@@ -270,6 +295,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Generating and validating documentation (tfplugindocs)",
 			fullOnly: true,
+			docs:     true,
 			fn: func(io.Writer) error {
 				return checkAndValidateDocs(ctx, repoRoot, toolsDir, *fix)
 			},
@@ -277,6 +303,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		{
 			name:     "Validating Terraform examples against built provider binary",
 			fullOnly: true,
+			docs:     true,
 			fn: func(io.Writer) error {
 				return validateExamples(ctx, repoRoot)
 			},
@@ -292,8 +319,13 @@ func runCheckCmd(ctx context.Context, args []string) error {
 		})
 	}
 
-	if *quick {
-		steps = quickCheckSteps(steps)
+	switch {
+	case *quick:
+		steps = filterCheckSteps(steps, func(s checkStep) bool { return !s.fullOnly })
+	case *docsOnly:
+		steps = filterCheckSteps(steps, func(s checkStep) bool { return s.static || s.docs })
+	case *staticOnly:
+		steps = filterCheckSteps(steps, func(s checkStep) bool { return s.static })
 	}
 	if err := runCheckSteps(os.Stdout, steps); err != nil {
 		return err
@@ -313,7 +345,7 @@ func checkAndValidateDocs(ctx context.Context, repoRoot, toolsDir string, fix bo
 	if err := runStreaming(ctx, toolsDir, "go", "generate", "./..."); err != nil {
 		return fmt.Errorf("go generate ./... failed in tools/: %w", err)
 	}
-	if err := runStreaming(ctx, toolsDir, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", ".."); err != nil {
+	if err := runStreaming(ctx, toolsDir, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", "..", "--provider-name", "sreagent"); err != nil {
 		return fmt.Errorf("tfplugindocs validate failed: %w", err)
 	}
 
@@ -460,51 +492,98 @@ func validateExamples(ctx context.Context, repoRoot string) error {
 	env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+tfrcPath)
 	validateRoot := filepath.Join(tempDir, "validate")
 
+	stageDirs := make([]string, len(exampleDirs))
 	for i, dir := range exampleDirs {
-		relDir, err := filepath.Rel(repoRoot, dir)
-		if err != nil {
-			relDir = dir
-		}
 		stageDir := filepath.Join(validateRoot, fmt.Sprintf("case-%d", i+1))
-		if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		if err := stageExampleDir(dir, stageDir); err != nil {
 			return err
 		}
+		stageDirs[i] = stageDir
+	}
 
-		entries, err := os.ReadDir(dir)
+	// Each terraform validate starts its own Terraform and provider process,
+	// so a small worker pool keeps the step short without oversubscribing CPUs.
+	type result struct {
+		out string
+		err error
+	}
+	results := make([]result, len(stageDirs))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(len(stageDirs), max(1, runtime.NumCPU()/2), 8) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				out, err := runCaptured(ctx, repoRoot, env, "terraform", "-chdir="+stageDirs[i], "validate", "-no-color")
+				results[i] = result{out: out, err: err}
+			}
+		}()
+	}
+	for i := range stageDirs {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+
+	for i, r := range results {
+		if r.err != nil {
+			relDir, err := filepath.Rel(repoRoot, exampleDirs[i])
+			if err != nil {
+				relDir = exampleDirs[i]
+			}
+			fmt.Print(r.out)
+			return fmt.Errorf("terraform validate failed for %s: %w", filepath.ToSlash(relDir), r.err)
+		}
+	}
+
+	fmt.Printf("  validated %d example directories\n", len(exampleDirs))
+	return nil
+}
+
+// stageExampleDir copies the .tf files from dir into stageDir, writes
+// placeholder fixtures for file("${path.module}/...") references, and adds a
+// required_providers block when the example does not declare one.
+func stageExampleDir(dir, stageDir string) error {
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		return err
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+
+	hasRequiredProviders := false
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tf") {
+			continue
+		}
+		srcPath := filepath.Join(dir, entry.Name())
+		raw, err := os.ReadFile(srcPath)
 		if err != nil {
 			return err
 		}
-
-		hasRequiredProviders := false
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tf") {
-				continue
-			}
-			srcPath := filepath.Join(dir, entry.Name())
-			raw, err := os.ReadFile(srcPath)
-			if err != nil {
+		if err := os.WriteFile(filepath.Join(stageDir, entry.Name()), raw, 0o600); err != nil {
+			return err
+		}
+		content := string(raw)
+		if strings.Contains(content, "required_providers") {
+			hasRequiredProviders = true
+		}
+		for _, match := range exampleModuleFileRe.FindAllStringSubmatch(content, -1) {
+			fixturePath := filepath.Join(stageDir, filepath.FromSlash(match[1]))
+			if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
 				return err
 			}
-			if err := os.WriteFile(filepath.Join(stageDir, entry.Name()), raw, 0o600); err != nil {
+			if err := os.WriteFile(fixturePath, []byte("# placeholder for terraform validate\n"), 0o600); err != nil {
 				return err
-			}
-			content := string(raw)
-			if strings.Contains(content, "required_providers") {
-				hasRequiredProviders = true
-			}
-			for _, match := range exampleModuleFileRe.FindAllStringSubmatch(content, -1) {
-				fixturePath := filepath.Join(stageDir, filepath.FromSlash(match[1]))
-				if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
-					return err
-				}
-				if err := os.WriteFile(fixturePath, []byte("# placeholder for terraform validate\n"), 0o600); err != nil {
-					return err
-				}
 			}
 		}
+	}
 
-		if !hasRequiredProviders {
-			providerTF := `terraform {
+	if !hasRequiredProviders {
+		providerTF := `terraform {
   required_providers {
     sreagent = {
       source = "microsoft/sreagent"
@@ -512,19 +591,10 @@ func validateExamples(ctx context.Context, repoRoot string) error {
   }
 }
 `
-			if err := os.WriteFile(filepath.Join(stageDir, "_provider.tf"), []byte(providerTF), 0o600); err != nil {
-				return err
-			}
-		}
-
-		out, err := runCaptured(ctx, repoRoot, env, "terraform", "-chdir="+stageDir, "validate", "-no-color")
-		if err != nil {
-			fmt.Print(out)
-			return fmt.Errorf("terraform validate failed for %s: %w", filepath.ToSlash(relDir), err)
+		if err := os.WriteFile(filepath.Join(stageDir, "_provider.tf"), []byte(providerTF), 0o600); err != nil {
+			return err
 		}
 	}
-
-	fmt.Printf("  validated %d example directories\n", len(exampleDirs))
 	return nil
 }
 

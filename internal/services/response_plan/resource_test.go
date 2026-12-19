@@ -330,7 +330,7 @@ func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) 
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(response_plan.NewResource, response_plan.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -338,6 +338,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_ResponsePlanResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockResponsePlanServer(t)
 
 	// Omit enabled and merge/attempt fields on Create to verify server defaults.
@@ -467,6 +469,8 @@ resource "sreagent_response_plan" "alerts" {
 }
 
 func TestUnit_ResponsePlanResource_MinimalConfigPutBodyMatchesWriteView(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockResponsePlanServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -508,6 +512,8 @@ resource "sreagent_response_plan" "minimal" {
 }
 
 func TestUnit_ResponsePlanResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hcl       string
@@ -636,15 +642,9 @@ resource "sreagent_response_plan" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockResponsePlanServer(t)
-			cfg := providerBlock(srv.url()) + tc.hcl
-
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(cfg, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			providertest.ExpectConfigError(t, testProviderFactories(), providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 
 			if srv.requests() != 0 {
 				t.Fatalf("expected 0 HTTP requests for plan-time validation failure, got %d", srv.requests())
@@ -654,6 +654,8 @@ resource "sreagent_response_plan" "bad" {
 }
 
 func TestUnit_ResponsePlanResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockResponsePlanServer(t)
 	srv.seed(client.ResponsePlanEnvelope{
 		Name: "existing-plan",
@@ -685,8 +687,11 @@ resource "sreagent_response_plan" "dup" {
 }
 
 func TestUnit_ResponsePlanResource_HTMLResponsesPreserveState(t *testing.T) {
+	t.Parallel()
+
 	for _, status := range []int{http.StatusOK, http.StatusNotFound} {
 		t.Run(fmt.Sprintf("HTML_%d", status), func(t *testing.T) {
+			t.Parallel()
 			srv := newMockResponsePlanServer(t)
 			cfg := providerBlock(srv.url()) + `
 resource "sreagent_response_plan" "html_guard" {
@@ -730,6 +735,8 @@ resource "sreagent_response_plan" "html_guard" {
 }
 
 func TestUnit_ResponsePlanResource_ExternallyOwnedRefusedOnRead(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		owner client.OwnershipFields
@@ -754,6 +761,7 @@ func TestUnit_ResponsePlanResource_ExternallyOwnedRefusedOnRead(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockResponsePlanServer(t)
 			cfg := providerBlock(srv.url()) + `
 resource "sreagent_response_plan" "ext" {
@@ -808,6 +816,8 @@ resource "sreagent_response_plan" "ext" {
 }
 
 func TestUnit_ResponsePlanResource_RetryOn502(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockResponsePlanServer(t)
 	srv.setFailNext502(2)
 
@@ -849,6 +859,8 @@ func TestUnit_ResponsePlanResource_ImportStateInvalidIDs(t *testing.T) {
 }
 
 func TestUnit_ResponsePlanDataSources(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockResponsePlanServer(t)
 	srv.seed(client.ResponsePlanEnvelope{
 		Name: "zeta-plan",

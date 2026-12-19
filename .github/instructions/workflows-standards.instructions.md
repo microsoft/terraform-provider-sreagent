@@ -15,7 +15,11 @@ applyTo: ".github/workflows/**"
   job that uses a publisher action (for example `goreleaser/goreleaser-action`,
   even with `args: check`) as publishing, so run those steps in a separate job
   with `cache: false`.
-- Pass `-nocache` to `providertool check` in CI so a restored Go build cache
-  never replays cached test results.
+- Pass `-nocache` to `providertool check` and `providertool test-cli` in CI so
+  a restored Go build cache never replays cached test results. When several
+  jobs restore the setup-go cache, give jobs that build different packages
+  their own `cache-dependency-path` so they do not share one cache entry.
+- When a pull request tier skips a job in `test.yml`, keep the `CI Summary`
+  job's `needs` list and result table in sync with the gated jobs.
 - Pin installed Go CLI tools (such as `govulncheck@v1.11.0`) to an explicit
   version tag instead of `@latest`, and cover both root and `tools/`.

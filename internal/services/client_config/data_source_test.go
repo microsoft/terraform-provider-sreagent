@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/client_config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
 
@@ -28,7 +29,7 @@ data "sreagent_client_config" "current" {}
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(client_config.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,
@@ -66,7 +67,7 @@ data "sreagent_client_config" "current" {}
 `, agentID)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactoriesWithARMEndpoint(armSrv.URL),
+		ProtoV6ProviderFactories: providertest.ProviderFactoriesWithARMEndpoint(armSrv.URL, client_config.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,

@@ -18,8 +18,65 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests run only the checks their changed files need. Pushes to main,
+  # the nightly schedule, and manual runs always run the full gate.
+  #   code: Go, module, tooling, lint, build, release, or workflow changes, or
+  #         any path not listed below. Runs the full gate.
+  #   docs: only docs/, templates/, or examples/. Runs the static checks plus
+  #         terraform fmt, tfplugindocs drift, and example validation.
+  #   text: only Markdown and other text (README, spec/, .github instructions,
+  #         skills, agents, CODEOWNERS, LICENSE). Runs the static checks.
+  # The summary job always runs and reports the tier and every job's result.
+  changes:
+    name: Classify Changed Files
+    runs-on: ubuntu-latest
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull_request checkout is the merge commit; its first parent is the base.
+          fetch-depth: 2
+
+      - name: Classify changed files
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          tier=code
+          if [ "$EVENT_NAME" = "pull_request" ] && files=$(git diff --name-only HEAD^1 HEAD) && [ -n "$files" ]; then
+            tier=text
+            while IFS= read -r f; do
+              case "$f" in
+                *.go | go.mod | go.sum | tools/* | .golangci.yml | GNUmakefile | .goreleaser.yml | .github/workflows/* | terraform-registry-manifest.json)
+                  t=code ;;
+                docs/* | templates/* | examples/*)
+                  t=docs ;;
+                *.md | spec/* | .github/instructions/* | .github/skills/* | .github/agents/* | CODEOWNERS | .github/CODEOWNERS | LICENSE)
+                  t=text ;;
+                *)
+                  t=code ;;
+              esac
+              echo "$t: $f"
+              if [ "$t" = code ]; then
+                tier=code
+                break
+              fi
+              if [ "$t" = docs ]; then
+                tier=docs
+              fi
+            done <<< "$files"
+          fi
+          echo "Selected tier: $tier"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+
   check:
     name: Format, Lint, Test, Docs, and Example Validation
+    needs: changes
+    if: needs.changes.outputs.tier == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -49,14 +106,13 @@ jobs:
           version: v2.16
           install-only: true
 
-      # Pull requests and pushes race-test packages that do not drive the
-      # Terraform CLI. Scheduled and manual runs race-test every package.
+      # Terraform CLI-driven unit tests run in the sharded test-cli job below.
+      # This job race-tests every other package on every event.
       - name: Run providertool check
         env:
-          RACE_FLAG: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-race-all' || '-race' }}
           # Maintainer-only terms that must not appear in the public repo.
           PROVIDERTOOL_DENYLIST: ${{ secrets.PROVIDERTOOL_DENYLIST }}
-        run: go run -C tools ./cmd/providertool check -nocache "$RACE_FLAG"
+        run: go run -C tools ./cmd/providertool check -nocache -race -skip-cli-tests
 
       - name: Run govulncheck (root and tools/)
         run: |
@@ -64,8 +120,101 @@ jobs:
           govulncheck ./...
           govulncheck -C tools ./...
 
+  test-cli:
+    name: Terraform CLI Unit Tests (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.tier == 'code'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # This job publishes nothing, so the build cache is safe. Keying it on
+      # go.sum alone keeps it separate from the check job's cache entry.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      # Scheduled and manual runs also race-test Terraform CLI-driven packages.
+      - name: Run Terraform CLI-driven unit tests
+        env:
+          SHARD: ${{ matrix.shard }}/2
+          RACE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
+        run: go run -C tools ./cmd/providertool test-cli -nocache -race="$RACE" -shard "$SHARD"
+
+  docs-check:
+    name: Docs and Example Validation
+    needs: changes
+    if: needs.changes.outputs.tier == 'docs'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # tfplugindocs and example validation build the provider. This job
+      # publishes nothing, so it can restore the check job's cache entry.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Run providertool check -docs
+        env:
+          # Maintainer-only terms that must not appear in the public repo.
+          PROVIDERTOOL_DENYLIST: ${{ secrets.PROVIDERTOOL_DENYLIST }}
+        run: go run -C tools ./cmd/providertool check -docs
+
+  static-check:
+    name: Static Text Checks
+    needs: changes
+    if: needs.changes.outputs.tier == 'text'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # providertool imports only the standard library, so no module cache is needed.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run providertool check -static
+        env:
+          # Maintainer-only terms that must not appear in the public repo.
+          PROVIDERTOOL_DENYLIST: ${{ secrets.PROVIDERTOOL_DENYLIST }}
+        run: go run -C tools ./cmd/providertool check -static
+
   goreleaser-check:
     name: Validate GoReleaser Configuration
+    needs: changes
+    if: needs.changes.outputs.tier == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -84,6 +233,50 @@ jobs:
         with:
           version: "~> v2"
           args: check
+
+  summary:
+    name: CI Summary
+    needs: [changes, check, test-cli, docs-check, static-check, goreleaser-check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report tier and job results
+        env:
+          TIER: ${{ needs.changes.outputs.tier }}
+          CHANGES: ${{ needs.changes.result }}
+          CHECK: ${{ needs.check.result }}
+          TEST_CLI: ${{ needs.test-cli.result }}
+          DOCS_CHECK: ${{ needs.docs-check.result }}
+          STATIC_CHECK: ${{ needs.static-check.result }}
+          GORELEASER_CHECK: ${{ needs.goreleaser-check.result }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Test tier: ${TIER:-unknown}"
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| Classify Changed Files | $CHANGES |"
+            echo "| Format, Lint, Test, Docs, and Example Validation | $CHECK |"
+            echo "| Terraform CLI Unit Tests | $TEST_CLI |"
+            echo "| Docs and Example Validation | $DOCS_CHECK |"
+            echo "| Static Text Checks | $STATIC_CHECK |"
+            echo "| Validate GoReleaser Configuration | $GORELEASER_CHECK |"
+            echo
+            echo "Skipped jobs are not needed for this tier."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Tier: ${TIER:-unknown}"
+          if [ "$CHANGES" != success ]; then
+            echo "::error::Classify Changed Files did not succeed ($CHANGES)."
+            exit 1
+          fi
+          for r in "$CHECK" "$TEST_CLI" "$DOCS_CHECK" "$STATIC_CHECK" "$GORELEASER_CHECK"; do
+            if [ "$r" != success ] && [ "$r" != skipped ]; then
+              echo "::error::A required job finished with result: $r"
+              exit 1
+            fi
+          done
+          echo "All jobs for this tier passed."
 
   dependency-review:
     name: Dependency Review

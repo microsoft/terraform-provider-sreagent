@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/azure_devops_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -237,7 +238,7 @@ resource "sreagent_azure_devops_auth" "test" {
 `, mock.server.URL)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(azure_devops_auth.NewResource, azure_devops_auth.NewDataSource),
 		CheckDestroy: func(_ *terraform.State) error {
 			mock.mu.Lock()
 			defer mock.mu.Unlock()
@@ -386,7 +387,7 @@ resource "sreagent_azure_devops_auth" "dup" {
 `, mock.server.URL)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(azure_devops_auth.NewResource, azure_devops_auth.NewDataSource),
 		Steps: []resource.TestStep{
 			contract.ExpectErrorStep(dupCfg, regexp.MustCompile(`Azure DevOps Auth Already Exists`)),
 		},
@@ -417,7 +418,7 @@ resource "sreagent_azure_devops_auth" "ext" {
 
 	var deleteCallsBeforeDestroy int32
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(azure_devops_auth.NewResource, azure_devops_auth.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: extCfg,
@@ -512,12 +513,7 @@ resource "sreagent_azure_devops_auth" "bad" {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: providertest.ProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(tc.config, regexp.MustCompile(tc.wantErr)),
-				},
-			})
+			providertest.ExpectConfigError(t, providertest.ProviderFactories(azure_devops_auth.NewResource, azure_devops_auth.NewDataSource), tc.config, regexp.MustCompile(tc.wantErr))
 		})
 	}
 }
@@ -603,7 +599,7 @@ resource "sreagent_azure_devops_auth" "rot" {
 `, mock.server.URL, patV3)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(azure_devops_auth.NewResource, azure_devops_auth.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: patV1Cfg,

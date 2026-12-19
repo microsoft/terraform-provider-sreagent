@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/python_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -262,7 +263,7 @@ func (m *mockToolServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(python_tool.NewResource, python_tool.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -270,6 +271,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_PythonToolResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -382,6 +385,8 @@ resource "sreagent_python_tool" "calc" {
 }
 
 func TestUnit_PythonToolResource_PreFlightAndUnmodeledPreservation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	// Seed an existing LinkTool occupying the same name namespace.
@@ -457,6 +462,8 @@ resource "sreagent_python_tool" "preserve" {
 }
 
 func TestUnit_PythonToolResource_TypeMismatchLegacyAndDataSource(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	srv.seedRaw("py-modern", map[string]any{
@@ -540,6 +547,8 @@ resource "sreagent_python_tool" "wrong" {
 }
 
 func TestUnit_PythonToolResource_ExternalOwnershipProtection(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	createCfg := providerBlock(srv.url()) + `
@@ -586,6 +595,8 @@ resource "sreagent_python_tool" "owned" {
 }
 
 func TestUnit_PythonToolResource_HTMLGuardsAndRetry(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -626,6 +637,8 @@ resource "sreagent_python_tool" "guard" {
 }
 
 func TestUnit_PythonToolResource_ParametersMapOperations(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	oneParamCfg := providerBlock(srv.url()) + `
@@ -803,6 +816,8 @@ resource "sreagent_python_tool" "params" {
 }
 
 func TestUnit_PythonToolResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockToolServer(t)
 
 	cases := []struct {
@@ -862,12 +877,8 @@ resource "sreagent_python_tool" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			t.Parallel()
+			providertest.ExpectConfigError(t, testProviderFactories(), providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 		})
 	}
 }

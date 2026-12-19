@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -138,7 +139,7 @@ resource "sreagent_common_prompt" "test" {
 `
 
 	contract.RunLifecycleContract(t, contract.LifecycleConfig{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource),
 		ResourceAddress:          "sreagent_common_prompt.test",
 		CreateConfig:             createCfg,
 		CreateChecks: []resource.TestCheckFunc{
@@ -219,7 +220,7 @@ resource "sreagent_common_prompt" "managed" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config:      collisionCfg,
@@ -290,17 +291,12 @@ resource "sreagent_common_prompt" "cased" {
 }
 `
 
+	providertest.ExpectConfigError(t, providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource), blankPromptCfg, regexp.MustCompile(`Invalid Blank Value`))
+	providertest.ExpectConfigError(t, providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource), invalidNameCfg, regexp.MustCompile(`must not contain`))
+
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource),
 		Steps: []resource.TestStep{
-			{
-				Config:      blankPromptCfg,
-				ExpectError: regexp.MustCompile(`Invalid Blank Value`),
-			},
-			{
-				Config:      invalidNameCfg,
-				ExpectError: regexp.MustCompile(`must not contain`),
-			},
 			{
 				Config:             caseCfg,
 				ResourceName:       "sreagent_common_prompt.cased",

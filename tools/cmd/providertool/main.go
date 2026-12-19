@@ -27,6 +27,8 @@ func run(ctx context.Context, args []string) error {
 	switch args[0] {
 	case "check":
 		return runCheckCmd(ctx, args[1:])
+	case "test-cli":
+		return runTestCLICmd(ctx, args[1:])
 	case "stop-hook":
 		return runStopHookCmd(ctx, args[1:])
 	case "pre-tool-hook":
@@ -54,9 +56,11 @@ func printUsage(w *os.File) {
 	_, _ = fmt.Fprintln(w, `Usage: go run -C tools ./cmd/providertool <subcommand> [flags]
 
 Subcommands:
-  check [-fix] [-race] [-deps]
+  check [-fix] [-quick] [-race | -race-all] [-nocache] [-p N] [-skip-cli-tests] [-docs | -static] [-deps]
       Run formatting, license header, documentation style, lint, test, doc generation,
       and Terraform example validation checks.
+  test-cli [-shard k/n] [-race] [-nocache] [-p N]
+      Run the tests of packages that drive the Terraform CLI, optionally one shard of n.
   stop-hook
       Run targeted fast verification on modified files for GitHub Copilot agentStop hooks.
   pre-tool-hook

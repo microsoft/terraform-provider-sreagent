@@ -17,6 +17,9 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests skip the CodeQL steps when no Go source, module file, or this
+  # workflow changed, so the job still reports a green result in a few seconds.
+  # Pushes to main and the weekly schedule always analyze.
   analyze:
     name: Analyze (Go)
     runs-on: ubuntu-latest
@@ -29,16 +32,44 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull_request checkout is the merge commit; its first parent is the base.
+          fetch-depth: 2
+
+      - name: Detect Go changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          go=true
+          if [ "$EVENT_NAME" = "pull_request" ] && files=$(git diff --name-only HEAD^1 HEAD) && [ -n "$files" ]; then
+            go=false
+            while IFS= read -r f; do
+              case "$f" in
+                *.go | go.mod | go.sum | */go.mod | */go.sum | .github/workflows/codeql.yml)
+                  go=true
+                  break ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "Analyze Go: $go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          if [ "$go" = false ]; then
+            echo "CodeQL analysis skipped: this pull request changes no Go source or module files." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Initialize CodeQL
+        if: steps.detect.outputs.go == 'true'
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: go
 
       - name: Autobuild
+        if: steps.detect.outputs.go == 'true'
         uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
 
       - name: Perform CodeQL Analysis
+        if: steps.detect.outputs.go == 'true'
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:go"
