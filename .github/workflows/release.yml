@@ -79,6 +79,13 @@ jobs:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
 
+      # Release notes come from the changelog fragments in .changes/, or from
+      # .changes/<tag>.md when the fragments were batched before tagging.
+      - name: Generate release notes
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: go run -C tools ./cmd/providertool changelog -version "$VERSION" -o "$RUNNER_TEMP/release-notes.md"
+
       - name: Install Syft
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
@@ -86,7 +93,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

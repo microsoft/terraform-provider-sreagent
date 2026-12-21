@@ -113,8 +113,10 @@ func RunLifecycleContract(t *testing.T, cfg LifecycleConfig) {
 		Steps:                    steps,
 	}
 
+	// Acceptance objects carry random names, so live lifecycle tests run in
+	// parallel. Tests of agent-wide state must not use this contract.
 	if cfg.IsAcceptance {
-		resource.Test(t, tc)
+		resource.ParallelTest(t, tc)
 		return
 	}
 	resource.UnitTest(t, tc)

@@ -1,0 +1,2712 @@
+{
+  "version": "v0.1.2",
+  "provider": {
+    "attributes": {
+      "agent_name": {
+        "type": "string",
+        "optional": true
+      },
+      "agent_resource_id": {
+        "type": "string",
+        "optional": true
+      },
+      "azure_devops_service_connection_id": {
+        "type": "string",
+        "optional": true
+      },
+      "client_certificate": {
+        "type": "string",
+        "optional": true,
+        "sensitive": true
+      },
+      "client_certificate_password": {
+        "type": "string",
+        "optional": true,
+        "sensitive": true
+      },
+      "client_id": {
+        "type": "string",
+        "optional": true
+      },
+      "client_secret": {
+        "type": "string",
+        "optional": true,
+        "sensitive": true
+      },
+      "endpoint": {
+        "type": "string",
+        "optional": true
+      },
+      "oidc_request_token": {
+        "type": "string",
+        "optional": true,
+        "sensitive": true
+      },
+      "oidc_request_url": {
+        "type": "string",
+        "optional": true
+      },
+      "oidc_token": {
+        "type": "string",
+        "optional": true,
+        "sensitive": true
+      },
+      "oidc_token_file_path": {
+        "type": "string",
+        "optional": true
+      },
+      "preview": {
+        "type": "bool",
+        "optional": true
+      },
+      "resource_group_name": {
+        "type": "string",
+        "optional": true
+      },
+      "subscription_id": {
+        "type": "string",
+        "optional": true
+      },
+      "tenant_id": {
+        "type": "string",
+        "optional": true
+      },
+      "timeout": {
+        "type": "string",
+        "optional": true
+      },
+      "token_scope": {
+        "type": "string",
+        "optional": true
+      },
+      "use_cli": {
+        "type": "bool",
+        "optional": true
+      },
+      "use_dev_cli": {
+        "type": "bool",
+        "optional": true
+      },
+      "use_msi": {
+        "type": "bool",
+        "optional": true
+      },
+      "use_oidc": {
+        "type": "bool",
+        "optional": true
+      }
+    }
+  },
+  "resources": {
+    "sreagent_a2a_incoming_connection": {
+      "attributes": {
+        "caller_display_name": {
+          "type": "string",
+          "optional": true
+        },
+        "enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "handler": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "managed_identity_reference": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "resource_id": {
+                "type": "string",
+                "required": true
+              },
+              "type": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "computed": true
+        },
+        "object_id": {
+          "type": "string",
+          "required": true
+        },
+        "tenant_id": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_a2a_outgoing_connection": {
+      "attributes": {
+        "agent_card_url": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "string",
+          "required": true
+        },
+        "enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "managed_identity": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "type": {
+                "type": "string",
+                "required": true
+              },
+              "value": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_agent_settings": {
+      "attributes": {
+        "approval_expiration": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "enabled": {
+                "type": "bool",
+                "required": true
+              },
+              "expiration_in_minutes": {
+                "type": "number",
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "custom_instructions": {
+          "type": "string",
+          "optional": true
+        },
+        "id": {
+          "type": "string",
+          "computed": true
+        },
+        "skill_statuses": {
+          "type": [
+            "map",
+            "bool"
+          ],
+          "optional": true
+        },
+        "tool_permissions": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "allow": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "optional": true
+              },
+              "ask": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "optional": true
+              },
+              "deny": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "tool_statuses": {
+          "type": [
+            "map",
+            "bool"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "sreagent_azure_devops_auth": {
+      "attributes": {
+        "auth_type": {
+          "type": "string",
+          "required": true
+        },
+        "expires_on": {
+          "type": "string",
+          "computed": true
+        },
+        "federated_client_id": {
+          "type": "string",
+          "optional": true
+        },
+        "federated_tenant_id": {
+          "type": "string",
+          "optional": true
+        },
+        "identity": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "organization_name": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "pat_wo": {
+          "type": "string",
+          "optional": true,
+          "write_only": true
+        },
+        "pat_wo_version": {
+          "type": "number",
+          "optional": true
+        }
+      }
+    },
+    "sreagent_common_prompt": {
+      "attributes": {
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "prompt": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_github_auth": {
+      "attributes": {
+        "auth_type": {
+          "type": "string",
+          "required": true
+        },
+        "client_id": {
+          "type": "string",
+          "optional": true
+        },
+        "expires_on": {
+          "type": "string",
+          "computed": true
+        },
+        "key_vault_managed_identity_id": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "pat_wo": {
+          "type": "string",
+          "optional": true,
+          "write_only": true
+        },
+        "pat_wo_version": {
+          "type": "number",
+          "optional": true
+        },
+        "private_key_secret_uri": {
+          "type": "string",
+          "optional": true
+        },
+        "scope": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "github_domain": {
+                "type": "string",
+                "required": true
+              },
+              "organization_or_user": {
+                "type": "string",
+                "optional": true
+              },
+              "repository_name": {
+                "type": "string",
+                "optional": true
+              }
+            }
+          },
+          "optional": true,
+          "computed": true
+        }
+      }
+    },
+    "sreagent_hook": {
+      "attributes": {
+        "activation_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "command": {
+          "type": "string",
+          "optional": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "event_type": {
+          "type": "string",
+          "required": true
+        },
+        "fail_mode": {
+          "type": "string",
+          "optional": true
+        },
+        "matcher": {
+          "type": "string",
+          "optional": true
+        },
+        "max_rejections": {
+          "type": "number",
+          "optional": true
+        },
+        "model": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "prompt": {
+          "type": "string",
+          "optional": true
+        },
+        "script": {
+          "type": "string",
+          "optional": true
+        },
+        "sources": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "timeout": {
+          "type": "number",
+          "optional": true,
+          "computed": true
+        },
+        "type": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_http_trigger": {
+      "attributes": {
+        "agent": {
+          "type": "string",
+          "optional": true
+        },
+        "agent_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "agent_prompt": {
+          "type": "string",
+          "optional": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "created_by": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "model_tier": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "thread_id": {
+          "type": "string",
+          "optional": true
+        },
+        "trigger_enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "trigger_url": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_knowledge_file": {
+      "attributes": {
+        "content": {
+          "type": "string",
+          "optional": true
+        },
+        "content_base64": {
+          "type": "string",
+          "optional": true
+        },
+        "content_sha256": {
+          "type": "string",
+          "computed": true
+        },
+        "content_type": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "file_name": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "file_size": {
+          "type": "number",
+          "computed": true
+        },
+        "last_modified_at": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_kusto_tool": {
+      "attributes": {
+        "cluster_uri": {
+          "type": "string",
+          "optional": true
+        },
+        "connector": {
+          "type": "string",
+          "optional": true
+        },
+        "database": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "optional": true
+              },
+              "required": {
+                "type": "bool",
+                "optional": true,
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "optional": true,
+                "computed": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "query": {
+          "type": "string",
+          "required": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        }
+      }
+    },
+    "sreagent_link_tool": {
+      "attributes": {
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "optional": true
+              },
+              "required": {
+                "type": "bool",
+                "optional": true,
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "optional": true,
+                "computed": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "template": {
+          "type": "string",
+          "required": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        }
+      }
+    },
+    "sreagent_plugin_installation": {
+      "attributes": {
+        "auto_update": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "imported_skills": {
+          "nested": {
+            "nesting_mode": "list",
+            "attributes": {
+              "skill_name": {
+                "type": "string",
+                "computed": true
+              },
+              "source_skill_name": {
+                "type": "string",
+                "computed": true
+              },
+              "source_skill_sub_dir": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "marketplace_name": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "computed": true
+        },
+        "plugin_name": {
+          "type": "string",
+          "required": true
+        },
+        "source_commit": {
+          "type": "string",
+          "computed": true
+        },
+        "source_repo": {
+          "type": "string",
+          "computed": true
+        },
+        "source_type": {
+          "type": "string",
+          "computed": true
+        },
+        "source_url": {
+          "type": "string",
+          "computed": true
+        },
+        "version": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_plugin_marketplace": {
+      "attributes": {
+        "credentials": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "auth_method": {
+                "type": "string",
+                "required": true
+              },
+              "pat_wo": {
+                "type": "string",
+                "optional": true,
+                "write_only": true
+              },
+              "pat_wo_version": {
+                "type": "number",
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "owner": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "email": {
+                "type": "string",
+                "optional": true
+              },
+              "name": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "source_type": {
+          "type": "string",
+          "required": true
+        },
+        "source_url": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_python_tool": {
+      "attributes": {
+        "auth_enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "auth_scopes": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "dependencies": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "function_code": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "optional": true
+              },
+              "required": {
+                "type": "bool",
+                "optional": true,
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "optional": true,
+                "computed": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "optional": true,
+          "computed": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        }
+      }
+    },
+    "sreagent_repository": {
+      "attributes": {
+        "auto_register_skills": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "branch": {
+          "type": "string",
+          "optional": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "feed_credentials": {
+          "nested": {
+            "nesting_mode": "list",
+            "attributes": {
+              "feed_type": {
+                "type": "string",
+                "required": true
+              },
+              "feed_url": {
+                "type": "string",
+                "required": true
+              },
+              "org_name": {
+                "type": "string",
+                "required": true
+              },
+              "pat_wo": {
+                "type": "string",
+                "optional": true,
+                "write_only": true
+              },
+              "pat_wo_version": {
+                "type": "number",
+                "required": true
+              },
+              "source_name": {
+                "type": "string",
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "sparse_checkout_paths": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "type": {
+          "type": "string",
+          "computed": true
+        },
+        "url": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_response_plan": {
+      "attributes": {
+        "agent_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "alert_id": {
+          "type": "string",
+          "optional": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "display_name": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "handling_agent": {
+          "type": "string",
+          "required": true
+        },
+        "impacted_service": {
+          "type": "string",
+          "optional": true
+        },
+        "incident_platform": {
+          "type": "string",
+          "required": true
+        },
+        "incident_types": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "max_investigation_attempts": {
+          "type": "number",
+          "optional": true,
+          "computed": true
+        },
+        "merge_enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "merge_window_hours": {
+          "type": "number",
+          "optional": true,
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "owning_team_ids": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "priorities": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "target_resource": {
+          "type": "string",
+          "optional": true
+        },
+        "target_resource_type": {
+          "type": "string",
+          "optional": true
+        },
+        "title_contains": {
+          "type": "string",
+          "optional": true
+        },
+        "title_contains_all": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "title_contains_any": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "title_not_contains": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "sreagent_scheduled_task": {
+      "attributes": {
+        "agent": {
+          "type": "string",
+          "optional": true
+        },
+        "agent_mode": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "agent_prompt": {
+          "type": "string",
+          "required": true
+        },
+        "created_by": {
+          "type": "string",
+          "computed": true
+        },
+        "cron_expression": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "enabled": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "end_time": {
+          "type": "string",
+          "optional": true
+        },
+        "max_executions": {
+          "type": "number",
+          "optional": true
+        },
+        "model_tier": {
+          "type": "string",
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "notification_channel": {
+          "type": "string",
+          "optional": true
+        },
+        "start_time": {
+          "type": "string",
+          "optional": true,
+          "computed": true
+        },
+        "status": {
+          "type": "string",
+          "computed": true
+        },
+        "thread_id": {
+          "type": "string",
+          "optional": true
+        }
+      }
+    },
+    "sreagent_skill": {
+      "attributes": {
+        "additional_files": {
+          "type": [
+            "map",
+            "string"
+          ],
+          "optional": true
+        },
+        "description": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "skill_content": {
+          "type": "string",
+          "required": true
+        },
+        "tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "sreagent_subagent": {
+      "attributes": {
+        "allow_as_subagent": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "allow_as_top_level_agent": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "allow_parallel_tool_calls": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "allowed_skills": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "common_prompts": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "common_tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "connectors": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "enable_skills": {
+          "type": "bool",
+          "optional": true,
+          "computed": true
+        },
+        "handoff_description": {
+          "type": "string",
+          "required": true
+        },
+        "hooks": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "post_tool_use": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "optional": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "optional": true,
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "required": true
+                    }
+                  }
+                },
+                "optional": true
+              },
+              "pre_tool_use": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "optional": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "optional": true,
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "required": true
+                    }
+                  }
+                },
+                "optional": true
+              },
+              "start": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "optional": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "optional": true,
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "required": true
+                    }
+                  }
+                },
+                "optional": true
+              },
+              "stop": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "optional": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "optional": true,
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "required": true
+                    }
+                  }
+                },
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        },
+        "instructions": {
+          "type": "string",
+          "required": true
+        },
+        "llm_model_name": {
+          "type": "string",
+          "optional": true
+        },
+        "mcp_tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "temperature": {
+          "type": "number",
+          "optional": true
+        },
+        "tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "optional": true
+        }
+      }
+    }
+  },
+  "data_sources": {
+    "sreagent_a2a_incoming_connection": {
+      "attributes": {
+        "caller_display_name": {
+          "type": "string",
+          "computed": true
+        },
+        "enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "handler": {
+          "type": "string",
+          "computed": true
+        },
+        "managed_identity_reference": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "resource_id": {
+                "type": "string",
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "object_id": {
+          "type": "string",
+          "computed": true
+        },
+        "tenant_id": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_a2a_outgoing_connection": {
+      "attributes": {
+        "agent_card_url": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "managed_identity": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "type": {
+                "type": "string",
+                "computed": true
+              },
+              "value": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_agent_settings": {
+      "attributes": {
+        "approval_expiration": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "enabled": {
+                "type": "bool",
+                "computed": true
+              },
+              "expiration_in_minutes": {
+                "type": "number",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "custom_instructions": {
+          "type": "string",
+          "computed": true
+        },
+        "id": {
+          "type": "string",
+          "computed": true
+        },
+        "skill_statuses": {
+          "type": [
+            "map",
+            "bool"
+          ],
+          "computed": true
+        },
+        "tool_permissions": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "allow": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "computed": true
+              },
+              "ask": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "computed": true
+              },
+              "deny": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "tool_statuses": {
+          "type": [
+            "map",
+            "bool"
+          ],
+          "computed": true
+        }
+      }
+    },
+    "sreagent_azure_devops_auth": {
+      "attributes": {
+        "auth_type": {
+          "type": "string",
+          "computed": true
+        },
+        "expires_on": {
+          "type": "string",
+          "computed": true
+        },
+        "federated_client_id": {
+          "type": "string",
+          "computed": true
+        },
+        "federated_tenant_id": {
+          "type": "string",
+          "computed": true
+        },
+        "identity": {
+          "type": "string",
+          "computed": true
+        },
+        "is_healthy": {
+          "type": "bool",
+          "computed": true
+        },
+        "last_checked_at": {
+          "type": "string",
+          "computed": true
+        },
+        "last_error": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "organization_name": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_client_config": {
+      "attributes": {
+        "agent_name": {
+          "type": "string",
+          "computed": true
+        },
+        "agent_resource_id": {
+          "type": "string",
+          "computed": true
+        },
+        "endpoint": {
+          "type": "string",
+          "computed": true
+        },
+        "preview": {
+          "type": "bool",
+          "computed": true
+        },
+        "resource_group_name": {
+          "type": "string",
+          "computed": true
+        },
+        "subscription_id": {
+          "type": "string",
+          "computed": true
+        },
+        "tenant_id": {
+          "type": "string",
+          "computed": true
+        },
+        "token_scope": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_common_prompt": {
+      "attributes": {
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "prompt": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_github_auth": {
+      "attributes": {
+        "auth_type": {
+          "type": "string",
+          "computed": true
+        },
+        "client_id": {
+          "type": "string",
+          "computed": true
+        },
+        "expires_on": {
+          "type": "string",
+          "computed": true
+        },
+        "is_healthy": {
+          "type": "bool",
+          "computed": true
+        },
+        "key_vault_managed_identity_id": {
+          "type": "string",
+          "computed": true
+        },
+        "last_checked_at": {
+          "type": "string",
+          "computed": true
+        },
+        "last_error": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "private_key_secret_uri": {
+          "type": "string",
+          "computed": true
+        },
+        "scope": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "github_domain": {
+                "type": "string",
+                "computed": true
+              },
+              "organization_or_user": {
+                "type": "string",
+                "computed": true
+              },
+              "repository_name": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        }
+      }
+    },
+    "sreagent_hook": {
+      "attributes": {
+        "activation_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "command": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "event_type": {
+          "type": "string",
+          "computed": true
+        },
+        "fail_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "matcher": {
+          "type": "string",
+          "computed": true
+        },
+        "max_rejections": {
+          "type": "number",
+          "computed": true
+        },
+        "model": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "prompt": {
+          "type": "string",
+          "computed": true
+        },
+        "script": {
+          "type": "string",
+          "computed": true
+        },
+        "sources": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "timeout": {
+          "type": "number",
+          "computed": true
+        },
+        "type": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_http_trigger": {
+      "attributes": {
+        "agent": {
+          "type": "string",
+          "computed": true
+        },
+        "agent_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "agent_prompt": {
+          "type": "string",
+          "computed": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "created_by": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "model_tier": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "thread_id": {
+          "type": "string",
+          "computed": true
+        },
+        "trigger_enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "trigger_url": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_knowledge_file": {
+      "attributes": {
+        "content_type": {
+          "type": "string",
+          "computed": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "file_name": {
+          "type": "string",
+          "computed": true
+        },
+        "file_size": {
+          "type": "number",
+          "computed": true
+        },
+        "last_modified_at": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "sreagent_kusto_tool": {
+      "attributes": {
+        "cluster_uri": {
+          "type": "string",
+          "computed": true
+        },
+        "connector": {
+          "type": "string",
+          "computed": true
+        },
+        "database": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "computed": true
+              },
+              "required": {
+                "type": "bool",
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "query": {
+          "type": "string",
+          "computed": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_link_tool": {
+      "attributes": {
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "computed": true
+              },
+              "required": {
+                "type": "bool",
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "template": {
+          "type": "string",
+          "computed": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_plugin_installation": {
+      "attributes": {
+        "auto_update": {
+          "type": "bool",
+          "computed": true
+        },
+        "auto_update_error": {
+          "type": "string",
+          "computed": true
+        },
+        "auto_update_ref": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "imported_skills": {
+          "nested": {
+            "nesting_mode": "list",
+            "attributes": {
+              "skill_name": {
+                "type": "string",
+                "computed": true
+              },
+              "source_skill_name": {
+                "type": "string",
+                "computed": true
+              },
+              "source_skill_sub_dir": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "last_auto_update_at": {
+          "type": "string",
+          "computed": true
+        },
+        "marketplace_name": {
+          "type": "string",
+          "computed": true
+        },
+        "mcp_connector_status": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "configured": {
+                "type": [
+                  "list",
+                  "string"
+                ],
+                "computed": true
+              },
+              "known_status": {
+                "type": "bool",
+                "computed": true
+              },
+              "missing": {
+                "type": [
+                  "list",
+                  "string"
+                ],
+                "computed": true
+              },
+              "setup_required": {
+                "type": "bool",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "plugin_name": {
+          "type": "string",
+          "computed": true
+        },
+        "source_commit": {
+          "type": "string",
+          "computed": true
+        },
+        "source_repo": {
+          "type": "string",
+          "computed": true
+        },
+        "source_type": {
+          "type": "string",
+          "computed": true
+        },
+        "source_url": {
+          "type": "string",
+          "computed": true
+        },
+        "version": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_plugin_marketplace": {
+      "attributes": {
+        "authentication_healthy": {
+          "type": "bool",
+          "computed": true
+        },
+        "authentication_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "authentication_provider": {
+          "type": "string",
+          "computed": true
+        },
+        "clone_operation_id": {
+          "type": "string",
+          "computed": true
+        },
+        "clone_status": {
+          "type": "string",
+          "computed": true
+        },
+        "credentials": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "auth_method": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "owner": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "email": {
+                "type": "string",
+                "computed": true
+              },
+              "name": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "source_type": {
+          "type": "string",
+          "computed": true
+        },
+        "source_url": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_python_tool": {
+      "attributes": {
+        "auth_enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "auth_scopes": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "dependencies": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "function_code": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "parameters": {
+          "nested": {
+            "nesting_mode": "map",
+            "attributes": {
+              "description": {
+                "type": "string",
+                "computed": true
+              },
+              "required": {
+                "type": "bool",
+                "computed": true
+              },
+              "type": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "computed": true
+        },
+        "tool_mode": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_repository": {
+      "attributes": {
+        "auto_register_skills": {
+          "type": "bool",
+          "computed": true
+        },
+        "branch": {
+          "type": "string",
+          "computed": true
+        },
+        "clone_status": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "last_successful_sync": {
+          "type": "string",
+          "computed": true
+        },
+        "latest_commit": {
+          "type": "string",
+          "computed": true
+        },
+        "local_path": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "scan_status": {
+          "type": "string",
+          "computed": true
+        },
+        "sparse_checkout_paths": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "type": {
+          "type": "string",
+          "computed": true
+        },
+        "url": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_response_plan": {
+      "attributes": {
+        "agent_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "alert_id": {
+          "type": "string",
+          "computed": true
+        },
+        "created_at": {
+          "type": "string",
+          "computed": true
+        },
+        "display_name": {
+          "type": "string",
+          "computed": true
+        },
+        "enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "handling_agent": {
+          "type": "string",
+          "computed": true
+        },
+        "impacted_service": {
+          "type": "string",
+          "computed": true
+        },
+        "incident_platform": {
+          "type": "string",
+          "computed": true
+        },
+        "incident_types": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "max_investigation_attempts": {
+          "type": "number",
+          "computed": true
+        },
+        "merge_enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "merge_window_hours": {
+          "type": "number",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "owning_team_ids": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "priorities": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "target_resource": {
+          "type": "string",
+          "computed": true
+        },
+        "target_resource_type": {
+          "type": "string",
+          "computed": true
+        },
+        "title_contains": {
+          "type": "string",
+          "computed": true
+        },
+        "title_contains_all": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "title_contains_any": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "title_not_contains": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        }
+      }
+    },
+    "sreagent_scheduled_task": {
+      "attributes": {
+        "agent": {
+          "type": "string",
+          "computed": true
+        },
+        "agent_mode": {
+          "type": "string",
+          "computed": true
+        },
+        "agent_prompt": {
+          "type": "string",
+          "computed": true
+        },
+        "created_by": {
+          "type": "string",
+          "computed": true
+        },
+        "cron_expression": {
+          "type": "string",
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "enabled": {
+          "type": "bool",
+          "computed": true
+        },
+        "end_time": {
+          "type": "string",
+          "computed": true
+        },
+        "max_executions": {
+          "type": "number",
+          "computed": true
+        },
+        "model_tier": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "notification_channel": {
+          "type": "string",
+          "computed": true
+        },
+        "start_time": {
+          "type": "string",
+          "computed": true
+        },
+        "status": {
+          "type": "string",
+          "computed": true
+        },
+        "thread_id": {
+          "type": "string",
+          "computed": true
+        }
+      }
+    },
+    "sreagent_skill": {
+      "attributes": {
+        "additional_files": {
+          "type": [
+            "map",
+            "string"
+          ],
+          "computed": true
+        },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "skill_content": {
+          "type": "string",
+          "computed": true
+        },
+        "tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        }
+      }
+    },
+    "sreagent_subagent": {
+      "attributes": {
+        "allow_as_subagent": {
+          "type": "bool",
+          "computed": true
+        },
+        "allow_as_top_level_agent": {
+          "type": "bool",
+          "computed": true
+        },
+        "allow_parallel_tool_calls": {
+          "type": "bool",
+          "computed": true
+        },
+        "allowed_skills": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "common_prompts": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "common_tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "connectors": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "enable_skills": {
+          "type": "bool",
+          "computed": true
+        },
+        "handoff_description": {
+          "type": "string",
+          "computed": true
+        },
+        "hooks": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "post_tool_use": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "computed": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "computed": true
+                    }
+                  }
+                },
+                "computed": true
+              },
+              "pre_tool_use": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "computed": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "computed": true
+                    }
+                  }
+                },
+                "computed": true
+              },
+              "start": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "computed": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "computed": true
+                    }
+                  }
+                },
+                "computed": true
+              },
+              "stop": {
+                "nested": {
+                  "nesting_mode": "list",
+                  "attributes": {
+                    "command": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "fail_mode": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "matcher": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "max_rejections": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "script": {
+                      "type": "string",
+                      "computed": true
+                    },
+                    "sources": {
+                      "type": [
+                        "set",
+                        "string"
+                      ],
+                      "computed": true
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "computed": true
+                    },
+                    "type": {
+                      "type": "string",
+                      "computed": true
+                    }
+                  }
+                },
+                "computed": true
+              }
+            }
+          },
+          "computed": true
+        },
+        "instructions": {
+          "type": "string",
+          "computed": true
+        },
+        "llm_model_name": {
+          "type": "string",
+          "computed": true
+        },
+        "mcp_tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "temperature": {
+          "type": "number",
+          "computed": true
+        },
+        "tools": {
+          "type": [
+            "set",
+            "string"
+          ],
+          "computed": true
+        }
+      }
+    }
+  }
+}

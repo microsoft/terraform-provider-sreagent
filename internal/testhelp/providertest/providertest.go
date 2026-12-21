@@ -61,11 +61,17 @@ func ProviderFactoriesWithARMEndpoint(armEndpoint string, services ...any) map[s
 }
 
 // AccProviderFactories returns protocol v6 provider factories for live
-// acceptance tests. The provider resolves credentials and settings from the
-// environment like a released build.
+// acceptance tests. The provider resolves settings from the environment like a
+// released build and uses the shared AccCredential. When the environment does
+// not resolve to a credential, the provider resolves it itself and reports
+// the configuration error.
 func AccProviderFactories(services ...any) map[string]func() (tfprotov6.ProviderServer, error) {
+	opts := core.Options{Version: "acc"}
+	if cred, err := AccCredential(); err == nil {
+		opts.Credential = cred
+	}
 	return map[string]func() (tfprotov6.ProviderServer, error){
-		"sreagent": providerserver.NewProtocol6WithError(core.New(withServices(core.Options{Version: "acc"}, services))()),
+		"sreagent": providerserver.NewProtocol6WithError(core.New(withServices(opts, services))()),
 	}
 }
 

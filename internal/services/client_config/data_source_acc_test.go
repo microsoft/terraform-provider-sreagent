@@ -35,7 +35,7 @@ func TestAcc_ClientConfigDataSource(t *testing.T) {
 		)
 	}
 
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: providertest.AccProviderFactories(client_config.NewDataSource),
 		Steps: []resource.TestStep{
 			{
