@@ -73,7 +73,9 @@ gate enforces formatting, MIT SPDX headers, `LICENSE` MIT detection,
 `go.mod` tidiness (root and `tools/`), `go build`, `go vet`, and
 `golangci-lint` (root and `tools/`, including `depguard`). It also runs unit
 and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
-`terraform validate` across `examples/`.
+`terraform validate` across `examples/`. The full gate also compares the
+provider schema with `schema/baseline.json` (`providertool schema-diff`), and
+the static checks validate changelog fragments in `.changes/unreleased/`.
 
 For the inner loop, run `go run -C tools ./cmd/providertool check -quick`
 (`make check-quick`). It runs the static checks, `go build`, `go vet`,

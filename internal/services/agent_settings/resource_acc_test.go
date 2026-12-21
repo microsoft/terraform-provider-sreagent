@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/agent_settings"
@@ -55,9 +54,9 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 		return nil, fmt.Errorf("resolving acceptance test config: %v", diags)
 	}
 
-	cred, _, err := auth.NewCredential(resolved.Auth)
+	cred, err := providertest.AccCredential()
 	if err != nil {
-		return nil, fmt.Errorf("creating Azure credential: %w", err)
+		return nil, err
 	}
 
 	endpoint := resolved.Endpoint
@@ -166,7 +165,8 @@ resource "sreagent_agent_settings" "default" {
 
   tool_statuses = {
     %q = false
-  }%s}
+  }%s
+}
 `, managedTool, createSkillBlock)
 
 	approvalNoMinutesCfg := fmt.Sprintf(`
@@ -186,7 +186,8 @@ resource "sreagent_agent_settings" "default" {
 
   tool_statuses = {
     %q = false
-  }%s}
+  }%s
+}
 `, managedTool, createSkillBlock)
 
 	updateCfg := fmt.Sprintf(`
@@ -208,7 +209,8 @@ resource "sreagent_agent_settings" "default" {
 
   tool_statuses = {
     %q = true
-  }%s}
+  }%s
+}
 
 data "sreagent_agent_settings" "current" {
   depends_on = [sreagent_agent_settings.default]

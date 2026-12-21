@@ -25,7 +25,11 @@ Schema, import, and registration conformance checks run automatically in
   Terraform core, prior state, or a remote read.
 - **`TestAcc_*`:** Live integration tests run with `TF_ACC=1` against a real
   agent using `SREAGENT_ENDPOINT` or ARM discovery variables. Prefix live test
-  objects with `tfacc-` and verify cleanup in `CheckDestroy`.
+  objects with `tfacc-` plus an `acctest.RandString` suffix and verify cleanup
+  in `CheckDestroy`. Run them with `resource.ParallelTest` (the lifecycle
+  contract does this) unless they change agent-wide state, such as
+  `sreagent_agent_settings`. `providertest.AccProviderFactories` shares one
+  token-caching credential per test binary.
 
 ## SRE Agent Scenarios to Cover
 

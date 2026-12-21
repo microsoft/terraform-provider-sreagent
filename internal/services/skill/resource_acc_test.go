@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/skill"
@@ -43,7 +43,7 @@ func testAccProviderFactories() map[string]func() (tfprotov6.ProviderServer, err
 }
 
 func TestAcc_SkillResource_Lifecycle(t *testing.T) {
-	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	suffix := acctest.RandString(9)
 	nameV1 := "tfacc-skill-" + suffix
 	nameV2 := "tfacc-skill-v2-" + suffix
 

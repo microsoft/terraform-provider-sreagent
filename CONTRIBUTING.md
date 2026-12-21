@@ -43,3 +43,70 @@ additional questions or comments.
      code, `check -docs` for `docs/`, `templates/`, and `examples/`, and
      `check -static` for Markdown and other text.
 6. Ensure `git diff docs/` is clean after running doc generation.
+7. Add a changelog fragment for user-visible changes (see below). CI does not
+   require one yet, but release notes are built only from fragments.
+
+## Changelog Fragments
+
+Each pull request that changes provider behavior adds one Markdown file under
+`.changes/unreleased/`. Name it with lowercase letters, digits, and hyphens,
+for example `.changes/unreleased/skill-tool-order.md`:
+
+```md
+---
+kind: bug
+resource: sreagent_skill
+---
+Keep the order of `tools` stable across reads.
+```
+
+- `kind` is required and is one of `breaking`, `feature`, `bug`, `docs`, or
+  `internal`.
+- `resource` is optional and names the affected `sreagent_*` resource or data
+  source.
+- The body is one or two sentences written for provider users.
+
+`providertool check -static` validates every fragment. To preview release
+notes, run `go run -C tools ./cmd/providertool changelog -version vX.Y.Z`.
+
+## Schema Compatibility
+
+`providertool check` compares the provider schema with `schema/baseline.json`,
+which records the schema of the last release. The check fails on these
+changes: a removed resource, data source, or attribute; a new attribute type
+or nesting mode; an optional attribute that becomes required; a new required
+attribute; and a configurable attribute that becomes computed only. Plan
+modifiers do not appear in
+the schema JSON, so the check cannot detect a new `RequiresReplace`.
+
+When a breaking change is intended, add an entry with a reason to
+`schema/exceptions.json`:
+
+```json
+[
+  {
+    "finding": "removed-attribute: resource.sreagent_skill.legacy",
+    "reason": "Deprecated in v0.2.0 and removed in v0.3.0."
+  }
+]
+```
+
+The check also fails on an exception that no longer matches a finding, so
+refresh the baseline and remove stale entries after each release.
+
+## Acceptance Tests
+
+Acceptance tests (`TestAcc_*`) create real objects on an SRE Agent. Run them
+only against a dedicated test agent:
+
+```sh
+TF_ACC=1 SREAGENT_ENDPOINT=<endpoint> go test -count=1 -timeout 60m -run '^TestAcc' ./internal/services/...
+```
+
+Name test objects with the `tfacc-` prefix and a random suffix from
+`acctest.RandString`, and call `resource.ParallelTest` unless the test
+changes agent-wide state such as `sreagent_agent_settings`. To list leftover
+`tfacc-` and `tfprobe-` objects, run
+`go run -C tools ./cmd/providertool sweep -endpoint <endpoint>`, and add
+`-apply` to delete them. The sweeper never reads `SREAGENT_ENDPOINT`, so it
+cannot target an agent by accident.

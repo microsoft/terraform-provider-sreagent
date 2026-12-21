@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/http_trigger"
@@ -52,9 +52,9 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 		return nil, fmt.Errorf("resolving acceptance test config: %v", diags)
 	}
 
-	cred, _, err := auth.NewCredential(resolved.Auth)
+	cred, err := providertest.AccCredential()
 	if err != nil {
-		return nil, fmt.Errorf("creating Azure credential: %w", err)
+		return nil, err
 	}
 
 	endpoint := resolved.Endpoint
@@ -82,7 +82,7 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 }
 
 func TestAcc_HTTPTriggerResource_Lifecycle(t *testing.T) {
-	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	suffix := acctest.RandString(9)
 	nameV1 := "tfacc-trigger-" + suffix
 	nameV2 := "tfacc-trigger-v2-" + suffix
 	threadGUID := "11111111-2222-3333-4444-555555555555"

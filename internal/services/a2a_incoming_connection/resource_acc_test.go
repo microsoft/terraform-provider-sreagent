@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_incoming_connection"
@@ -52,9 +52,9 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 	if diags.HasError() {
 		return nil, fmt.Errorf("resolving acceptance test config: %v", diags)
 	}
-	cred, _, err := auth.NewCredential(resolved.Auth)
+	cred, err := providertest.AccCredential()
 	if err != nil {
-		return nil, fmt.Errorf("creating Azure credential: %w", err)
+		return nil, err
 	}
 	endpoint := resolved.Endpoint
 	if endpoint == "" {
@@ -102,7 +102,7 @@ func TestAcc_A2AIncomingConnectionResource_Lifecycle(t *testing.T) {
 	}
 
 	tenantID := "11111111-1111-1111-1111-111111111111"
-	objectID := fmt.Sprintf("22222222-2222-2222-2222-%012x", time.Now().UnixNano()&0xffffffffffff)
+	objectID := fmt.Sprintf("22222222-2222-2222-2222-%012x", acctest.RandIntRange(0, 1<<30))
 	callerKey := client.A2ACallerKey(tenantID, objectID)
 
 	t.Cleanup(func() {
@@ -141,7 +141,7 @@ data "sreagent_a2a_incoming_connection" "single" {
 }
 `, tenantID, objectID)
 
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProviderFactories(),
 		CheckDestroy: func(_ *terraform.State) error {

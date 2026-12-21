@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
-	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
@@ -58,9 +58,9 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 		return nil, fmt.Errorf("resolving acceptance test config: %v", diags)
 	}
 
-	cred, _, err := auth.NewCredential(resolved.Auth)
+	cred, err := providertest.AccCredential()
 	if err != nil {
-		return nil, fmt.Errorf("creating Azure credential: %w", err)
+		return nil, err
 	}
 
 	endpoint := resolved.Endpoint
@@ -97,7 +97,7 @@ func TestAcc_GitHubAuthResource_PatLifecycle(t *testing.T) {
 		t.Skip("set SREAGENT_ACC_GITHUB_PAT to run live GitHub PAT lifecycle acceptance test")
 	}
 
-	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	suffix := acctest.RandString(9)
 	org := "tfacc-org-" + suffix
 	name := "github_com|" + org
 
@@ -138,7 +138,7 @@ resource "sreagent_github_auth" "test" {
 }
 `, name, pat, org)
 
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProviderFactories(),
 		CheckDestroy: func(_ *terraform.State) error {

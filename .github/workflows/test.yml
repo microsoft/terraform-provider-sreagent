@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
+    inputs:
+      sweep:
+        description: Delete leftover tfacc- and tfprobe- objects from the acceptance agent after the run
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -311,15 +316,40 @@ jobs:
           annotations: true
           min-severity: medium
 
+  # Live acceptance tests against a dedicated SRE Agent. The acceptance
+  # environment holds three secrets: SREAGENT_ACC_ENDPOINT,
+  # SREAGENT_ACC_TENANT_ID, and SREAGENT_ACC_CLIENT_ID (a user-assigned
+  # managed identity with a federated credential for this environment). The
+  # job signs in with GitHub OIDC, so it stores no client secret.
   testacc:
     name: Nightly Acceptance Tests
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: acceptance
+    timeout-minutes: 75
+    # Two runs against the same agent would race on its global settings.
+    concurrency:
+      group: acceptance-agent
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     steps:
+      - name: Check acceptance environment secrets
+        env:
+          SREAGENT_ENDPOINT: ${{ secrets.SREAGENT_ACC_ENDPOINT }}
+          SREAGENT_TENANT_ID: ${{ secrets.SREAGENT_ACC_TENANT_ID }}
+          SREAGENT_CLIENT_ID: ${{ secrets.SREAGENT_ACC_CLIENT_ID }}
+        run: |
+          missing=""
+          [ -n "$SREAGENT_ENDPOINT" ] || missing="$missing SREAGENT_ACC_ENDPOINT"
+          [ -n "$SREAGENT_TENANT_ID" ] || missing="$missing SREAGENT_ACC_TENANT_ID"
+          [ -n "$SREAGENT_CLIENT_ID" ] || missing="$missing SREAGENT_ACC_CLIENT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::The acceptance environment is missing secrets:$missing"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -329,26 +359,39 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_wrapper: false
 
+      - name: Build providertool
+        id: providertool
+        run: go build -C tools -o "$RUNNER_TEMP/providertool" ./cmd/providertool
+
+      # Acceptance tests are network bound, so -p 8 runs more packages at once
+      # than the runner's CPU count. acc-summary writes per-package counts to
+      # the job summary and fails when a test fails or no TestAcc test ran.
       - name: Run acceptance tests
         env:
           TF_ACC: "1"
           SREAGENT_USE_OIDC: "true"
-          SREAGENT_ENDPOINT: ${{ vars.SREAGENT_ACC_ENDPOINT }}
-          SREAGENT_TENANT_ID: ${{ vars.SREAGENT_ACC_TENANT_ID }}
-          SREAGENT_CLIENT_ID: ${{ vars.SREAGENT_ACC_CLIENT_ID }}
+          SREAGENT_ENDPOINT: ${{ secrets.SREAGENT_ACC_ENDPOINT }}
+          SREAGENT_TENANT_ID: ${{ secrets.SREAGENT_ACC_TENANT_ID }}
+          SREAGENT_CLIENT_ID: ${{ secrets.SREAGENT_ACC_CLIENT_ID }}
         run: |
-          if [ -z "$SREAGENT_ENDPOINT" ] || [ -z "$SREAGENT_TENANT_ID" ] || [ -z "$SREAGENT_CLIENT_ID" ]; then
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              echo "::error::Missing required acceptance environment variables (SREAGENT_ACC_ENDPOINT, SREAGENT_ACC_TENANT_ID, SREAGENT_ACC_CLIENT_ID)."
-              exit 1
-            fi
-            echo "::warning::Skipping scheduled acceptance run because SREAGENT_ACC_ENDPOINT, SREAGENT_ACC_TENANT_ID, or SREAGENT_ACC_CLIENT_ID is not set."
-            exit 0
-          fi
-          go test -v -count=1 -timeout 60m ./...
+          set -o pipefail
+          go test -json -count=1 -timeout 60m -p 8 -run '^TestAcc' ./... | "$RUNNER_TEMP/providertool" acc-summary
+
+      - name: Sweep leftover test objects
+        if: always() && steps.providertool.outcome == 'success' && (github.event_name == 'schedule' || inputs.sweep)
+        env:
+          SREAGENT_USE_OIDC: "true"
+          SREAGENT_ENDPOINT: ${{ secrets.SREAGENT_ACC_ENDPOINT }}
+          SREAGENT_TENANT_ID: ${{ secrets.SREAGENT_ACC_TENANT_ID }}
+          SREAGENT_CLIENT_ID: ${{ secrets.SREAGENT_ACC_CLIENT_ID }}
+        run: |
+          "$RUNNER_TEMP/providertool" sweep -endpoint "$SREAGENT_ENDPOINT" -apply
