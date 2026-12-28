@@ -1,0 +1,14 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://aka.ms/SECURITY.md
+    about: Report vulnerabilities privately. Do not open a public issue.
+  - name: Azure SRE Agent product issue
+    url: https://github.com/microsoft/sre-agent/issues
+    about: Report problems that also happen in the portal or without Terraform.
+  - name: Azure SRE Agent documentation
+    url: https://learn.microsoft.com/azure/sre-agent/overview
+    about: Read about the Azure SRE Agent service.

@@ -34,17 +34,22 @@ rather than guessing:
 ## HashiCorp Terraform Agent Skills
 
 Use HashiCorp's official skills for general Plugin Framework, docs, style, and
-testing patterns. Install them locally instead of vendoring them here (this
-repository is MIT-licensed and `hashicorp/agent-skills` is MPL-2.0):
+testing patterns. Install them for your user account instead of vendoring them
+here (this repository is MIT-licensed and `hashicorp/agent-skills` is MPL-2.0).
+The commands need GitHub CLI 2.90.0 or later and do not use npm:
 
 ```sh
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-resources
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-configuration
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-test-patterns
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/provider-docs
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/run-acceptance-tests
-npx skills add hashicorp/agent-skills/plugins/terraform/skills/terraform-style-guide
+gh skill install hashicorp/agent-skills provider-resources --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
+gh skill install hashicorp/agent-skills provider-configuration --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
+gh skill install hashicorp/agent-skills provider-test-patterns --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
+gh skill install hashicorp/agent-skills provider-docs --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
+gh skill install hashicorp/agent-skills run-acceptance-tests --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
+gh skill install hashicorp/agent-skills terraform-style-guide --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
 ```
+
+The pin is a reviewed commit. Before you change it, read the new content with
+`gh skill preview hashicorp/agent-skills <skill>`. When a skill conflicts with this
+file or a scoped instruction file, follow this repository.
 
 ## Verification Gate
 

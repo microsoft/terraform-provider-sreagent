@@ -1,22 +1,51 @@
 # Copyright Microsoft Corporation 2026
 # SPDX-License-Identifier: MIT
 
+# The cooldown delays version updates only. Security updates open immediately.
 version: 2
 updates:
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
+    groups:
+      terraform-plugin:
+        patterns:
+          - "github.com/hashicorp/terraform-plugin-*"
+        update-types:
+          - "minor"
+          - "patch"
+      go-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "gomod"
     directory: "/tools"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    groups:
+      tools-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
+  # One group keeps the CodeQL init, autobuild, and analyze steps on the same
+  # version. CodeQL fails when they differ.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns:
+          - "*"

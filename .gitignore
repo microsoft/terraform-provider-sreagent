@@ -63,6 +63,8 @@ _dev/
 testresults.*
 .github/copilot/settings.local.json
 .claude/settings.local.json
+.agents/skills/
+skills-lock.json
 
 # OS and editor artifacts
 .DS_Store

@@ -1,0 +1,14 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+name: Question
+description: Ask how to use the provider.
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Issues are public. Remove secrets, tokens, tenant IDs, subscription IDs, and agent endpoints before you submit.
+    validations:
+      required: true

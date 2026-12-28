@@ -1,0 +1,27 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+name: Feature request
+description: Ask for a new resource, data source, or attribute.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to manage?
+      description: Describe the Azure SRE Agent setting and how you manage it today.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Proposed configuration
+      description: Show the configuration you want to write.
+      render: hcl
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing issues.
+          required: true
