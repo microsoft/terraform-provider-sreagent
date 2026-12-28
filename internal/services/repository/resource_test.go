@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/repository"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -380,7 +381,7 @@ func (m *mockRepoServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func mockProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(repository.NewResource, repository.NewDataSource)
 }
 
 func TestUnit_RepositoryResource_Lifecycle(t *testing.T) {
@@ -794,12 +795,7 @@ resource "sreagent_repository" "bad" {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			cfg := fmt.Sprintf("provider \"sreagent\" {\n  endpoint = %q\n}\n%s", mock.url(), tc.hcl)
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: mockProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(cfg, tc.wantErr),
-				},
-			})
+			providertest.ExpectConfigError(t, mockProviderFactories(), cfg, tc.wantErr)
 		})
 	}
 }

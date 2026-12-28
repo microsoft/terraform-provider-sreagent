@@ -293,7 +293,7 @@ func (m *mockHTTPTriggerServer) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(http_trigger.NewResource, http_trigger.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -301,6 +301,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_HTTPTriggerResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 
 	// Omit agent_mode on Create to verify server default ("review") and server-computed fields.
@@ -404,6 +406,8 @@ resource "sreagent_http_trigger" "webhook" {
 }
 
 func TestUnit_HTTPTriggerResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hcl       string
@@ -492,15 +496,9 @@ resource "sreagent_http_trigger" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockHTTPTriggerServer(t)
-			cfg := providerBlock(srv.url()) + tc.hcl
-
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(cfg, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			providertest.ExpectConfigError(t, testProviderFactories(), providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 
 			if srv.requests() != 0 {
 				t.Fatalf("expected 0 HTTP requests for plan-time validation failure, got %d", srv.requests())
@@ -510,6 +508,8 @@ resource "sreagent_http_trigger" "bad" {
 }
 
 func TestUnit_HTTPTriggerResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 	srv.seed(client.HTTPTriggerEnvelope{
 		Name: "existing-webhook",
@@ -539,6 +539,8 @@ resource "sreagent_http_trigger" "dup" {
 }
 
 func TestUnit_HTTPTriggerResource_IdempotentDestroyAfterOutOfBand404(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -567,6 +569,8 @@ resource "sreagent_http_trigger" "ephemeral" {
 }
 
 func TestUnit_HTTPTriggerResource_GatewayResilienceAndHTML404PreservesState(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -618,6 +622,8 @@ resource "sreagent_http_trigger" "resilient" {
 }
 
 func TestUnit_HTTPTriggerResource_ExternalOwnershipRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		owner client.OwnershipFields
@@ -642,6 +648,7 @@ func TestUnit_HTTPTriggerResource_ExternalOwnershipRefused(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockHTTPTriggerServer(t)
 
 			cfg := providerBlock(srv.url()) + `
@@ -709,6 +716,8 @@ func TestUnit_HTTPTriggerResource_ImportStateRejectsInvalidIDs(t *testing.T) {
 }
 
 func TestUnit_HTTPTriggerDataSources(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 	srv.seed(client.HTTPTriggerEnvelope{
 		Name: "z-deploy-webhook",
@@ -769,6 +778,8 @@ data "sreagent_http_trigger" "one" {
 }
 
 func TestUnit_HTTPTriggerDataSource_NotFound(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockHTTPTriggerServer(t)
 
 	cfg := providerBlock(srv.url()) + `

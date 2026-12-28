@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_outgoing_connection"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -143,7 +144,7 @@ resource "sreagent_a2a_outgoing_connection" "test" {
 `, srv.URL)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_outgoing_connection.NewResource, a2a_outgoing_connection.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: createCfg,
@@ -229,7 +230,7 @@ data "sreagent_a2a_outgoing_connection" "gated" {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: providertest.ProviderFactories(),
+				ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_outgoing_connection.NewResource, a2a_outgoing_connection.NewDataSource),
 				Steps: []resource.TestStep{
 					{
 						Config:      tc.config,
@@ -291,7 +292,7 @@ resource "sreagent_a2a_outgoing_connection" "test" {
 `, srv.URL)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_outgoing_connection.NewResource, a2a_outgoing_connection.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: createCfg,
@@ -352,7 +353,7 @@ data "sreagent_a2a_outgoing_connection" "single" {
 	hintPattern := regexp.MustCompile(`Agent-to-Agent\s+\(A2A\)\s+is\s+enabled\s+on\s+the\s+target\s+SRE\s+Agent\s+instance`)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_outgoing_connection.NewResource, a2a_outgoing_connection.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config:      createCfg,
@@ -419,7 +420,7 @@ resource "sreagent_a2a_outgoing_connection" "test" {
 `, srv.URL)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_outgoing_connection.NewResource, a2a_outgoing_connection.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,

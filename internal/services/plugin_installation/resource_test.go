@@ -17,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_installation"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_marketplace"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -303,7 +305,7 @@ func (m *mockInstallationServer) handle(w http.ResponseWriter, r *http.Request) 
 }
 
 func mockProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(plugin_installation.NewResource, plugin_installation.NewDataSource, plugin_marketplace.NewResource, plugin_marketplace.NewDataSource)
 }
 
 func TestPluginInstallationResource_LifecycleAndDataSources(t *testing.T) {
@@ -520,13 +522,8 @@ resource "sreagent_plugin_installation" "bad" {
 }
 `, srv.url())
 
-		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: mockProviderFactories(),
-			Steps: []resource.TestStep{
-				contract.ExpectErrorStep(badMarketplace, regexp.MustCompile(`Invalid Plugin marketplace Name`)),
-				contract.ExpectErrorStep(badPlugin, regexp.MustCompile(`Invalid Plugin Name`)),
-			},
-		})
+		providertest.ExpectConfigError(t, mockProviderFactories(), badMarketplace, regexp.MustCompile(`Invalid Plugin marketplace Name`))
+		providertest.ExpectConfigError(t, mockProviderFactories(), badPlugin, regexp.MustCompile(`Invalid Plugin Name`))
 	})
 
 	t.Run("data source handles standalone installs", func(t *testing.T) {

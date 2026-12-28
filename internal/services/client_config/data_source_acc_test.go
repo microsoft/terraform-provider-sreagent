@@ -8,11 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/microsoft/terraform-provider-sreagent/internal/provider"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/client_config"
+	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
 
 func TestAcc_ClientConfigDataSource(t *testing.T) {
@@ -36,12 +35,8 @@ func TestAcc_ClientConfigDataSource(t *testing.T) {
 		)
 	}
 
-	factories := map[string]func() (tfprotov6.ProviderServer, error){
-		"sreagent": providerserver.NewProtocol6WithError(provider.New("acc")()),
-	}
-
 	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: factories,
+		ProtoV6ProviderFactories: providertest.AccProviderFactories(client_config.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: `

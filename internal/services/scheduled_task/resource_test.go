@@ -275,7 +275,7 @@ func (m *mockScheduledTaskServer) handle(w http.ResponseWriter, r *http.Request)
 }
 
 func testProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providertest.ProviderFactories()
+	return providertest.ProviderFactories(scheduled_task.NewResource, scheduled_task.NewDataSource)
 }
 
 func providerBlock(endpoint string) string {
@@ -283,6 +283,8 @@ func providerBlock(endpoint string) string {
 }
 
 func TestUnit_ScheduledTaskResource_FullLifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	// Omit agent_mode and start_time on Create to verify server defaults ("autonomous" and server UTC timestamp).
@@ -399,6 +401,8 @@ resource "sreagent_scheduled_task" "digest" {
 }
 
 func TestUnit_ScheduledTaskResource_ReplaceOnAgentChangeAndClearQuirks(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	initialCfg := providerBlock(srv.url()) + `
@@ -464,6 +468,8 @@ resource "sreagent_scheduled_task" "quirk" {
 }
 
 func TestUnit_ScheduledTaskResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hcl       string
@@ -580,15 +586,9 @@ resource "sreagent_scheduled_task" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockScheduledTaskServer(t)
-			cfg := providerBlock(srv.url()) + tc.hcl
-
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(cfg, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			providertest.ExpectConfigError(t, testProviderFactories(), providerBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 
 			if srv.requests() != 0 {
 				t.Fatalf("expected 0 HTTP requests for plan-time validation failure, got %d", srv.requests())
@@ -598,6 +598,8 @@ resource "sreagent_scheduled_task" "bad" {
 }
 
 func TestUnit_ScheduledTaskResource_CreateAlreadyExistsRefused(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 	srv.seed(client.ScheduledTaskEnvelope{
 		Name: "existing-task",
@@ -630,6 +632,8 @@ resource "sreagent_scheduled_task" "dup" {
 }
 
 func TestUnit_ScheduledTaskResource_IdempotentDestroyAfterOutOfBand404(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -660,6 +664,8 @@ resource "sreagent_scheduled_task" "ephemeral" {
 }
 
 func TestUnit_ScheduledTaskResource_GatewayResilienceAndHTML404PreservesState(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	cfg := providerBlock(srv.url()) + `
@@ -713,6 +719,8 @@ resource "sreagent_scheduled_task" "resilient" {
 }
 
 func TestUnit_ScheduledTaskResource_ExternalOwnershipRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		owner client.OwnershipFields
@@ -737,6 +745,7 @@ func TestUnit_ScheduledTaskResource_ExternalOwnershipRefused(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockScheduledTaskServer(t)
 
 			cfg := providerBlock(srv.url()) + `
@@ -792,6 +801,8 @@ resource "sreagent_scheduled_task" "owned" {
 }
 
 func TestUnit_ScheduledTaskResource_TerminalStatusesProduceEmptyPlan(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	initialCfg := providerBlock(srv.url()) + `
@@ -893,6 +904,8 @@ func TestUnit_ScheduledTaskResource_ImportStateRejectsInvalidIDs(t *testing.T) {
 }
 
 func TestUnit_ScheduledTaskDataSources(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 	srv.seed(client.ScheduledTaskEnvelope{
 		Name: "z-weekly-audit",
@@ -953,6 +966,8 @@ data "sreagent_scheduled_task" "one" {
 }
 
 func TestUnit_ScheduledTaskDataSource_NotFound(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockScheduledTaskServer(t)
 
 	cfg := providerBlock(srv.url()) + `

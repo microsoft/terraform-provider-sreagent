@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/knowledge_file"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
@@ -220,6 +221,8 @@ func sha256Hex(s string) string {
 }
 
 func TestUnit_KnowledgeFileResource_LifecycleContract(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 
 	createCfg := providertest.ProviderBlock(srv.url()) + `
@@ -248,7 +251,7 @@ resource "sreagent_knowledge_file" "test" {
 `
 
 	contract.RunLifecycleContract(t, contract.LifecycleConfig{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		ResourceAddress:          "sreagent_knowledge_file.test",
 		CreateConfig:             createCfg,
 		CreateChecks: []resource.TestCheckFunc{
@@ -308,6 +311,8 @@ resource "sreagent_knowledge_file" "test" {
 }
 
 func TestUnit_KnowledgeFileResource_BinaryContentAndCasePreservation(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 	pdf := []byte("%PDF-1.7\x00\xff\xfe binary")
 
@@ -321,7 +326,7 @@ resource "sreagent_knowledge_file" "guide" {
 
 	sum := sha256.Sum256(pdf)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config: cfg,
@@ -356,6 +361,8 @@ resource "sreagent_knowledge_file" "guide" {
 }
 
 func TestUnit_KnowledgeFileResource_NonKnowledgeConnectorsUntouched(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 	srv.seed("mcp-server", map[string]any{
 		"dataConnectorType": "Mcp",
@@ -375,7 +382,7 @@ data "sreagent_knowledge_file" "wrong" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		Steps: []resource.TestStep{
 			contract.ExpectErrorStep(createCfg, regexp.MustCompile(`Knowledge File Already Exists`)),
 			contract.ExpectErrorStep(dsCfg, regexp.MustCompile(`Connector Is Not a Knowledge File`)),
@@ -395,6 +402,8 @@ data "sreagent_knowledge_file" "wrong" {
 }
 
 func TestUnit_KnowledgeFileResource_ExternalOwnershipProtection(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 
 	createCfg := providertest.ProviderBlock(srv.url()) + `
@@ -411,7 +420,7 @@ resource "sreagent_knowledge_file" "owned" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		Steps: []resource.TestStep{
 			{Config: createCfg},
 			{
@@ -442,6 +451,8 @@ resource "sreagent_knowledge_file" "owned" {
 }
 
 func TestUnit_KnowledgeFileResource_UpdateToEmptyContentReplacesBytes(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 
 	cfg := func(content string) string {
@@ -454,7 +465,7 @@ resource "sreagent_knowledge_file" "empty" {
 	}
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		Steps: []resource.TestStep{
 			{Config: cfg("original content")},
 			{
@@ -476,6 +487,8 @@ resource "sreagent_knowledge_file" "empty" {
 }
 
 func TestUnit_KnowledgeFileResource_HTMLGuards(t *testing.T) {
+	t.Parallel()
+
 	srv := newMockKnowledgeFileServer(t)
 
 	cfg := providertest.ProviderBlock(srv.url()) + `
@@ -486,7 +499,7 @@ resource "sreagent_knowledge_file" "guard" {
 `
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: providertest.ProviderFactories(),
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
 		Steps: []resource.TestStep{
 			{Config: cfg},
 			{
@@ -511,6 +524,8 @@ resource "sreagent_knowledge_file" "guard" {
 }
 
 func TestUnit_KnowledgeFileResource_ValidateConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		hcl       string
@@ -571,13 +586,9 @@ resource "sreagent_knowledge_file" "bad" {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			srv := newMockKnowledgeFileServer(t)
-			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: providertest.ProviderFactories(),
-				Steps: []resource.TestStep{
-					contract.ExpectErrorStep(providertest.ProviderBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError)),
-				},
-			})
+			providertest.ExpectConfigError(t, providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource), providertest.ProviderBlock(srv.url())+tc.hcl, regexp.MustCompile(tc.wantError))
 			if srv.puts() != 0 {
 				t.Fatalf("expected 0 PUT calls for plan-time validation failure, got %d", srv.puts())
 			}

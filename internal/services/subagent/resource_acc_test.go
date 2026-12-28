@@ -11,16 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/terraform-provider-sreagent/internal/auth"
-	"github.com/microsoft/terraform-provider-sreagent/internal/provider"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/subagent"
 	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/contract"
+	"github.com/microsoft/terraform-provider-sreagent/internal/testhelp/providertest"
 )
 
 func testAccPreCheck(t *testing.T) {
@@ -44,9 +45,7 @@ func testAccPreCheck(t *testing.T) {
 }
 
 func testAccProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"sreagent": providerserver.NewProtocol6WithError(provider.New("acc")()),
-	}
+	return providertest.AccProviderFactories(subagent.NewResource, subagent.NewDataSource, common_prompt.NewResource, common_prompt.NewDataSource)
 }
 
 func newAccClient(ctx context.Context) (*client.Client, error) {
