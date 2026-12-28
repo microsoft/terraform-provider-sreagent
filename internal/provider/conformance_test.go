@@ -167,6 +167,7 @@ func checkDataSourceBlocks(t *testing.T, owner string, blocks map[string]dschema
 // while still enforcing descriptions, Configure, ModifyPlan, singleton ImportState
 // ("default"), singular data-source parity, and docs/spec/examples.
 var singletonResources = map[string]bool{
+	"sreagent_gitlab_auth":    true,
 	"sreagent_agent_settings": true,
 
 	// This singleton controls all six Azure DevOps tool groups on the agent.

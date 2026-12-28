@@ -19,6 +19,7 @@ data-plane endpoint:
 - [`sreagent_builtin_agent`](docs/resources/builtin_agent.md): Manages the settings of an agent that ships with the product: custom instructions, and whether it can run on its own or as a subagent.
 - [`sreagent_common_prompt`](docs/resources/common_prompt.md): Manages a named, reusable prompt snippet (`CommonPrompt`) referenced by subagents.
 - [`sreagent_github_auth`](docs/resources/github_auth.md): Manages GitHub host, organization, or repository authentication (bring-your-own GitHub App with Azure Key Vault signing key, or write-only PAT).
+- [`sreagent_gitlab_auth`](docs/resources/gitlab_auth.md): Manages the token the agent uses to read private repositories on GitLab.com.
 - [`sreagent_hook`](docs/resources/hook.md): Manages a global agent lifecycle prompt or command hook.
 - [`sreagent_http_trigger`](docs/resources/http_trigger.md): Manages an inbound Entra-authenticated webhook HTTP trigger.
 - [`sreagent_knowledge_file`](docs/resources/knowledge_file.md): Uploads a knowledge file (`KnowledgeFile` connector) that the agent indexes for semantic search, from UTF-8 text or base64-encoded binary content.
