@@ -115,13 +115,6 @@ func (r *A2AIncomingConnectionResource) Create(ctx context.Context, req resource
 			)
 			return
 		}
-		if client.IsEmptyNotFound(err) {
-			resp.Diagnostics.AddError(
-				"Unable to Create A2A Incoming Connection",
-				fmt.Sprintf("%s. The A2A route returned HTTP 404 with an empty body; verify that Agent-to-Agent (A2A) is enabled on the target SRE Agent instance.", err.Error()),
-			)
-			return
-		}
 		resp.Diagnostics.AddError("Unable to Create A2A Incoming Connection", err.Error())
 		return
 	}
@@ -147,17 +140,10 @@ func (r *A2AIncomingConnectionResource) Read(ctx context.Context, req resource.R
 	env, err := r.client.GetA2AIncomingConnection(ctx, callerKey)
 	if err != nil {
 		if client.IsNotFound(err) {
-			if client.IsEmptyNotFound(err) {
-				resp.Diagnostics.AddWarning(
-					"A2A Incoming Connection Not Found",
-					fmt.Sprintf("A2A incoming connection %q returned HTTP 404 with an empty body and will be removed from state. If this connection still exists, verify that Agent-to-Agent (A2A) is enabled on the target SRE Agent instance.", callerKey),
-				)
-			} else {
-				resp.Diagnostics.AddWarning(
-					"A2A Incoming Connection Not Found",
-					fmt.Sprintf("A2A incoming connection %q was deleted outside Terraform and will be removed from state.", callerKey),
-				)
-			}
+			resp.Diagnostics.AddWarning(
+				"A2A Incoming Connection Not Found",
+				fmt.Sprintf("A2A incoming connection %q was deleted outside Terraform and will be removed from state.", callerKey),
+			)
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -198,13 +184,6 @@ func (r *A2AIncomingConnectionResource) Update(ctx context.Context, req resource
 
 	updated, err := r.client.UpdateA2AIncomingConnection(ctx, callerKey, props)
 	if err != nil {
-		if client.IsEmptyNotFound(err) {
-			resp.Diagnostics.AddError(
-				"Unable to Update A2A Incoming Connection",
-				fmt.Sprintf("%s. The A2A route returned HTTP 404 with an empty body; verify that Agent-to-Agent (A2A) is enabled on the target SRE Agent instance.", err.Error()),
-			)
-			return
-		}
 		resp.Diagnostics.AddError("Unable to Update A2A Incoming Connection", err.Error())
 		return
 	}

@@ -5,6 +5,7 @@ package a2a_outgoing_connection_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -95,8 +96,9 @@ func TestAcc_A2AOutgoingConnectionResource_Lifecycle(t *testing.T) {
 	}
 
 	if _, err := apiClient.ListA2AOutgoingConnections(setupCtx); err != nil {
-		if client.IsNotFound(err) {
-			t.Skipf("A2A outgoing connections route returned HTTP 404 (A2A disabled on target agent): %v", err)
+		var routeErr *client.RouteUnavailableError
+		if errors.As(err, &routeErr) && routeErr.EmptyBody {
+			t.Skipf("the target agent does not serve the A2A outgoing connections route: %v", err)
 		}
 		t.Fatalf("probing A2A outgoing connections route: %v", err)
 	}

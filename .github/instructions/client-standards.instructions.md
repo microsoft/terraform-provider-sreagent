@@ -36,6 +36,10 @@ client structs or serialization rules:
 - **HTML before HTTP 404:** Classify any `text/html` content type or body
   starting with `<!DOCTYPE` or `<html` as `ErrRouteUnavailable` before checking
   HTTP `404`. Never return `ErrNotFound` for an HTML response.
+- **Empty 404 from a stopped agent:** A stopped or starting agent answers every
+  request with an empty HTTP `404`. `doRawURL` returns `ErrAgentUnavailable`
+  unless the agent answers `waitUntilAvailable`. Send every request through
+  `doRawURL` so this check applies.
 - **Loopback-only cleartext HTTP:** Reject `http://` endpoints unless the host
   is `localhost`, `127.0.0.1`, or `::1`.
 - **Use `extensionClient[P]`:** Standard named `{name, type, properties}`

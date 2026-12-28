@@ -44,6 +44,9 @@ Schema, import, and registration conformance checks run automatically in
   ownership metadata are excluded.
 - **HTML 200 and HTML 404 guards:** Return HTML on both HTTP 200 and HTTP 404
   and verify `Read` returns `ErrRouteUnavailable` without dropping state.
+- **404 bodies in mock servers:** Answer a missing object with a non-empty
+  `404` body, as the live API does. An empty `404` from every route means the
+  agent is stopped.
 - **External ownership on all resources:** Seed ownership markers
   (`sourcePluginInstallation`, `workspacePath`, `sourceCodeRepo`, plus
   `isBuiltIn`/`isSystem` on subagents), confirm non-destroy updates fail, and

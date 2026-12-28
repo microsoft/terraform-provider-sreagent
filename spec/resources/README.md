@@ -18,10 +18,23 @@ observed server quirks.
   (`createdAt`, `updatedAt`, `etag`).
 - **HTML response guard:** Any response with a `text/html` content type or a
   body starting with `<!DOCTYPE` or `<html` returns `ErrRouteUnavailable`, even
-  on HTTP `404`. `Read` returns an error and preserves Terraform state.
-- **Confirmed JSON 404:** Only a non-HTML HTTP `404` on `Read` removes the
-  resource from Terraform state (`resp.State.RemoveResource`). `Delete` treats
-  HTTP `404` as idempotent success.
+  on HTTP `404`. `Read` returns an error and preserves Terraform state. Some
+  runtimes answer unmatched API routes with HTTP `200` `text/html`. Newer ones
+  return an empty HTTP `404`, which the next rules cover.
+- **Confirmed object deletion:** A non-HTML HTTP `404` with a response body
+  lets `Read` remove a missing resource from state. `Delete` treats that
+  response as success.
+- **Empty 404 from a stopped agent:** A stopped or starting agent answers every
+  request with an empty HTTP `404`. On an empty `404` the client reads
+  `/api/v2/extendedAgent/globalSettings/default`. Concurrent requests share
+  the check. Each can stop waiting when its context expires. Empty 404s and
+  transient gateway errors share one retry schedule per client. After that
+  schedule runs out, later checks make one request each.
+  A failed check preserves Terraform state and prevents a write retry.
+  Only HTTP `200` with a JSON object permits a retry of `GET`, `PUT` or
+  `DELETE`. A second empty `404` returns `ErrRouteUnavailable`.
+  The client does not replay
+  `POST` or `PATCH` after an empty `404`.
 - **Empty HTTP 200 GET body:** `Get` rejects an empty or whitespace-only HTTP
   `200` body instead of decoding a blank object.
 - **Strict List decoding and pagination:** `List` accepts a bare JSON array or

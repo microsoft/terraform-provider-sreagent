@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -21,15 +22,19 @@ import (
 	providerconfig "github.com/microsoft/terraform-provider-sreagent/internal/provider/config"
 )
 
-// ErrNotFound is returned when the SRE Agent data plane responds with a non-HTML HTTP 404.
+// ErrNotFound indicates a missing resource, not an empty or HTML gateway response.
 var ErrNotFound = errors.New("SRE Agent resource not found")
 
 // ErrAlreadyExists is returned when Create detects an existing resource via pre-flight GET.
 var ErrAlreadyExists = errors.New("SRE Agent resource already exists")
 
-// ErrRouteUnavailable is returned when the data-plane endpoint responds with an HTML
-// document instead of a JSON API payload (including HTML 404 pages).
+// ErrRouteUnavailable is returned when a running agent doesn't serve the requested route. It
+// then answers with an HTML document (including HTML 404 pages) or an empty HTTP 404.
 var ErrRouteUnavailable = errors.New("SRE Agent data-plane route unavailable")
+
+// ErrAgentUnavailable is returned when the agent is stopped or still starting. Its gateway
+// then answers every request with an empty HTTP 404, which says nothing about the object.
+var ErrAgentUnavailable = errors.New("SRE Agent is not answering API requests")
 
 // DefaultRetryBackoffs defines the default backoff intervals for transient gateway errors
 // (HTTP 502, 503, 504) on idempotent HTTP methods.
@@ -76,16 +81,21 @@ func IsAlreadyExists(err error) bool {
 	return errors.Is(err, ErrAlreadyExists)
 }
 
-// RouteUnavailableError indicates that a data-plane request received an HTML response
-// rather than JSON, signaling that the requested route is not served by the endpoint.
+// RouteUnavailableError indicates that a data-plane request received an HTML response or an
+// empty 404 rather than JSON, signaling that the endpoint does not serve the requested route.
 type RouteUnavailableError struct {
 	StatusCode  int
 	Method      string
 	URL         string
 	ContentType string
+	EmptyBody   bool
 }
 
 func (e *RouteUnavailableError) Error() string {
+	if e.EmptyBody {
+		return fmt.Sprintf("%s: %s %s returned HTTP %d with an empty body; this agent version may not support the route",
+			ErrRouteUnavailable.Error(), e.Method, e.URL, e.StatusCode)
+	}
 	if e.ContentType != "" {
 		return fmt.Sprintf("%s: %s %s returned HTML (status %d, Content-Type: %s) instead of JSON",
 			ErrRouteUnavailable.Error(), e.Method, e.URL, e.StatusCode, e.ContentType)
@@ -98,7 +108,7 @@ func (e *RouteUnavailableError) Unwrap() error {
 	return ErrRouteUnavailable
 }
 
-// IsNotFound reports whether err represents a confirmed non-HTML HTTP 404 Not Found response.
+// IsNotFound reports whether err indicates a missing resource.
 func IsNotFound(err error) bool {
 	if errors.Is(err, ErrNotFound) {
 		return true
@@ -110,14 +120,10 @@ func IsNotFound(err error) bool {
 	return false
 }
 
-// IsEmptyNotFound reports whether err is a non-HTML HTTP 404 Not Found response with an empty body,
-// which the SRE Agent data plane returns when a feature-gated route is disabled on the target agent.
+// IsEmptyNotFound identifies an empty 404 before the availability check classifies it.
 func IsEmptyNotFound(err error) bool {
 	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.StatusCode == http.StatusNotFound && strings.TrimSpace(apiErr.Body) == ""
-	}
-	return false
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound && strings.TrimSpace(apiErr.Body) == ""
 }
 
 // ClientConfig holds non-secret resolved provider metadata exposed by data.sreagent_client_config.
@@ -164,6 +170,15 @@ type Client struct {
 	credential        auth.TokenCredential
 	httpClient        *http.Client
 	preview           bool
+
+	availabilityMu     sync.Mutex
+	availability       *availabilityCheck
+	availabilityWaited bool
+}
+
+type availabilityCheck struct {
+	done chan struct{}
+	err  error
 }
 
 // New validates options and returns an initialized Client.
@@ -286,6 +301,10 @@ func (c *Client) resolveNextURL(currentURL, rawRef string) (string, error) {
 }
 
 func (c *Client) doRawURL(ctx context.Context, method, targetURL string, reqBody any) ([]byte, error) {
+	return c.send(ctx, method, targetURL, reqBody, false)
+}
+
+func (c *Client) send(ctx context.Context, method, targetURL string, reqBody any, isAvailabilityCheck bool) ([]byte, error) {
 	var encoded []byte
 	if reqBody != nil {
 		var marshalErr error
@@ -295,6 +314,7 @@ func (c *Client) doRawURL(ctx context.Context, method, targetURL string, reqBody
 		}
 	}
 
+	agentAvailable := false
 	for attempt := 0; ; attempt++ {
 		token, err := c.credential.GetToken(ctx, policy.TokenRequestOptions{
 			Scopes: []string{c.tokenScope},
@@ -344,7 +364,7 @@ func (c *Client) doRawURL(ctx context.Context, method, targetURL string, reqBody
 		}
 		tflog.Debug(ctx, "SRE Agent HTTP request completed", logFields)
 
-		if isRetryableMethod(method) && isRetryableStatus(resp.StatusCode) && attempt < len(c.retryBackoffs) {
+		if !isAvailabilityCheck && isRetryableMethod(method) && isRetryableStatus(resp.StatusCode) && attempt < len(c.retryBackoffs) {
 			if err := sleepWithContext(ctx, c.retryBackoffs[attempt]); err != nil {
 				return nil, err
 			}
@@ -362,13 +382,34 @@ func (c *Client) doRawURL(ctx context.Context, method, targetURL string, reqBody
 			}
 		}
 
+		// The API always sends a body when an object is missing. An empty 404 means that the
+		// agent is stopped or starting, or that it doesn't serve this route.
+		if isEmptyNotFound(resp.StatusCode, rawBody) && !isAvailabilityCheck {
+			if !agentAvailable {
+				if err := c.waitUntilAvailable(ctx); err != nil {
+					return nil, err
+				}
+			}
+			// A gateway response cannot prove a non-idempotent write never ran.
+			if agentAvailable || !isRetryableMethod(method) {
+				return nil, &RouteUnavailableError{
+					StatusCode: resp.StatusCode,
+					Method:     method,
+					URL:        targetURL,
+					EmptyBody:  true,
+				}
+			}
+			agentAvailable = true
+			continue
+		}
+
 		// If a previous DELETE attempt succeeded upstream before a gateway error was returned,
 		// the retried DELETE receives 404 Not Found and should be treated as idempotent success.
 		if method == http.MethodDelete && attempt > 0 && resp.StatusCode == http.StatusNotFound {
 			return nil, nil
 		}
 
-		if resp.StatusCode >= 400 {
+		if resp.StatusCode >= 400 || (isAvailabilityCheck && resp.StatusCode != http.StatusOK) {
 			return nil, &APIError{
 				StatusCode:           resp.StatusCode,
 				Method:               method,
@@ -381,6 +422,79 @@ func (c *Client) doRawURL(ctx context.Context, method, targetURL string, reqBody
 
 		return rawBody, nil
 	}
+}
+
+// Concurrent requests share a probe but can stop waiting independently.
+func (c *Client) waitUntilAvailable(ctx context.Context) error {
+	for {
+		c.availabilityMu.Lock()
+		active := c.availability
+		if active == nil {
+			check := &availabilityCheck{done: make(chan struct{})}
+			c.availability = check
+			c.availabilityMu.Unlock()
+
+			check.err = c.probeAgent(ctx)
+			c.availabilityMu.Lock()
+			c.availability = nil
+			close(check.done)
+			c.availabilityMu.Unlock()
+			return check.err
+		}
+		c.availabilityMu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-active.done:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(active.err, context.Canceled) || errors.Is(active.err, context.DeadlineExceeded) {
+				continue
+			}
+			return active.err
+		}
+	}
+}
+
+func (c *Client) probeAgent(ctx context.Context) error {
+	for attempt := 0; ; attempt++ {
+		body, err := c.send(ctx, http.MethodGet, c.endpoint+agentSettingsPath, nil, true)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			if trimmed := bytes.TrimSpace(body); len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
+				return fmt.Errorf("%w: expected a JSON object from the settings route", ErrAgentUnavailable)
+			}
+			return nil
+		}
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			return fmt.Errorf("checking agent availability: %w", err)
+		}
+		if !isRetryableStatus(apiErr.StatusCode) && !IsEmptyNotFound(err) {
+			// A settings error must never be mistaken for a missing target resource.
+			safe := *apiErr
+			safe.Body = ""
+			safe.URL = agentSettingsPath
+			return fmt.Errorf("%w: %s", ErrAgentUnavailable, &safe)
+		}
+		if c.availabilityWaited || attempt >= len(c.retryBackoffs) {
+			c.availabilityWaited = true
+			return fmt.Errorf("%w: the agent may be stopped or starting; retry when it is running", ErrAgentUnavailable)
+		}
+		tflog.Info(ctx, "SRE Agent is not answering yet; waiting before the next check", map[string]any{
+			"wait": c.retryBackoffs[attempt].String(),
+		})
+		if err := sleepWithContext(ctx, c.retryBackoffs[attempt]); err != nil {
+			return err
+		}
+	}
+}
+
+func isEmptyNotFound(statusCode int, body []byte) bool {
+	return statusCode == http.StatusNotFound && len(bytes.TrimSpace(body)) == 0
 }
 
 func isRetryableMethod(method string) bool {

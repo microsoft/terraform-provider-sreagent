@@ -33,9 +33,10 @@ code, or resource CRUD handlers.
    must check `GET` before `PUT` and fail with an import hint if the resource
    exists. `Update` must preserve unmodeled server properties while excluding
    read-only and ownership keys.
-7. **Handle confirmed JSON 404 cleanly.** In `Read`, call
-   `resp.State.RemoveResource(ctx)` on a confirmed non-HTML 404. In `Delete`,
-   treat 404 as idempotent success.
+7. **Confirm a resource is missing before removing it from state.** A JSON
+   404 lets `Read` call `resp.State.RemoveResource(ctx)` and `Delete` report
+   success. An empty 404 can come from a stopped or starting agent. Keep
+   state until the client can confirm that the resource is gone.
 8. **Protect externally owned resources across all resource types.** On every
    resource, check ownership markers (`sourcePluginInstallation`,
    `workspacePath`, `sourceCodeRepo`, and `isBuiltIn`/`isSystem` on subagents).
