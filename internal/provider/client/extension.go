@@ -74,6 +74,7 @@ type extensionClient[P any] struct {
 	noun             string
 	plural           string
 	refetchAfterPut  bool
+	requireExisting  bool // Update must not upsert or bypass validation on an empty GET.
 	normalize        func(P) P
 	validateExisting func(name string, rawExisting []byte, normalized P) error
 	modeledKeys      func(P) map[string]struct{}
@@ -239,8 +240,11 @@ func (e extensionClient[P]) put(ctx context.Context, name string, props P, prese
 	var reqPayload any = typedPayload
 	if preserveUnmodeled {
 		rawExisting, getErr := e.c.doRaw(ctx, http.MethodGet, path, nil)
-		if getErr != nil && !IsNotFound(getErr) {
+		if getErr != nil && (e.requireExisting || !IsNotFound(getErr)) {
 			return nil, getErr
+		}
+		if e.requireExisting && len(bytes.TrimSpace(rawExisting)) == 0 {
+			return nil, fmt.Errorf("GET %s before PUT returned an empty response body", path)
 		}
 		if getErr == nil && len(bytes.TrimSpace(rawExisting)) > 0 {
 			if e.validateExisting != nil {

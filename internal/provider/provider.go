@@ -24,6 +24,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/knowledge_file"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/kusto_tool"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/link_tool"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/mcp_server"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_installation"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/plugin_marketplace"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/python_tool"
@@ -85,6 +86,7 @@ func resources() []func() resource.Resource {
 		knowledge_file.NewResource,
 		kusto_tool.NewResource,
 		link_tool.NewResource,
+		mcp_server.NewResource,
 		plugin_installation.NewResource,
 		plugin_marketplace.NewResource,
 		python_tool.NewResource,
@@ -110,6 +112,7 @@ func dataSources() []func() datasource.DataSource {
 		knowledge_file.NewDataSource,
 		kusto_tool.NewDataSource,
 		link_tool.NewDataSource,
+		mcp_server.NewDataSource,
 		plugin_installation.NewDataSource,
 		plugin_marketplace.NewDataSource,
 		python_tool.NewDataSource,

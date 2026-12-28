@@ -198,6 +198,15 @@ After `azurerm_sre_agent` ships, it becomes the recommended control-plane
 resource. The two-root-module split and the data-plane configuration below
 stay the same.
 
+### Connectors
+
+This provider manages two kinds of agent connector: MCP servers
+(`sreagent_mcp_server`) and uploaded knowledge files
+(`sreagent_knowledge_file`). Create other connectors, such as Azure Data
+Explorer, in the control-plane root module with AzAPI and the
+`Microsoft.App/agents/connectors` resource type. Pass the connector name to
+data-plane resources that refer to it, such as `sreagent_kusto_tool`.
+
 ### Data-Plane Root Module
 
 ```terraform
