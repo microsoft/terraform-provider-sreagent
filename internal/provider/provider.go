@@ -16,6 +16,8 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/a2a_outgoing_connection"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/agent_settings"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/azure_devops_auth"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/azure_devops_settings"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/builtin_agent"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/client_config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
@@ -32,6 +34,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/scheduled_task"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/skill"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/subagent"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/trusted_ca_certificate"
 )
 
 // TestOptions customizes provider wiring for unit and mock-HTTP tests.
@@ -78,6 +81,8 @@ func resources() []func() resource.Resource {
 		a2a_outgoing_connection.NewResource,
 		agent_settings.NewResource,
 		azure_devops_auth.NewResource,
+		azure_devops_settings.NewResource,
+		builtin_agent.NewResource,
 		common_prompt.NewResource,
 		github_auth.NewResource,
 		hook.NewResource,
@@ -93,6 +98,7 @@ func resources() []func() resource.Resource {
 		scheduled_task.NewResource,
 		skill.NewResource,
 		subagent.NewResource,
+		trusted_ca_certificate.NewResource,
 	}
 }
 
@@ -102,6 +108,8 @@ func dataSources() []func() datasource.DataSource {
 		a2a_outgoing_connection.NewDataSource,
 		agent_settings.NewDataSource,
 		azure_devops_auth.NewDataSource,
+		azure_devops_settings.NewDataSource,
+		builtin_agent.NewDataSource,
 		client_config.NewDataSource,
 		common_prompt.NewDataSource,
 		github_auth.NewDataSource,
@@ -118,5 +126,6 @@ func dataSources() []func() datasource.DataSource {
 		scheduled_task.NewDataSource,
 		skill.NewDataSource,
 		subagent.NewDataSource,
+		trusted_ca_certificate.NewDataSource,
 	}
 }

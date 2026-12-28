@@ -161,6 +161,32 @@ func checkDataSourceBlocks(t *testing.T, owner string, blocks map[string]dschema
 // ("default"), singular data-source parity, and docs/spec/examples.
 var singletonResources = map[string]bool{
 	"sreagent_agent_settings": true,
+
+	// This singleton controls all six Azure DevOps tool groups on the agent.
+	"sreagent_azure_devops_settings": true,
+}
+
+// fixedNameSamples lists resources whose `name` must match a name that ships with the product, so the
+// generic "ok-name" sample is not valid for them.
+var fixedNameSamples = map[string]string{
+	"sreagent_builtin_agent": "azsre_incident_triage",
+}
+
+type identityAttributeSpec struct {
+	attribute string
+	sample    string
+}
+
+// identityAttributes lists resources that are keyed by a user-provided attribute other than `name`.
+var identityAttributes = map[string]identityAttributeSpec{
+	"sreagent_trusted_ca_certificate": {attribute: "host_pattern", sample: "internal.example.com"},
+}
+
+func identityAttribute(typeName string) identityAttributeSpec {
+	if spec, ok := identityAttributes[typeName]; ok {
+		return spec
+	}
+	return identityAttributeSpec{attribute: "name", sample: validNameSample(typeName)}
 }
 
 type serverGeneratedNameSpec struct {
@@ -185,6 +211,13 @@ var serverGeneratedNameResources = map[string]serverGeneratedNameSpec{
 		validIdentity: "11111111-1111-1111-1111-111111111111",
 		validImportID: "11111111-1111-1111-1111-111111111111_22222222-2222-2222-2222-222222222222",
 	},
+}
+
+func validNameSample(typeName string) string {
+	if sample, ok := fixedNameSamples[typeName]; ok {
+		return sample
+	}
+	return "ok-name"
 }
 
 func checkRequiredIdentityAttribute(t *testing.T, ctx context.Context, typeName, attrName, validSample string, schema rschema.Schema) {
@@ -359,7 +392,8 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 				checkRequiredIdentityAttribute(t, ctx, typeName, idAttr, genSpec.validIdentity, sResp.Schema)
 			}
 		default:
-			checkRequiredIdentityAttribute(t, ctx, typeName, "name", "ok-name", sResp.Schema)
+			identity := identityAttribute(typeName)
+			checkRequiredIdentityAttribute(t, ctx, typeName, identity.attribute, identity.sample, sResp.Schema)
 		}
 
 		// Verify ResourceWithConfigure rejects wrong ProviderData type.
@@ -407,7 +441,8 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 				t.Errorf("singleton resource %s ImportState(%q) state.id = %v (diags: %v), want default", typeName, "default", importedID, diags)
 			}
 		default:
-			validImportID := "ok-name"
+			identity := identityAttribute(typeName)
+			validImportID := identity.sample
 			if isServerGeneratedName && genSpec.validImportID != "" {
 				validImportID = genSpec.validImportID
 			}
@@ -430,8 +465,8 @@ func TestConformance_AllRegisteredResourcesAndDataSources(t *testing.T) {
 				t.Errorf("resource %s ImportState(%q) unexpected error: %v", typeName, validImportID, okResp.Diagnostics)
 			}
 			var importedName types.String
-			if diags := okResp.State.GetAttribute(ctx, path.Root("name"), &importedName); diags.HasError() || importedName.ValueString() != validImportID {
-				t.Errorf("resource %s ImportState(%q) state.name = %v (diags: %v), want %s", typeName, validImportID, importedName, diags, validImportID)
+			if diags := okResp.State.GetAttribute(ctx, path.Root(identity.attribute), &importedName); diags.HasError() || importedName.ValueString() != validImportID {
+				t.Errorf("resource %s ImportState(%q) state.%s = %v (diags: %v), want %s", typeName, validImportID, identity.attribute, importedName, diags, validImportID)
 			}
 		}
 
