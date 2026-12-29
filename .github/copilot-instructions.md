@@ -47,9 +47,9 @@ gh skill install hashicorp/agent-skills run-acceptance-tests --agent github-copi
 gh skill install hashicorp/agent-skills terraform-style-guide --agent github-copilot --scope user --pin 5e30fa5c867ba6777c37e4206babfd08049c396f
 ```
 
-The pin is a reviewed commit. Before you change it, read the new content with
-`gh skill preview hashicorp/agent-skills <skill>`. When a skill conflicts with this
-file or a scoped instruction file, follow this repository.
+Before changing a pin, preview the exact commit you plan to install:
+`gh skill preview hashicorp/agent-skills <skill>@<candidate-sha>`.
+If a skill conflicts with this repository's instructions, follow the repository.
 
 ## Verification Gate
 
