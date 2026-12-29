@@ -42,7 +42,7 @@ ETag contention.
         "resourceId": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/ops-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/caller-mi"
       }
     },
-    "handler": "SREAgent",
+    "handler": "meta_agent",
     "callerDisplayName": "Orchestrator Agent",
     "enabled": true
   }
@@ -56,7 +56,7 @@ ETag contention.
 | `name` | `string` | Computed | `UseStateForUnknown()` | None | Server-derived canonical key `<tenant_id>_<object_id>`, used as the import ID. |
 | `tenant_id` | `string` | Required | `RequiresReplace()` | Lowercase non-nil UUID | Calling principal's Microsoft Entra tenant ID. |
 | `object_id` | `string` | Required | `RequiresReplace()` | Lowercase non-nil UUID | Calling principal's Microsoft Entra object ID. |
-| `handler` | `string` | Optional, Computed | Default `"SREAgent"` | Non-blank, max 128 chars | Agent handling incoming A2A requests. Must allow top-level invocation when `enabled = true`. |
+| `handler` | `string` | Optional, Computed | Default `"meta_agent"` | Non-blank, max 128 chars | Agent handling incoming A2A requests. Must allow top-level invocation when `enabled = true`. |
 | `caller_display_name` | `string` | Optional | None | Non-blank, max 128 chars, no control chars or line separators | Optional label shown in A2A settings and conversation history. |
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | Disabling denies new requests and access to existing tasks. |
 | `managed_identity_reference` | `object` | Optional | None | `type` in `systemAssigned`/`userAssigned`; Azure resource ID validated against `type` | Optional Azure managed identity resource reference for the calling principal. |
@@ -75,7 +75,9 @@ ETag contention.
 - **Empty HTTP 404:** Follows the shared rule in [README.md](README.md). The
   client reports the agent or route as unavailable and keeps Terraform state.
 
-## Observed Server Behavior (Verified 2026-12-15)
+## Observed Server Behavior
+
+- On 2026-12-29, `GET /api/v2/a2a/handlers` listed `meta_agent` as an available handler.
 
 - Verified against the data-plane A2A incoming connection contract:
   - `callerKey` is strictly 73 lowercase characters (`<tenantId>_<objectId>`).

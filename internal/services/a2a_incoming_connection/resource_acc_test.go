@@ -103,7 +103,13 @@ func TestAcc_A2AIncomingConnectionResource_Lifecycle(t *testing.T) {
 		t.Fatalf("probing A2A incoming connections route: %v", err)
 	}
 
-	tenantID := "11111111-1111-1111-1111-111111111111"
+	tenantID := strings.ToLower(strings.TrimSpace(os.Getenv(providerconfig.EnvTenantID)))
+	if tenantID == "" {
+		tenantID = strings.ToLower(strings.TrimSpace(os.Getenv(providerconfig.EnvArmTenantID)))
+	}
+	if tenantID == "" {
+		t.Skipf("set %s or %s to the agent's tenant ID", providerconfig.EnvTenantID, providerconfig.EnvArmTenantID)
+	}
 	objectID := fmt.Sprintf("22222222-2222-2222-2222-%012x", time.Now().UnixNano()&0xffffffffffff)
 	callerKey := client.A2ACallerKey(tenantID, objectID)
 
@@ -160,6 +166,7 @@ data "sreagent_a2a_incoming_connection" "single" {
 				Config: createCfg,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "name", callerKey),
+					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "handler", "meta_agent"),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "enabled", "true"),
 				),
 			},

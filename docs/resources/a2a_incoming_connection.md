@@ -20,7 +20,7 @@ Manages an approved incoming Agent-to-Agent (A2A) caller connection on an Azure 
 resource "sreagent_a2a_incoming_connection" "orchestrator" {
   tenant_id           = "11111111-1111-1111-1111-111111111111"
   object_id           = "22222222-2222-2222-2222-222222222222"
-  handler             = "SREAgent"
+  handler             = "meta_agent"
   caller_display_name = "Incident Orchestrator"
   enabled             = true
 
@@ -43,7 +43,7 @@ resource "sreagent_a2a_incoming_connection" "orchestrator" {
 
 - `caller_display_name` (String) Optional human-readable label shown for this caller in A2A settings and conversation history (at most 128 characters, without line breaks or control characters).
 - `enabled` (Boolean) Whether incoming A2A requests from this caller are currently permitted. Disabling the connection denies new requests and access to existing tasks. Defaults to `true`.
-- `handler` (String) Name of the agent that handles incoming A2A requests from this caller. Defaults to `SREAgent` (the default top-level agent). Custom handlers must allow top-level invocation when `enabled` is `true`.
+- `handler` (String) Name of the agent that handles incoming A2A requests from this caller. Defaults to `meta_agent`, the main agent. Use `GET /api/v2/a2a/handlers` to list available handlers. When `enabled` is `true`, the handler must allow top-level invocation.
 - `managed_identity_reference` (Attributes) Optional Azure ARM resource reference identifying the external calling principal's managed identity (`caller.managedIdentityReference`). Unlike `sreagent_a2a_outgoing_connection.managed_identity` (which selects which identity this agent uses to mint outbound tokens), this block records metadata about the inbound caller's Azure managed identity resource. (see [below for nested schema](#nestedatt--managed_identity_reference))
 
 ### Read-Only
