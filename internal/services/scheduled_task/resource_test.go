@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
@@ -226,6 +227,11 @@ func (m *mockScheduledTaskServer) handle(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		if existed {
+			if env.Properties.CronExpression != existing.Properties.CronExpression {
+				if start, err := time.Parse(time.RFC3339Nano, *env.Properties.StartTime); err == nil && start.Before(time.Now()) {
+					env.Properties.StartTime = stringPtr(time.Now().UTC().Format(time.RFC3339Nano))
+				}
+			}
 			// Live server ignores agent updates and preserves endTime/maxExecutions/modelTier/notificationChannel when null.
 			env.Properties.Agent = existing.Properties.Agent
 			if env.Properties.EndTime == nil {
@@ -398,6 +404,74 @@ resource "sreagent_scheduled_task" "digest" {
 			return nil
 		},
 	})
+}
+
+func TestUnit_ScheduledTaskResource_CronChangeMovesPastStartTime(t *testing.T) {
+	t.Parallel()
+
+	config := func(url, cron, startTime string) string {
+		return providerBlock(url) + fmt.Sprintf(`
+resource "sreagent_scheduled_task" "test" {
+  name            = "cron-change"
+  cron_expression = %q
+  agent_prompt    = "Check system health."
+  enabled         = false
+%s
+}
+`, cron, startTime)
+	}
+
+	for name, startTime := range map[string]string{
+		"start_time from the server": "",
+		"start_time configured":      `  start_time = "2020-01-01T00:00:00Z"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := newMockScheduledTaskServer(t)
+			checks := []resource.TestCheckFunc{
+				resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "cron_expression", "0 7 * * *"),
+			}
+			if startTime != "" {
+				checks = append(checks, resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "start_time", "2020-01-01T00:00:00Z"))
+			} else {
+				checks = append(checks, func(s *terraform.State) error {
+					task, ok := srv.get("cron-change")
+					if !ok || task.Properties.StartTime == nil {
+						return fmt.Errorf("missing updated task start time")
+					}
+					return resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "start_time", *task.Properties.StartTime)(s)
+				})
+			}
+			updated := config(srv.url(), "0 7 * * *", startTime)
+			steps := []resource.TestStep{
+				{Config: config(srv.url(), "0 6 * * *", startTime)},
+				contract.ExpectActionStep(updated, "sreagent_scheduled_task.test", plancheck.ResourceActionUpdate, checks...),
+			}
+			if startTime != "" {
+				otherEdit := strings.Replace(updated, "Check system health.", "Check availability.", 1)
+				steps = append(steps, contract.ExpectActionStep(otherEdit, "sreagent_scheduled_task.test", plancheck.ResourceActionUpdate,
+					func(_ *terraform.State) error {
+						task, ok := srv.get("cron-change")
+						if !ok || task.Properties.StartTime == nil || *task.Properties.StartTime == "2020-01-01T00:00:00Z" {
+							return fmt.Errorf("unrelated update reset the adjusted start time")
+						}
+						return nil
+					}),
+					resource.TestStep{
+						PreConfig: func() {
+							task, _ := srv.get("cron-change")
+							task.Properties.StartTime = stringPtr("2021-01-01T00:00:00Z")
+							srv.seed(task)
+						},
+						Config: otherEdit,
+						ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+							plancheck.ExpectResourceAction("sreagent_scheduled_task.test", plancheck.ResourceActionUpdate),
+						}},
+					})
+			}
+			resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testProviderFactories(), Steps: steps})
+		})
+	}
 }
 
 func TestUnit_ScheduledTaskResource_ReplaceOnAgentChangeAndClearQuirks(t *testing.T) {
