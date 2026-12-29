@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,7 +57,23 @@ func newSeededMockSettingsServer(t *testing.T) (*httptest.Server, *mockSettingsS
 		}`),
 	}
 
+	// The API stores only overrides and returns names in their canonical casing.
+	defaults := map[string]map[string]bool{
+		"toolStatuses":  {"MitigateIncident": false, "ResolveIncident": false, "RunAzCliReadCommands": true},
+		"skillStatuses": {"servicenow_incident_management": false, "diagnostics": true},
+	}
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/extendedAgent/toolInventories/builtin" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"name":"builtin","type":"ToolInventory","properties":{"tools":[
+				{"name":"MitigateIncident","defaultMode":"disabled","locked":false},
+				{"name":"ResolveIncident","defaultMode":"disabled","locked":false},
+				{"name":"RunAzCliReadCommands","defaultMode":"enabled","locked":false},
+				{"name":"RunInTerminal","defaultMode":"always","locked":true}
+			]}}`))
+			return
+		}
 		if r.URL.Path != "/api/v2/extendedAgent/globalSettings/default" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusOK)
@@ -88,8 +105,6 @@ func newSeededMockSettingsServer(t *testing.T) (*httptest.Server, *mockSettingsS
 			_, _ = buf.ReadFrom(r.Body)
 			body := buf.Bytes()
 
-			// Enforce real server's no-tags and all-or-nothing toolPermissions validation,
-			// and mirror the server's sparse omission of enabled=false status entries.
 			var topLevel map[string]json.RawMessage
 			if err := json.Unmarshal(body, &topLevel); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -124,16 +139,20 @@ func newSeededMockSettingsServer(t *testing.T) (*httptest.Server, *mockSettingsS
 						Enabled bool   `json:"enabled"`
 					}
 					if err := json.Unmarshal(rawStatuses, &entries); err == nil {
-						enabledOnly := make([]struct {
+						overrides := make([]struct {
 							Name    string `json:"name"`
 							Enabled bool   `json:"enabled"`
 						}, 0, len(entries))
 						for _, entry := range entries {
-							if entry.Enabled {
-								enabledOnly = append(enabledOnly, entry)
+							for canonical, enabled := range defaults[statusKey] {
+								if strings.EqualFold(canonical, entry.Name) && enabled != entry.Enabled {
+									entry.Name = canonical
+									overrides = append(overrides, entry)
+									break
+								}
 							}
 						}
-						filtered, _ := json.Marshal(enabledOnly)
+						filtered, _ := json.Marshal(overrides)
 						props[statusKey] = filtered
 					}
 				}
@@ -239,11 +258,13 @@ resource "sreagent_agent_settings" "default" {
   }
 
   tool_statuses = {
-    MitigateIncident = true
+    mitigateincident     = true
+    RunAzCliReadCommands = true
   }
 
   skill_statuses = {
     servicenow_incident_management = false
+    diagnostics                    = true
   }
 }
 
@@ -310,11 +331,13 @@ resource "sreagent_agent_settings" "default" {}
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_permissions.deny.#", "1"),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "approval_expiration.enabled", "true"),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "approval_expiration.expiration_in_minutes", "45"),
-				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.%", "1"),
-				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.MitigateIncident", "true"),
-				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "skill_statuses.%", "1"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.%", "2"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.mitigateincident", "true"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.RunAzCliReadCommands", "true"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "skill_statuses.%", "2"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "skill_statuses.diagnostics", "true"),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "skill_statuses.servicenow_incident_management", "false"),
-				// Verify data source exposes ALL statuses including server-seeded ResolveIncident.
+				// The data source also exposes overrides outside Terraform's configuration.
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "id", "default"),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "custom_instructions", "Summarize root cause and impacted resources concisely."),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "approval_expiration.enabled", "true"),
@@ -322,7 +345,6 @@ resource "sreagent_agent_settings" "default" {}
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "tool_statuses.%", "2"),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "tool_statuses.MitigateIncident", "true"),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "tool_statuses.ResolveIncident", "true"),
-				// Server omits disabled skills sparsely, so skill_statuses is empty in the data source.
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "skill_statuses.%", "0"),
 			),
 			// Import returns full server state including server-seeded tool_statuses.
@@ -343,7 +365,7 @@ resource "sreagent_agent_settings" "default" {}
 					return nil
 				},
 			},
-			// Out-of-band drift on customInstructions and managed tool_statuses (disabled -> omitted) is detected and reconciled.
+			// Only the managed override changed. Its absence must trigger an update.
 			{
 				PreConfig: func() {
 					state.setRaw(`{
@@ -351,7 +373,7 @@ resource "sreagent_agent_settings" "default" {}
 						"type": "GlobalSettings",
 						"tags": null,
 						"properties": {
-							"customInstructions": "Drifted outside Terraform",
+							"customInstructions": "Summarize root cause and impacted resources concisely.",
 							"toolPermissions": {"allow": ["RunAzCliReadCommands", "QueryLogAnalytics"], "ask": ["RestartContainerApp"], "deny": ["RunShellCommand"]},
 							"toolStatuses": [
 								{"name": "ResolveIncident", "enabled": true}
@@ -370,7 +392,7 @@ resource "sreagent_agent_settings" "default" {}
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "custom_instructions", "Summarize root cause and impacted resources concisely."),
-					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.MitigateIncident", "true"),
+					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.mitigateincident", "true"),
 				),
 			},
 			// Out-of-band JSON 404 returns an error and preserves state instead of triggering a destructive recreate.
@@ -403,6 +425,25 @@ resource "sreagent_agent_settings" "default" {}
 			),
 		},
 	})
+}
+
+func TestUnit_AgentSettingsResource_RejectsDuplicateStatuses(t *testing.T) {
+	t.Parallel()
+
+	srv, state := newSeededMockSettingsServer(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
+		Steps: []resource.TestStep{
+			contract.ExpectErrorStep(providertest.ProviderBlock(srv.URL)+`
+resource "sreagent_agent_settings" "default" {
+  tool_statuses = { MitigateIncident = true, mitigateincident = false }
+}
+`, regexp.MustCompile(`Duplicate Status Name`)),
+		},
+	})
+	if state.putCalls.Load() != 0 {
+		t.Fatal("conflicting statuses must not reach PUT")
+	}
 }
 
 func TestUnit_AgentSettingsResource_HTMLResponseGuards(t *testing.T) {

@@ -5,11 +5,13 @@ package agent_settings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
@@ -95,7 +97,7 @@ func (r *AgentSettingsResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	state, d := fromAPIEnvelope(ctx, updated, plan, false)
+	state, d := fromAPIEnvelope(ctx, updated, plan, false, nil)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -164,13 +166,37 @@ func (r *AgentSettingsResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	refreshed, d := fromAPIEnvelope(ctx, env, state, importing)
+	var defaults map[string]bool
+	if !importing && missingToolStatus(state.ToolStatuses, env.Properties.ToolStatuses) {
+		defaults, err = r.client.BuiltinToolDefaults(ctx)
+		if client.IsNotFound(err) || errors.Is(err, client.ErrRouteUnavailable) {
+			resp.Diagnostics.AddWarning("Built-in Tool Inventory Unavailable",
+				"Terraform kept the previous status of tools missing from the settings response. It cannot detect resets to defaults on this agent.")
+		} else if err != nil {
+			resp.Diagnostics.AddError("Unable to Read Built-in Tool Inventory", err.Error())
+			return
+		}
+	}
+	refreshed, d := fromAPIEnvelope(ctx, env, state, importing, defaults)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
+}
+
+func missingToolStatus(tracked types.Map, entries []client.StatusEntry) bool {
+	overrides := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		overrides[strings.ToLower(entry.Name)] = true
+	}
+	for name := range tracked.Elements() {
+		if !overrides[strings.ToLower(name)] {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *AgentSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -197,7 +223,7 @@ func (r *AgentSettingsResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	newState, d := fromAPIEnvelope(ctx, updated, plan, false)
+	newState, d := fromAPIEnvelope(ctx, updated, plan, false, nil)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return

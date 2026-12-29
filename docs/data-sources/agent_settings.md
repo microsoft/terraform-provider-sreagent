@@ -32,9 +32,9 @@ output "agent_tool_statuses" {
 - `approval_expiration` (Attributes) Automatic expiration configuration for pending tool-approval requests (`properties.approvalExpirationSetting`). (see [below for nested schema](#nestedatt--approval_expiration))
 - `custom_instructions` (String) Agent-wide custom instructions applied across conversations (`properties.customInstructions`).
 - `id` (String) Singleton settings identifier. Always `default`.
-- `skill_statuses` (Map of Boolean) Complete map of skill name to enabled state (`true` or `false`) reported by the agent, including server-seeded built-in skills.
+- `skill_statuses` (Map of Boolean) Built-in skill status overrides reported by the agent. Skills using their defaults are absent.
 - `tool_permissions` (Attributes) Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). (see [below for nested schema](#nestedatt--tool_permissions))
-- `tool_statuses` (Map of Boolean) Complete map of tool name to enabled state (`true` or `false`) reported by the agent, including server-seeded built-in tools.
+- `tool_statuses` (Map of Boolean) Built-in tool status overrides reported by the agent. Tools using their defaults are absent.
 
 <a id="nestedatt--approval_expiration"></a>
 ### Nested Schema for `approval_expiration`

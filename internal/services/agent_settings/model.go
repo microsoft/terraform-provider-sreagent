@@ -5,6 +5,7 @@ package agent_settings
 
 import (
 	"context"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -135,6 +136,15 @@ func boolMapToGo(ctx context.Context, m types.Map) (map[string]bool, diag.Diagno
 	if diags.HasError() {
 		return nil, diags
 	}
+	seen := make(map[string]bool, len(out))
+	for name := range out {
+		key := strings.ToLower(name)
+		if seen[key] {
+			diags.AddError("Duplicate Status Name", "Tool and skill names within each status map must be unique ignoring case.")
+			return nil, diags
+		}
+		seen[key] = true
+	}
 	return out, diags
 }
 
@@ -143,6 +153,7 @@ func fromAPIEnvelope(
 	env *client.AgentSettingsEnvelope,
 	prior AgentSettingsResourceModel,
 	includeAllStatuses bool,
+	toolDefaults map[string]bool,
 ) (AgentSettingsResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -157,10 +168,10 @@ func fromAPIEnvelope(
 	aesObj, d := approvalExpirationFromAPI(ctx, env.Properties.ApprovalExpirationSetting, prior.ApprovalExpiration)
 	diags.Append(d...)
 
-	toolStatuses, d := statusMapFromAPI(ctx, env.Properties.ToolStatuses, prior.ToolStatuses, includeAllStatuses)
+	toolStatuses, d := statusMapFromAPI(ctx, env.Properties.ToolStatuses, prior.ToolStatuses, includeAllStatuses, toolDefaults)
 	diags.Append(d...)
 
-	skillStatuses, d := statusMapFromAPI(ctx, env.Properties.SkillStatuses, prior.SkillStatuses, includeAllStatuses)
+	skillStatuses, d := statusMapFromAPI(ctx, env.Properties.SkillStatuses, prior.SkillStatuses, includeAllStatuses, nil)
 	diags.Append(d...)
 
 	return AgentSettingsResourceModel{
@@ -237,11 +248,17 @@ func approvalExpirationFromAPI(ctx context.Context, api *client.ApprovalExpirati
 	})
 }
 
-func statusMapFromAPI(ctx context.Context, entries []client.StatusEntry, prior types.Map, includeAll bool) (types.Map, diag.Diagnostics) {
+// Missing overrides mean "use the default". Keep the prior value when the API
+// does not expose a default, as with skills.
+func statusMapFromAPI(ctx context.Context, entries []client.StatusEntry, prior types.Map, includeAll bool, defaults map[string]bool) (types.Map, diag.Diagnostics) {
 	apiMap := make(map[string]bool, len(entries))
 	for _, entry := range entries {
-		if entry.Name != "" {
-			apiMap[entry.Name] = entry.Enabled
+		name := entry.Name
+		if !includeAll {
+			name = strings.ToLower(name)
+		}
+		if name != "" {
+			apiMap[name] = entry.Enabled
 		}
 	}
 
@@ -266,12 +283,15 @@ func statusMapFromAPI(ctx context.Context, entries []client.StatusEntry, prior t
 	}
 
 	projected := make(map[string]bool, len(priorMap))
-	for name := range priorMap {
-		// The data plane stores toolStatuses and skillStatuses sparsely, omitting entries
-		// whose enabled state is false. Treat any managed key absent from the server list
-		// as false so disabled overrides round-trip without drift and out-of-band disables
-		// of enabled entries are detected cleanly.
-		projected[name] = apiMap[name]
+	for name, priorValue := range priorMap {
+		key := strings.ToLower(name)
+		if enabled, ok := apiMap[key]; ok {
+			projected[name] = enabled
+		} else if enabled, ok := defaults[key]; ok {
+			projected[name] = enabled
+		} else {
+			projected[name] = priorValue
+		}
 	}
 
 	return types.MapValueFrom(ctx, types.BoolType, projected)
@@ -298,6 +318,6 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.AgentSettings
 		SkillStatuses:      emptyMap,
 	}
 
-	mapped, diags := fromAPIEnvelope(ctx, env, prior, true)
+	mapped, diags := fromAPIEnvelope(ctx, env, prior, true, nil)
 	return AgentSettingsDataSourceModel(mapped), diags
 }

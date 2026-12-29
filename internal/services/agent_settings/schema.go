@@ -34,7 +34,7 @@ func agentSettingsResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version: 0,
 		MarkdownDescription: "Manages the singleton `default` global settings on an Azure SRE Agent data-plane instance (`GET`/`PUT /api/v2/extendedAgent/globalSettings/default`).\n\n" +
-			"Because the data plane pre-seeds built-in `toolStatuses` and `skillStatuses` and provides no `DELETE` route, updates use read-modify-write to preserve unmodeled server properties and unmanaged status entries. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.",
+			"Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.",
 		Attributes: map[string]rschema.Attribute{
 			"id": rschema.StringAttribute{
 				Computed:            true,
@@ -94,13 +94,13 @@ func agentSettingsResourceSchema() rschema.Schema {
 			"tool_statuses": rschema.MapAttribute{
 				ElementType:         types.BoolType,
 				Optional:            true,
-				MarkdownDescription: "Map of tool name to enabled state (`true` or `false`) merged onto existing `properties.toolStatuses` entries during `PUT`. Only keys specified here are tracked in Terraform state during normal refreshes so server-seeded built-in tools are preserved without drift.",
+				MarkdownDescription: "Map of built-in tool names to enabled states. Names match ignoring case. Terraform tracks only the specified tools and reads their defaults from the built-in tool inventory when the agent omits an override.",
 				Validators:          nonBlankBoolMapValidators(),
 			},
 			"skill_statuses": rschema.MapAttribute{
 				ElementType:         types.BoolType,
 				Optional:            true,
-				MarkdownDescription: "Map of skill name to enabled state (`true` or `false`) merged onto existing `properties.skillStatuses` entries during `PUT`. Only keys specified here are tracked in Terraform state during normal refreshes so server-seeded built-in skills are preserved without drift.",
+				MarkdownDescription: "Map of built-in skill names to enabled states. Names match ignoring case. The agent omits default values, so Terraform cannot detect a skill reset to its default outside Terraform.",
 				Validators:          nonBlankBoolMapValidators(),
 			},
 		},
@@ -157,12 +157,12 @@ func agentSettingsDataSourceSchema() dschema.Schema {
 			"tool_statuses": dschema.MapAttribute{
 				ElementType:         types.BoolType,
 				Computed:            true,
-				MarkdownDescription: "Complete map of tool name to enabled state (`true` or `false`) reported by the agent, including server-seeded built-in tools.",
+				MarkdownDescription: "Built-in tool status overrides reported by the agent. Tools using their defaults are absent.",
 			},
 			"skill_statuses": dschema.MapAttribute{
 				ElementType:         types.BoolType,
 				Computed:            true,
-				MarkdownDescription: "Complete map of skill name to enabled state (`true` or `false`) reported by the agent, including server-seeded built-in skills.",
+				MarkdownDescription: "Built-in skill status overrides reported by the agent. Skills using their defaults are absent.",
 			},
 		},
 	}
