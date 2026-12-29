@@ -18,6 +18,7 @@ const (
 	AgentSettingsSingletonName = "default"
 	agentSettingsPath          = "/api/v2/extendedAgent/globalSettings/default"
 	agentSettingsWireType      = "GlobalSettings"
+	builtinToolInventoryPath   = "/api/v2/extendedAgent/toolInventories/builtin"
 )
 
 // AgentSettingsEnvelope represents the singleton globalSettings/default envelope on the SRE Agent data plane.
@@ -84,6 +85,45 @@ func (c *Client) GetAgentSettings(ctx context.Context) (*AgentSettingsEnvelope, 
 		env.Name = AgentSettingsSingletonName
 	}
 	return &env, nil
+}
+
+// BuiltinToolDefaults returns whether each built-in tool is enabled by default, keyed by lowercase tool name.
+// globalSettings/default lists only the tools whose status differs from this default.
+func (c *Client) BuiltinToolDefaults(ctx context.Context) (map[string]bool, error) {
+	var inventory struct {
+		Properties struct {
+			Tools []struct {
+				Name        string `json:"name"`
+				DefaultMode string `json:"defaultMode"`
+			} `json:"tools"`
+		} `json:"properties"`
+	}
+	raw, err := c.doRaw(ctx, http.MethodGet, builtinToolInventoryPath, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(raw), &inventory); err != nil {
+		return nil, fmt.Errorf("decoding GET built-in tool inventory response: %w", err)
+	}
+	if inventory.Properties.Tools == nil {
+		return nil, fmt.Errorf("GET %s returned no properties.tools array", builtinToolInventoryPath)
+	}
+	defaults := make(map[string]bool, len(inventory.Properties.Tools))
+	for _, tool := range inventory.Properties.Tools {
+		name := strings.ToLower(tool.Name)
+		if strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("GET %s returned a tool without a name", builtinToolInventoryPath)
+		}
+		switch strings.ToLower(tool.DefaultMode) {
+		case "enabled", "always":
+			defaults[name] = true
+		case "disabled":
+			defaults[name] = false
+		default:
+			return nil, fmt.Errorf("GET %s returned an unknown defaultMode for tool %q", builtinToolInventoryPath, tool.Name)
+		}
+	}
+	return defaults, nil
 }
 
 // GetAgentSettingsRaw fetches the raw JSON response body of GET /api/v2/extendedAgent/globalSettings/default.
@@ -205,6 +245,7 @@ func normalizeToolPermissions(tp ToolPermissions) ToolPermissions {
 	}
 }
 
+// Match names without regard to case, but keep the spelling returned by the server.
 func mergeStatusEntries(existing []StatusEntry, overrides map[string]bool) []StatusEntry {
 	merged := make([]StatusEntry, len(existing))
 	copy(merged, existing)
@@ -215,7 +256,7 @@ func mergeStatusEntries(existing []StatusEntry, overrides map[string]bool) []Sta
 
 	index := make(map[string]int, len(merged))
 	for i, entry := range merged {
-		index[entry.Name] = i
+		index[strings.ToLower(entry.Name)] = i
 	}
 
 	keys := make([]string, 0, len(overrides))
@@ -226,10 +267,11 @@ func mergeStatusEntries(existing []StatusEntry, overrides map[string]bool) []Sta
 
 	for _, name := range keys {
 		enabled := overrides[name]
-		if idx, ok := index[name]; ok {
+		key := strings.ToLower(name)
+		if idx, ok := index[key]; ok {
 			merged[idx].Enabled = enabled
 		} else {
-			index[name] = len(merged)
+			index[key] = len(merged)
 			merged = append(merged, StatusEntry{
 				Name:    name,
 				Enabled: enabled,

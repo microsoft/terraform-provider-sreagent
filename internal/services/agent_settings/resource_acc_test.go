@@ -99,8 +99,7 @@ func TestAcc_AgentSettingsResource_Lifecycle(t *testing.T) {
 		t.Fatalf("initializing acceptance client: %v", err)
 	}
 
-	// Snapshot the exact raw globalSettings/default JSON before any write and guarantee
-	// restoration (verified byte-for-byte) in t.Cleanup so the live dev agent is untouched.
+	// Destroy only removes state, so restore the original settings after the test.
 	originalRaw, err := apiClient.GetAgentSettingsRaw(setupCtx)
 	if err != nil {
 		t.Fatalf("snapshotting original globalSettings/default before test: %v", err)
@@ -115,30 +114,27 @@ func TestAcc_AgentSettingsResource_Lifecycle(t *testing.T) {
 		defer restoreCancel()
 
 		if err := apiClient.PutAgentSettingsRaw(restoreCtx, originalRaw); err != nil {
-			t.Errorf("CRITICAL: failed to restore original globalSettings/default: %v", err)
+			t.Errorf("failed to restore original globalSettings/default: %v", err)
 			return
 		}
 		afterRaw, err := apiClient.GetAgentSettingsRaw(restoreCtx)
 		if err != nil {
-			t.Errorf("CRITICAL: failed to verify restored globalSettings/default: %v", err)
+			t.Errorf("failed to verify restored globalSettings/default: %v", err)
 			return
 		}
 		if !bytes.Equal(originalRaw, afterRaw) {
-			t.Errorf("CRITICAL: restored globalSettings/default does not match original byte-for-byte!\nwant: %s\ngot:  %s", originalRaw, afterRaw)
+			t.Error("restored globalSettings/default differs from the original settings")
 		}
 	})
 
-	// Pick an existing server-seeded tool and skill (if any) to test non-destructive RMW
-	// overrides while verifying another server-seeded entry remains untouched on the server.
-	var managedTool string
+	// Exercise both a stored override and an enabled tool omitted from the API response.
+	const managedTool = "MitigateIncident"
 	var unmanagedTool string
-	if len(originalEnv.Properties.ToolStatuses) > 0 {
-		managedTool = originalEnv.Properties.ToolStatuses[0].Name
-	} else {
-		managedTool = "MitigateIncident"
-	}
-	if len(originalEnv.Properties.ToolStatuses) > 1 {
-		unmanagedTool = originalEnv.Properties.ToolStatuses[1].Name
+	for _, entry := range originalEnv.Properties.ToolStatuses {
+		if !strings.EqualFold(entry.Name, managedTool) && !strings.EqualFold(entry.Name, "RunAzCliReadCommands") {
+			unmanagedTool = entry.Name
+			break
+		}
 	}
 
 	var managedSkill string
@@ -146,8 +142,8 @@ func TestAcc_AgentSettingsResource_Lifecycle(t *testing.T) {
 		managedSkill = originalEnv.Properties.SkillStatuses[0].Name
 	}
 
-	createSkillBlock := ""
-	updateSkillBlock := ""
+	createSkillBlock := "\n"
+	updateSkillBlock := "\n"
 	if managedSkill != "" {
 		createSkillBlock = fmt.Sprintf("\n  skill_statuses = {\n    %q = false\n  }\n", managedSkill)
 		updateSkillBlock = fmt.Sprintf("\n  skill_statuses = {\n    %q = true\n  }\n", managedSkill)
@@ -161,7 +157,7 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    deny  = ["RunShellCommand"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   tool_statuses = {
@@ -177,7 +173,7 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    deny  = ["RunShellCommand"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   approval_expiration = {
@@ -196,9 +192,9 @@ resource "sreagent_agent_settings" "default" {
   custom_instructions = "tfacc: updated agent instructions."
 
   tool_permissions = {
-    allow = ["RunAzCliReadCommands", "QueryLogAnalytics"]
-    ask   = ["RestartContainerApp"]
-    deny  = ["RunShellCommand"]
+    allow = ["RunAzCliReadCommands", "SearchIncidents"]
+    ask   = ["MitigateIncident"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   approval_expiration = {
@@ -208,6 +204,7 @@ resource "sreagent_agent_settings" "default" {
 
   tool_statuses = {
     %q = true
+    RunAzCliReadCommands = true
   }%s}
 
 data "sreagent_agent_settings" "current" {
@@ -229,7 +226,7 @@ data "sreagent_agent_settings" "current" {
 				return fmt.Errorf("reading globalSettings/default after state-only destroy: %w", err)
 			}
 			if env.Properties.CustomInstructions != "tfacc: updated agent instructions." {
-				return fmt.Errorf("expected singleton settings to remain intact after destroy, got customInstructions=%q", env.Properties.CustomInstructions)
+				return fmt.Errorf("custom instructions changed after state-only destroy")
 			}
 			return nil
 		},
@@ -242,7 +239,7 @@ data "sreagent_agent_settings" "current" {
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_permissions.allow.#", "1"),
 					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.allow.*", "RunAzCliReadCommands"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_permissions.deny.#", "1"),
-					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.deny.*", "RunShellCommand"),
+					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.deny.*", "RunAzCliWriteCommands"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.%", "1"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses."+managedTool, "false"),
 					func(_ *terraform.State) error {
@@ -276,6 +273,8 @@ data "sreagent_agent_settings" "current" {
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "approval_expiration.enabled", "true"),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "approval_expiration.expiration_in_minutes", "30"),
 				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses."+managedTool, "true"),
+				resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.RunAzCliReadCommands", "true"),
+				resource.TestCheckNoResourceAttr("data.sreagent_agent_settings.current", "tool_statuses.RunAzCliReadCommands"),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "id", "default"),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "custom_instructions", "tfacc: updated agent instructions."),
 				resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "approval_expiration.enabled", "true"),

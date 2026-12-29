@@ -55,15 +55,15 @@ settings.
 | `custom_instructions` | `string` | Optional | None | Non-blank | Agent-wide custom instructions (`properties.customInstructions`). Omit to clear to `""`. |
 | `tool_permissions` | `object` | Optional | None | Nested sets non-blank | Nested `allow`, `ask`, and `deny` `set(string)` attributes. |
 | `approval_expiration` | `object` | Optional | None | `expiration_in_minutes >= 1` | Nested `enabled` (`bool`, Required) and `expiration_in_minutes` (`int64`, Optional). |
-| `tool_statuses` | `map(bool)` | Optional | None | Non-blank keys | Tool name to enabled boolean overrides merged onto server-seeded `toolStatuses`. |
-| `skill_statuses` | `map(bool)` | Optional | None | Non-blank keys | Skill name to enabled boolean overrides merged onto server-seeded `skillStatuses`. |
+| `tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Tool overrides merged into `toolStatuses`. |
+| `skill_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Skill overrides merged into `skillStatuses`. |
 
 ## Data Source Schema (`data.sreagent_agent_settings`)
 
 `data.sreagent_agent_settings` takes no input arguments. It exposes Computed
 attributes matching every resource attribute above. `tool_statuses` and
-`skill_statuses` return the complete maps reported by the agent, including all
-server-seeded built-in entries. When `GET` returns a confirmed JSON `404`, the
+`skill_statuses` return only the overrides reported by the agent.
+When `GET` returns a confirmed JSON `404`, the
 data source returns clean empty defaults (`custom_instructions = null`, empty
 permission sets and status maps, and `approval_expiration.enabled = false`) to
 match `az sre agent settings show`.
@@ -83,13 +83,14 @@ match `az sre agent settings show`.
 - **All-or-nothing `toolPermissions` normalization:** Every outgoing `PUT`
   includes all three `allow`, `ask`, and `deny` arrays inside `toolPermissions`,
   serializing omitted or empty lists as `[]` rather than `null`.
-- **Server-seeded status preservation and managed-key tracking:** During `PUT`,
-  configured `tool_statuses` and `skill_statuses` entries are merged onto the
-  server's existing `toolStatuses` and `skillStatuses` arrays in deterministic
-  key order so unmanaged server-seeded entries are preserved. During normal
-  `Read`, `Create`, and `Update`, Terraform state tracks only keys present in
-  prior configuration or state so server-seeded entries do not cause drift.
-  Managed keys omitted from the server's sparse status array map to `false`.
+- **Status overrides:** `PUT` preserves unmanaged entries. Names match ignoring
+  case. Terraform keeps the configured key spelling and tracks only managed entries.
+  After a write, a missing override retains the planned value.
+- **Refresh:** For missing tool overrides, the provider reads `defaultMode` from
+  `GET /api/v2/extendedAgent/toolInventories/builtin`. If the route is unavailable,
+  Terraform warns and retains the previous value. Other request failures stop refresh.
+  Terraform keeps the prior value for missing skills and tools with no inventory entry.
+  It cannot detect an external reset to a default it cannot read.
 - **Unmodeled property preservation:** Read-modify-write copies forward any
   unmodeled top-level `properties.*` keys while excluding ownership markers and
   read-only server metadata. Outgoing `PUT` envelopes omit top-level `tags`.
@@ -113,14 +114,13 @@ match `az sre agent settings show`.
   returns HTTP `200` `application/json` with `type: "GlobalSettings"`,
   `tags: null`, empty `customInstructions`, empty `toolPermissions` (`allow`,
   `ask`, `deny` as `[]`), `approvalExpirationSetting` (`enabled: false`,
-  `approvalExpirationInMinutes: null`), and server-seeded `toolStatuses` and
-  `skillStatuses` entries.
+  `approvalExpirationInMinutes: null`), and `toolStatuses` and `skillStatuses` arrays.
 - `PUT /api/v2/extendedAgent/globalSettings/default` rejects any envelope
   containing a top-level `tags` key (even `tags: null`) with HTTP `400`
   (`ExtensionConfigurationValidationFailure`).
-- `toolStatuses` and `skillStatuses` are stored sparsely: entries written with
-  `enabled: false` are omitted from subsequent `PUT` and `GET` responses, and
-  unknown built-in tool names are rejected with HTTP `400`.
+- The agent stores overrides that differ from the built-in defaults. On 2026-12-29,
+  the inventory returned `enabled`, `always`, and `disabled` modes even when both
+  status arrays were empty. Unknown built-in tool names return HTTP `400`.
 - `GET /api/v2/extendedAgent/globalSettings` (collection path) and
   `GET /api/v2/extendedAgent/globalSettings/<other>` return HTTP `200`
   `text/html` (SPA fallback).

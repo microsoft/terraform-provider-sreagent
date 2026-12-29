@@ -16,6 +16,27 @@ import (
 	"time"
 )
 
+func TestBuiltinToolDefaultsRejectsIncompleteInventory(t *testing.T) {
+	t.Parallel()
+
+	for name, body := range map[string]string{
+		"no tools": `{"properties":{}}`,
+		"no name":  `{"properties":{"tools":[{"defaultMode":"enabled"}]}}`,
+		"no mode":  `{"properties":{"tools":[{"name":"SearchIncidents"}]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(body))
+			}))
+			t.Cleanup(srv.Close)
+			if _, err := mustTestClient(t, srv.URL).BuiltinToolDefaults(context.Background()); err == nil {
+				t.Fatal("expected incomplete inventory to fail instead of guessing a default")
+			}
+		})
+	}
+}
+
 func TestAgentSettingsClient_GetEmptyHTML404AndOwnership(t *testing.T) {
 	t.Parallel()
 
@@ -178,7 +199,7 @@ func TestAgentSettingsClient_UpdateRMWPreservesUnmodeledAndSeededStatuses(t *tes
 			ApprovalExpirationInMinutes: &mins,
 		},
 		ToolStatusOverrides: map[string]bool{
-			"MitigateIncident": false,
+			"mitigateincident": false,
 			"CustomTool":       true,
 		},
 		SkillStatusOverrides: map[string]bool{

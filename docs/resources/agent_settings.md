@@ -4,14 +4,14 @@ page_title: "sreagent_agent_settings Resource - sreagent"
 subcategory: ""
 description: |-
   Manages the singleton default global settings on an Azure SRE Agent data-plane instance (GET/PUT /api/v2/extendedAgent/globalSettings/default).
-  Because the data plane pre-seeds built-in toolStatuses and skillStatuses and provides no DELETE route, updates use read-modify-write to preserve unmodeled server properties and unmanaged status entries. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live default settings intact.
+  Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live default settings intact.
 ---
 
 # sreagent_agent_settings (Resource)
 
 Manages the singleton `default` global settings on an Azure SRE Agent data-plane instance (`GET`/`PUT /api/v2/extendedAgent/globalSettings/default`).
 
-Because the data plane pre-seeds built-in `toolStatuses` and `skillStatuses` and provides no `DELETE` route, updates use read-modify-write to preserve unmodeled server properties and unmanaged status entries. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.
+Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.
 
 ## Example Usage
 
@@ -43,9 +43,9 @@ resource "sreagent_agent_settings" "default" {
 
 - `approval_expiration` (Attributes) Controls automatic expiration of pending tool-approval requests (`properties.approvalExpirationSetting`). (see [below for nested schema](#nestedatt--approval_expiration))
 - `custom_instructions` (String) Agent-wide custom instructions applied across conversations (`properties.customInstructions`). Omit to clear.
-- `skill_statuses` (Map of Boolean) Map of skill name to enabled state (`true` or `false`) merged onto existing `properties.skillStatuses` entries during `PUT`. Only keys specified here are tracked in Terraform state during normal refreshes so server-seeded built-in skills are preserved without drift.
+- `skill_statuses` (Map of Boolean) Map of built-in skill names to enabled states. Names match ignoring case. The agent omits default values, so Terraform cannot detect a skill reset to its default outside Terraform.
 - `tool_permissions` (Attributes) Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). The provider always sends all three arrays to the data plane, using empty lists for omitted categories. (see [below for nested schema](#nestedatt--tool_permissions))
-- `tool_statuses` (Map of Boolean) Map of tool name to enabled state (`true` or `false`) merged onto existing `properties.toolStatuses` entries during `PUT`. Only keys specified here are tracked in Terraform state during normal refreshes so server-seeded built-in tools are preserved without drift.
+- `tool_statuses` (Map of Boolean) Map of built-in tool names to enabled states. Names match ignoring case. Terraform tracks only the specified tools and reads their defaults from the built-in tool inventory when the agent omits an override.
 
 ### Read-Only
 
