@@ -72,11 +72,8 @@ ETag contention.
   in the provider block (`SREAGENT_PREVIEW=true`). When preview is disabled,
   planning fails immediately with zero HTTP requests. Destroying a resource
   that is already in Terraform state remains permitted when `preview = false`.
-- **Empty HTTP 404 hint:** When the A2A route returns HTTP `404` with an empty
-  body (indicating A2A is disabled on the target SRE Agent instance), `Create`,
-  `Update`, and data-source `Read` include an actionable hint noting that A2A
-  must be enabled on the target instance; resource `Read` preserves normal 404
-  state removal while emitting a warning with the same hint.
+- **Empty HTTP 404:** Follows the shared rule in [README.md](README.md). The
+  client reports the agent or route as unavailable and keeps Terraform state.
 
 ## Observed Server Behavior (Verified 2026-12-15)
 

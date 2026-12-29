@@ -112,13 +112,6 @@ func (d *A2AIncomingConnectionDataSource) Read(ctx context.Context, req datasour
 
 	env, err := d.client.GetA2AIncomingConnection(ctx, name)
 	if err != nil {
-		if client.IsEmptyNotFound(err) {
-			resp.Diagnostics.AddError(
-				"A2A Incoming Connection Not Found",
-				fmt.Sprintf("A2A incoming connection %q returned HTTP 404 with an empty body on endpoint %q. Verify that Agent-to-Agent (A2A) is enabled on the target SRE Agent instance.", name, d.client.Endpoint()),
-			)
-			return
-		}
 		if client.IsNotFound(err) {
 			resp.Diagnostics.AddError(
 				"A2A Incoming Connection Not Found",

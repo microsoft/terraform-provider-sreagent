@@ -72,7 +72,7 @@ func TestA2AOutgoingConnectionsClient_CRUDAndStrictJSON(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(req)
 			case http.MethodDelete:
 				if _, ok := store[name]; !ok {
-					w.WriteHeader(http.StatusNotFound)
+					http.Error(w, `{"title":"Not Found","status":404}`, http.StatusNotFound)
 					return
 				}
 				delete(store, name)
@@ -81,7 +81,7 @@ func TestA2AOutgoingConnectionsClient_CRUDAndStrictJSON(t *testing.T) {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 			}
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			http.Error(w, `{"title":"Not Found","status":404}`, http.StatusNotFound)
 		}
 	}))
 	t.Cleanup(srv.Close)

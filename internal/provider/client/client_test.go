@@ -7,9 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -290,6 +293,197 @@ func TestClientGatewayRetries(t *testing.T) {
 		}
 		if attempts != 1 {
 			t.Fatalf("POST attempts = %d, want 1", attempts)
+		}
+	})
+}
+
+func TestClientStoppedAgentIsNotNotFound(t *testing.T) {
+	t.Parallel()
+
+	newClient := func(t *testing.T, h http.HandlerFunc) *Client {
+		t.Helper()
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		c, err := New(Options{
+			Endpoint:      srv.URL,
+			TokenScope:    "https://azuresre.dev/.default",
+			RetryBackoffs: []time.Duration{time.Millisecond, time.Millisecond},
+			Credential:    &staticCredential{token: "t"},
+		})
+		if err != nil {
+			t.Fatalf("New() error: %v", err)
+		}
+		return c
+	}
+
+	t.Run("stopped agent", func(t *testing.T) {
+		t.Parallel()
+		var probes int
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == agentSettingsPath {
+				probes++
+			}
+			w.WriteHeader(http.StatusNotFound)
+		})
+		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPost} {
+			err := c.DoJSON(context.Background(), method, "/item", nil, nil)
+			if !errors.Is(err, ErrAgentUnavailable) || IsNotFound(err) {
+				t.Fatalf("%s error = %v, want ErrAgentUnavailable and not ErrNotFound", method, err)
+			}
+		}
+		if probes != 6 {
+			t.Fatalf("availability checks = %d, want 3 for the first request and 1 for each later one", probes)
+		}
+	})
+
+	t.Run("starting agent", func(t *testing.T) {
+		t.Parallel()
+		var requests int
+		c := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			if requests <= 3 {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"ok"}`))
+		})
+		var out map[string]string
+		if err := c.DoJSON(context.Background(), http.MethodGet, "/item", nil, &out); err != nil || out["id"] != "ok" {
+			t.Fatalf("GET while starting = %v, %v; want the object", out, err)
+		}
+	})
+
+	t.Run("running agent without the route", func(t *testing.T) {
+		t.Parallel()
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == agentSettingsPath {
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		})
+		if err := c.DoJSON(context.Background(), http.MethodGet, "/item", nil, nil); !errors.Is(err, ErrRouteUnavailable) || IsNotFound(err) {
+			t.Fatalf("error = %v, want ErrRouteUnavailable", err)
+		}
+	})
+
+	t.Run("non-idempotent writes are not replayed", func(t *testing.T) {
+		t.Parallel()
+		var writes int
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			writes++
+			w.WriteHeader(http.StatusNotFound)
+		})
+		for i, method := range []string{http.MethodPost, http.MethodPatch} {
+			err := c.DoJSON(t.Context(), method, "/item", nil, nil)
+			if !errors.Is(err, ErrRouteUnavailable) || writes != i+1 {
+				t.Fatalf("%s error = %v, total writes = %d, want one per method", method, err, writes)
+			}
+		}
+	})
+
+	for _, tc := range []struct {
+		status int
+		body   string
+	}{
+		{401, "private response"}, {403, "private response"}, {404, `{"status":404}`},
+		{429, "private response"}, {500, "private response"}, {200, "<html>unavailable</html>"},
+		{200, ""}, {200, "not JSON"}, {200, "null"},
+	} {
+		t.Run(fmt.Sprintf("invalid probe %d", tc.status), func(t *testing.T) {
+			t.Parallel()
+			var writes atomic.Int32
+			c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut {
+					writes.Add(1)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.Header().Set("x-ms-request-id", "probe-request")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			err := c.DoJSON(t.Context(), http.MethodPut, "/item", nil, nil)
+			if err == nil || IsNotFound(err) || writes.Load() != 1 {
+				t.Fatalf("invalid probe: writes=%d, err=%v", writes.Load(), err)
+			}
+			if strings.Contains(err.Error(), "private response") || (tc.status >= 400 && !strings.Contains(err.Error(), "probe-request")) {
+				t.Fatal("expected safe diagnostic with request ID")
+			}
+		})
+	}
+
+	t.Run("one backoff schedule for gateway failures", func(t *testing.T) {
+		t.Parallel()
+		var probes atomic.Int32
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == agentSettingsPath {
+				probes.Add(1)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		})
+		for range 2 {
+			if err := c.DoJSON(t.Context(), http.MethodGet, "/item", nil, nil); !errors.Is(err, ErrAgentUnavailable) {
+				t.Fatalf("expected unavailable agent, got %v", err)
+			}
+		}
+		if probes.Load() != 4 {
+			t.Fatalf("got %d probes, want three then one", probes.Load())
+		}
+	})
+
+	t.Run("cancel while another request is probing", func(t *testing.T) {
+		t.Parallel()
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var calls atomic.Int32
+		c := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				close(started)
+			}
+			<-release
+			_, _ = io.WriteString(w, "{}")
+		})
+		first := make(chan error, 1)
+		go func() { first <- c.waitUntilAvailable(t.Context()) }()
+		<-started
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		second := make(chan error, 1)
+		go func() { second <- c.waitUntilAvailable(ctx) }()
+		cancel()
+		select {
+		case err := <-second:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("second caller got %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Error("canceled caller waited for the first probe")
+		}
+		close(release)
+		if err := <-first; err != nil || calls.Load() != 1 {
+			t.Fatalf("probe calls=%d, err=%v", calls.Load(), err)
+		}
+	})
+
+	t.Run("gateway failure then empty 404 does not confirm deletion", func(t *testing.T) {
+		t.Parallel()
+		var deletes atomic.Int32
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodDelete && deletes.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		})
+		if err := c.DoJSON(t.Context(), http.MethodDelete, "/item", nil, nil); !errors.Is(err, ErrAgentUnavailable) {
+			t.Fatalf("expected unavailable agent, got %v", err)
 		}
 	})
 }

@@ -113,7 +113,8 @@ engineering judgment:
    `*client.Client` methods and never import `net/http` outside tests.
 2. **HTML before HTTP 404.** Classify `text/html` or `<!DOCTYPE`/`<html`
    responses as `ErrRouteUnavailable` before checking for HTTP 404. Never drop
-   Terraform state on an HTML response.
+   Terraform state on an HTML response, or on the empty HTTP 404 that a stopped
+   or starting agent returns (`ErrAgentUnavailable`).
 3. **Pre-flight GET on Create, preserve unmodeled keys on Update.** `Create`
    checks `GET` before `PUT` and fails with an import hint if the object
    exists. `Update` reads raw `properties` first and keeps unmodeled server

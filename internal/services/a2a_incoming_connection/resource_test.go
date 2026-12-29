@@ -42,7 +42,7 @@ func newMockA2AIncomingServer(t *testing.T) (*httptest.Server, *sync.Mutex, map[
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, base+"/") {
-			w.WriteHeader(http.StatusNotFound)
+			http.Error(w, `{"title":"Not Found","status":404}`, http.StatusNotFound)
 			return
 		}
 		key := strings.TrimPrefix(r.URL.Path, base+"/")
@@ -69,7 +69,7 @@ func newMockA2AIncomingServer(t *testing.T) (*httptest.Server, *sync.Mutex, map[
 			_ = json.NewEncoder(w).Encode(req)
 		case http.MethodDelete:
 			if _, ok := store[key]; !ok {
-				w.WriteHeader(http.StatusNotFound)
+				http.Error(w, `{"title":"Not Found","status":404}`, http.StatusNotFound)
 				return
 			}
 			delete(store, key)
@@ -328,10 +328,14 @@ resource "sreagent_a2a_incoming_connection" "test" {
 	}
 }
 
-func TestA2AIncomingConnection_Empty404FeatureDisabledHint(t *testing.T) {
+func TestA2AIncomingConnection_Empty404ReportsRouteUnavailable(t *testing.T) {
 	t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/v2/extendedAgent/a2a") {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNotFound)
 	}))
@@ -360,24 +364,24 @@ data "sreagent_a2a_incoming_connection" "single" {
 }
 `, srv.URL)
 
-	hintPattern := regexp.MustCompile(`Agent-to-Agent\s+\(A2A\)\s+is\s+enabled\s+on\s+the\s+target\s+SRE\s+Agent\s+instance`)
+	routePattern := regexp.MustCompile(`route\s+unavailable`)
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: providertest.ProviderFactories(a2a_incoming_connection.NewResource, a2a_incoming_connection.NewDataSource),
 		Steps: []resource.TestStep{
 			{
 				Config:      createCfg,
-				ExpectError: hintPattern,
+				ExpectError: routePattern,
 			},
 			{
 				Config:      dsSingleCfg,
-				ExpectError: hintPattern,
+				ExpectError: routePattern,
 			},
 		},
 	})
 }
 
-func TestA2AIncomingConnection_Empty404OnReadRemovesState(t *testing.T) {
+func TestA2AIncomingConnection_Empty404OnReadKeepsState(t *testing.T) {
 	t.Parallel()
 
 	var empty404 atomic.Bool
@@ -386,6 +390,10 @@ func TestA2AIncomingConnection_Empty404OnReadRemovesState(t *testing.T) {
 	const base = "/api/v2/extendedAgent/a2aIncomingConnections"
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, base) {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
 		if empty404.Load() && r.Method == http.MethodGet {
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusNotFound)
@@ -436,15 +444,14 @@ resource "sreagent_a2a_incoming_connection" "test" {
 				Check:  resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "enabled", "true"),
 			},
 			{
-				PreConfig:          func() { empty404.Store(true) },
-				Config:             cfg,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: true,
+				PreConfig:   func() { empty404.Store(true) },
+				Config:      cfg,
+				ExpectError: regexp.MustCompile(`route\s+unavailable`),
 			},
 			{
 				PreConfig: func() { empty404.Store(false) },
 				Config:    cfg,
-				Destroy:   true,
+				PlanOnly:  true,
 			},
 		},
 	})

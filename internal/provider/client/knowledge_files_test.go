@@ -79,7 +79,7 @@ func TestKnowledgeFilesClient_ListGetCreateUpdateDelete(t *testing.T) {
 			case http.MethodDelete:
 				deleteCalls.Add(1)
 				if _, ok := items[name]; !ok {
-					w.WriteHeader(http.StatusNotFound)
+					http.Error(w, `{"title":"Not Found","status":404}`, http.StatusNotFound)
 					return
 				}
 				delete(items, name)
