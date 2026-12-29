@@ -2,7 +2,7 @@
 resource "sreagent_a2a_incoming_connection" "orchestrator" {
   tenant_id           = "11111111-1111-1111-1111-111111111111"
   object_id           = "22222222-2222-2222-2222-222222222222"
-  handler             = "SREAgent"
+  handler             = "meta_agent"
   caller_display_name = "Incident Orchestrator"
   enabled             = true
 

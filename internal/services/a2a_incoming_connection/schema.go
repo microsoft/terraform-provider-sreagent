@@ -14,7 +14,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/validators"
 )
 
-const defaultA2AHandler = "SREAgent"
+const defaultA2AHandler = "meta_agent"
 
 func a2aIncomingConnectionResourceSchema() rschema.Schema {
 	return rschema.Schema{
@@ -52,7 +52,7 @@ func a2aIncomingConnectionResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString(defaultA2AHandler),
-				MarkdownDescription: "Name of the agent that handles incoming A2A requests from this caller. Defaults to `SREAgent` (the default top-level agent). Custom handlers must allow top-level invocation when `enabled` is `true`.",
+				MarkdownDescription: "Name of the agent that handles incoming A2A requests from this caller. Defaults to `meta_agent`, the main agent. Use `GET /api/v2/a2a/handlers` to list available handlers. When `enabled` is `true`, the handler must allow top-level invocation.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 					stringvalidator.LengthAtMost(128),

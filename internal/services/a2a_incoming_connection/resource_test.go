@@ -65,6 +65,10 @@ func newMockA2AIncomingServer(t *testing.T) (*httptest.Server, *sync.Mutex, map[
 				http.Error(w, "invalid envelope", http.StatusBadRequest)
 				return
 			}
+			if req.Properties.Enabled && req.Properties.Handler != "meta_agent" && req.Properties.Handler != "triage-agent" {
+				http.Error(w, "The selected handler is unavailable.", http.StatusBadRequest)
+				return
+			}
 			store[key] = req
 			_ = json.NewEncoder(w).Encode(req)
 		case http.MethodDelete:
@@ -136,7 +140,7 @@ data "sreagent_a2a_incoming_connection" "single" {
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "name", expectedKey),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "tenant_id", tenantID),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "object_id", objectID),
-					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "handler", "SREAgent"),
+					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "handler", "meta_agent"),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "caller_display_name", "Orchestrator Agent"),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "enabled", "true"),
 					resource.TestCheckResourceAttr("sreagent_a2a_incoming_connection.test", "managed_identity_reference.type", "userAssigned"),

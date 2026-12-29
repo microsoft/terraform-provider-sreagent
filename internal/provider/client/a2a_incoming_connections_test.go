@@ -102,7 +102,7 @@ func TestA2AIncomingConnectionsClient_CRUDAndSafety(t *testing.T) {
 			TenantID: tenantID,
 			ObjectID: objectID,
 		},
-		Handler:           "SREAgent",
+		Handler:           "meta_agent",
 		CallerDisplayName: &displayName,
 		Enabled:           true,
 	})
