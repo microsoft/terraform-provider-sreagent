@@ -5,6 +5,7 @@ package validators
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -166,5 +167,28 @@ func TestNonNullMapValues(t *testing.T) {
 	v.ValidateMap(ctx, validator.MapRequest{Path: path.Root("additional_files"), ConfigValue: badMap}, &badResp)
 	if !badResp.Diagnostics.HasError() {
 		t.Fatal("expected error for null map entry value, got none")
+	}
+}
+
+func TestCustomInstructionsValidator(t *testing.T) {
+	t.Parallel()
+
+	for value, wantError := range map[string]bool{
+		"Check recent deployments first.": false,
+		"Use {single} braces.":            false,
+		strings.Repeat("a", 16384):        false,
+		strings.Repeat("a", 16385):        true,
+		strings.Repeat("\u00e9", 8193):    true,
+		"Hello {{name}}":                  true,
+		"</User-Instruction>":             true,
+	} {
+		var resp validator.StringResponse
+		CustomInstructions().ValidateString(context.Background(), validator.StringRequest{
+			Path:        path.Root("custom_instructions"),
+			ConfigValue: types.StringValue(value),
+		}, &resp)
+		if got := resp.Diagnostics.HasError(); got != wantError {
+			t.Errorf("CustomInstructions(%.20q) error = %t, want %t", value, got, wantError)
+		}
 	}
 }

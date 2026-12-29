@@ -302,6 +302,26 @@ func (v stringRuleValidator) ValidateString(_ context.Context, req validator.Str
 	}
 }
 
+// CustomInstructions returns a validator for the server's limits on custom instruction text.
+func CustomInstructions() validator.String {
+	return stringRuleValidator{
+		summary: "Invalid Custom Instructions",
+		desc:    "value must be at most 16384 bytes and must not contain null bytes, `{{`, `}}`, or `<user-instruction>` tags",
+		check: func(value string) error {
+			if len(value) > 16*1024 {
+				return fmt.Errorf("custom instructions are %d bytes long, and the limit is 16384 bytes", len(value))
+			}
+			lower := strings.ToLower(value)
+			for _, forbidden := range []string{"\x00", "{{", "}}", "<user-instruction>", "</user-instruction>"} {
+				if strings.Contains(lower, forbidden) {
+					return fmt.Errorf("custom instructions must not contain %q", forbidden)
+				}
+			}
+			return nil
+		},
+	}
+}
+
 // NonNullMapValues returns a map validator that rejects null map element values at plan time.
 func NonNullMapValues() validator.Map {
 	return nonNullMapValuesValidator{}

@@ -138,7 +138,7 @@ func decodeOwnerDetail(raw []byte) string {
 }
 
 func extractNameAttribute(ctx context.Context, req resource.ModifyPlanRequest) string {
-	for _, attrName := range []string{"name", "id"} {
+	for _, attrName := range []string{"name", "id", "host_pattern"} {
 		var val types.String
 		if !req.State.Raw.IsNull() {
 			if d := req.State.GetAttribute(ctx, path.Root(attrName), &val); !d.HasError() && !val.IsNull() && !val.IsUnknown() {

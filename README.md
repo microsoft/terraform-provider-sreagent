@@ -15,6 +15,8 @@ data-plane endpoint:
 - [`sreagent_a2a_outgoing_connection`](docs/resources/a2a_outgoing_connection.md) (Preview): Manages an outgoing Agent-to-Agent (A2A) peer Agent Card connection authenticated with managed identity. Requires `preview = true` in the provider block.
 - [`sreagent_agent_settings`](docs/resources/agent_settings.md): Manages the singleton `default` global agent settings (custom instructions, tool permissions, approval expiration, and tool/skill status overrides).
 - [`sreagent_azure_devops_auth`](docs/resources/azure_devops_auth.md): Manages Azure DevOps organization authentication (Managed Identity with optional federated identity credentials, or write-only PAT).
+- [`sreagent_azure_devops_settings`](docs/resources/azure_devops_settings.md): Turns groups of built-in Azure DevOps tools on or off for the whole agent.
+- [`sreagent_builtin_agent`](docs/resources/builtin_agent.md): Manages the settings of an agent that ships with the product: custom instructions, and whether it can run on its own or as a subagent.
 - [`sreagent_common_prompt`](docs/resources/common_prompt.md): Manages a named, reusable prompt snippet (`CommonPrompt`) referenced by subagents.
 - [`sreagent_github_auth`](docs/resources/github_auth.md): Manages GitHub host, organization, or repository authentication (bring-your-own GitHub App with Azure Key Vault signing key, or write-only PAT).
 - [`sreagent_hook`](docs/resources/hook.md): Manages a global agent lifecycle prompt or command hook.
@@ -30,6 +32,7 @@ data-plane endpoint:
 - [`sreagent_scheduled_task`](docs/resources/scheduled_task.md): Manages a cron-triggered scheduled task and its active or paused state.
 - [`sreagent_skill`](docs/resources/skill.md): Manages a custom agent skill and inline supplementary files.
 - [`sreagent_subagent`](docs/resources/subagent.md): Manages a custom subagent, its tools, hooks, and model overrides.
+- [`sreagent_trusted_ca_certificate`](docs/resources/trusted_ca_certificate.md): Manages the private CA certificates that the agent workspace trusts for matching hosts.
 
 See [docs/index.md](docs/index.md) for provider configuration, ARM endpoint
 discovery, and Microsoft Entra authentication options.
