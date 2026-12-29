@@ -123,6 +123,13 @@ var writeOnlyOmittedFromDataSources = map[string]bool{
 	"sreagent_knowledge_file.content":        true,
 	"sreagent_knowledge_file.content_base64": true,
 	"sreagent_knowledge_file.content_sha256": true,
+	"sreagent_mcp_server.endpoint":           true,
+	"sreagent_mcp_server.command":            true,
+	"sreagent_mcp_server.args":               true,
+	"sreagent_mcp_server.env":                true,
+	"sreagent_mcp_server.token_scope":        true,
+	"sreagent_mcp_server.dcr_client_name":    true,
+	"sreagent_mcp_server.oauth_client_id":    true,
 }
 
 func isWriteOnlyResourceAttribute(typeName, attrName string, attr rschema.Attribute) bool {

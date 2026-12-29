@@ -24,6 +24,7 @@ data-plane endpoint:
 - [`sreagent_knowledge_file`](docs/resources/knowledge_file.md): Uploads a knowledge file (`KnowledgeFile` connector) that the agent indexes for semantic search, from UTF-8 text or base64-encoded binary content.
 - [`sreagent_kusto_tool`](docs/resources/kusto_tool.md): Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`), its connector or cluster URI, database, KQL query, and parameters.
 - [`sreagent_link_tool`](docs/resources/link_tool.md): Manages a custom URL template link tool (`LinkTool`) and its parameters.
+- [`sreagent_mcp_server`](docs/resources/mcp_server.md): Manages connections to Model Context Protocol (MCP) servers.
 - [`sreagent_plugin_installation`](docs/resources/plugin_installation.md): Installs and manages a plugin from a connected `sreagent_plugin_marketplace`, materializing imported skills, pinning `source_commit`, and controlling `auto_update`.
 - [`sreagent_plugin_marketplace`](docs/resources/plugin_marketplace.md): Manages a connected Git plugin marketplace (`github` or `git-url`), description, owner metadata, and optional write-only PAT credentials.
 - [`sreagent_python_tool`](docs/resources/python_tool.md): Manages a custom Python function tool (`PythonFunctionTool`), dependencies, timeout, and optional managed identity scopes.
@@ -33,6 +34,9 @@ data-plane endpoint:
 - [`sreagent_skill`](docs/resources/skill.md): Manages a custom agent skill and inline supplementary files.
 - [`sreagent_subagent`](docs/resources/subagent.md): Manages a custom subagent, its tools, hooks, and model overrides.
 - [`sreagent_trusted_ca_certificate`](docs/resources/trusted_ca_certificate.md): Manages the private CA certificates that the agent workspace trusts for matching hosts.
+
+The provider manages only MCP server and knowledge file connectors. See
+[Connectors](docs/index.md#connectors) for the other kinds.
 
 See [docs/index.md](docs/index.md) for provider configuration, ARM endpoint
 discovery, and Microsoft Entra authentication options.
