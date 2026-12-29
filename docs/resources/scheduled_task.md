@@ -55,7 +55,7 @@ resource "sreagent_scheduled_task" "paused_audit" {
 - `max_executions` (Number) Optional maximum number of times the scheduled task may execute (must be at least `1`). Updating between positive integers occurs in-place; removing `max_executions` once set forces replacement because the data plane preserves the prior value on `PUT`.
 - `model_tier` (String) Optional model tier override for scheduled task runs (for example `standard`).
 - `notification_channel` (String) Optional notification channel name used for task notifications.
-- `start_time` (String) Optional RFC 3339 UTC timestamp (for example `2026-07-01T00:00:00Z`) when the schedule becomes eligible to run. When omitted, adopts the server-assigned creation timestamp.
+- `start_time` (String) RFC 3339 UTC timestamp when the schedule becomes eligible to run. If you change `cron_expression` after this time, the service moves the start to the current time. Terraform keeps an explicitly configured start time in state. If you omit `start_time`, Terraform uses the server value.
 - `thread_id` (String) Optional conversation thread identifier reused across scheduled runs.
 
 ### Read-Only

@@ -6,15 +6,19 @@ package scheduled_task
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
 	"github.com/microsoft/terraform-provider-sreagent/internal/validators"
 )
+
+const cronStartKey = "cron_adjusted_start"
 
 var (
 	_ resource.Resource                   = (*ScheduledTaskResource)(nil)
@@ -72,6 +76,21 @@ func (r *ScheduledTaskResource) ValidateConfig(ctx context.Context, req resource
 
 func (r *ScheduledTaskResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	providerdata.CheckExternalOwnershipModifyPlan(ctx, req, resp, "Scheduled Task", "sreagent_scheduled_task")
+	if resp.Diagnostics.HasError() || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var configStart, stateCron, planCron types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("start_time"), &configStart)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("cron_expression"), &stateCron)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("cron_expression"), &planCron)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The server moves a past start time to the current time when the cron expression changes.
+	if configStart.IsNull() && !planCron.Equal(stateCron) {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("start_time"), types.StringUnknown())...)
+	}
 }
 
 func (r *ScheduledTaskResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -139,6 +158,18 @@ func (r *ScheduledTaskResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	refreshed := fromAPIEnvelope(env, state)
+	if req.Private != nil {
+		adjusted, diags := req.Private.GetKey(ctx, cronStartKey)
+		resp.Diagnostics.Append(diags...)
+		if len(adjusted) != 0 {
+			// Only suppress the exact timestamp returned by our cron update, never a later edit.
+			if string(adjusted) == strconv.Quote(refreshed.StartTime.ValueString()) {
+				refreshed.StartTime = state.StartTime
+			} else {
+				resp.Diagnostics.Append(resp.Private.SetKey(ctx, cronStartKey, nil)...)
+			}
+		}
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
 }
 
@@ -153,6 +184,19 @@ func (r *ScheduledTaskResource) Update(ctx context.Context, req resource.UpdateR
 
 	name := plan.Name.ValueString()
 	props := toAPIProperties(plan, !plan.Enabled.Equal(state.Enabled))
+	var adjusted []byte
+	if req.Private != nil && plan.StartTime.Equal(state.StartTime) {
+		raw, diags := req.Private.GetKey(ctx, cronStartKey)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if len(raw) != 0 {
+			// Do not undo a server adjustment when updating other fields.
+			props.StartTime = nil
+			adjusted = raw
+		}
+	}
 
 	tflog.Debug(ctx, "Updating SRE Agent scheduled task", map[string]any{"name": name})
 
@@ -166,7 +210,31 @@ func (r *ScheduledTaskResource) Update(ctx context.Context, req resource.UpdateR
 	}
 
 	newState := fromAPIEnvelope(updated, plan)
+	if !plan.CronExpression.Equal(state.CronExpression) && cronMovedStart(plan.StartTime, newState.StartTime) {
+		adjusted = []byte(strconv.Quote(newState.StartTime.ValueString()))
+	}
+	if string(adjusted) == strconv.Quote(newState.StartTime.ValueString()) {
+		newState.StartTime = plan.StartTime
+	} else {
+		adjusted = nil
+	}
+	if resp.Private != nil {
+		resp.Diagnostics.Append(resp.Private.SetKey(ctx, cronStartKey, adjusted)...)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
+}
+
+func cronMovedStart(planned, returned types.String) bool {
+	if planned.IsNull() || planned.IsUnknown() || planned.Equal(returned) {
+		return false
+	}
+	requested, err := time.Parse(time.RFC3339Nano, planned.ValueString())
+	if err != nil || !requested.Before(time.Now()) {
+		return false
+	}
+	actual, err := time.Parse(time.RFC3339Nano, returned.ValueString())
+	// Allow a small difference between the service clock and the Terraform host.
+	return err == nil && actual.After(requested) && time.Since(actual).Abs() <= 5*time.Minute
 }
 
 func (r *ScheduledTaskResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

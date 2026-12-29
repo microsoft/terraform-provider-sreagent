@@ -81,6 +81,52 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 	})
 }
 
+func TestAcc_ScheduledTaskResource_CronChange(t *testing.T) {
+	name := fmt.Sprintf("tfacc-cron-%d", time.Now().UnixNano())
+	config := func(cron string) string {
+		return fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_scheduled_task" "test" {
+  name            = %q
+  cron_expression = %q
+  agent_prompt    = "Check system health."
+  enabled         = false
+}
+`, name, cron)
+	}
+	const addr = "sreagent_scheduled_task.test"
+	contract.RunLifecycleContract(t, contract.LifecycleConfig{
+		IsAcceptance:             true,
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProviderFactories(),
+		ResourceAddress:          addr,
+		CreateConfig:             config("0 6 * * *"),
+		CreateChecks:             []resource.TestCheckFunc{resource.TestCheckResourceAttrSet(addr, "start_time")},
+		UpdateConfig:             config("0 7 * * *"),
+		UpdateChecks: []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr(addr, "cron_expression", "0 7 * * *"),
+			resource.TestCheckResourceAttr(addr, "status", "Paused"),
+			resource.TestCheckResourceAttrSet(addr, "start_time"),
+		},
+		ImportStateID:                        name,
+		ImportStateVerifyIdentifierAttribute: "name",
+		CheckDestroy: func(_ *terraform.State) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			api, err := newAccClient(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = api.GetScheduledTask(ctx, name)
+			if client.IsNotFound(err) {
+				return nil
+			}
+			return fmt.Errorf("expected scheduled task %q to be absent after destroy, got %v", name, err)
+		},
+	})
+}
+
 func TestAcc_ScheduledTaskResource_Lifecycle(t *testing.T) {
 	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
 	nameV1 := "tfacc-task-" + suffix

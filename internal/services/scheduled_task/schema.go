@@ -179,7 +179,7 @@ func scheduledTaskResourceSchema() rschema.Schema {
 			"start_time": rschema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Optional RFC 3339 UTC timestamp (for example `2026-07-01T00:00:00Z`) when the schedule becomes eligible to run. When omitted, adopts the server-assigned creation timestamp.",
+				MarkdownDescription: "RFC 3339 UTC timestamp when the schedule becomes eligible to run. If you change `cron_expression` after this time, the service moves the start to the current time. Terraform keeps an explicitly configured start time in state. If you omit `start_time`, Terraform uses the server value.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},

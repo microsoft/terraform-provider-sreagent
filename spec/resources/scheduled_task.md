@@ -70,7 +70,7 @@ attributes are updated.
 | `status` | `string` | Computed | None | None | Live server status (`Active`, `Paused`, `Completed`, `Failed`, `Expired`). |
 | `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `readonly`, `review`, `autonomous` | Static constant default. |
 | `agent` | `string` | Optional | `RequiresReplace()` | Non-blank | Target subagent name. |
-| `start_time` | `string` | Optional, Computed | `UseStateForUnknown()` | RFC 3339 UTC (`Z`) | Adopts server creation timestamp when omitted. |
+| `start_time` | `string` | Optional, Computed | `UseStateForUnknown()` unless cron changes and the value is omitted | RFC 3339 UTC (`Z`) | Uses the server timestamp when omitted. |
 | `end_time` | `string` | Optional | `RequiresReplaceIf` (non-null to null) | RFC 3339 UTC (`Z`); `> start_time` | Updates in-place between timestamps; removing forces replacement. |
 | `max_executions` | `int64` | Optional | `RequiresReplaceIf` (non-null to null) | `>= 1` | Updates in-place between positive integers; removing forces replacement. |
 | `thread_id` | `string` | Optional | None | Non-blank | Optional conversation thread ID. |
@@ -88,7 +88,9 @@ attributes are updated.
 - Inherits all shared behaviors in [README.md](README.md).
 - Uses static defaults for `enabled` (`true`) and `agent_mode`
   (`"autonomous"`), and `UseStateForUnknown()` for server-computed `start_time`
-  and `created_by`.
+  and `created_by`. When cron changes, `ModifyPlan` marks an omitted `start_time` unknown.
+- For a configured past `start_time`, Terraform records the server's adjusted timestamp in private state after a cron change.
+  Refresh keeps the configured value only while the server still returns that timestamp.
 - Maps `enabled = (status != "Paused")` and sends `status` on `Update` only
   when `enabled` changed.
 - Sends `""` for unset `description`, `model_tier`, and `notification_channel`
@@ -99,6 +101,8 @@ attributes are updated.
 ## Observed Server Behavior (Verified 2026-12-14)
 
 - Cron schedules and timestamps run in UTC with no separate timezone field.
+- On 2026-12-29, changing `cronExpression` on a paused task moved a past
+  `startTime` to the current time. This happened with and without `startTime` in the request.
 - Without `agentMode`, the server defaults scheduled tasks to `"autonomous"`
   even if the parent agent runs in review mode.
 - On `PUT`, the server ignores changes to `agent`, preserves `endTime`,
