@@ -96,6 +96,12 @@ func (v repositoryURLValidator) ValidateString(_ context.Context, req validator.
 		return
 	}
 
+	if port := parsed.Port(); port != "" && port != "443" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Unsupported Repository Port",
+			"The service drops the port from clone URLs. Use the default HTTPS port (443).")
+		return
+	}
+
 	if parsed.RawQuery != "" || parsed.Fragment != "" {
 		resp.Diagnostics.AddAttributeError(
 			req.Path,
@@ -139,7 +145,7 @@ func isAllowedAzureDevOpsOrgUserinfo(parsed *url.URL) bool {
 	if parsed == nil || parsed.User == nil {
 		return false
 	}
-	if !strings.EqualFold(parsed.Host, "dev.azure.com") {
+	if !strings.EqualFold(parsed.Hostname(), "dev.azure.com") {
 		return false
 	}
 	if _, hasPassword := parsed.User.Password(); hasPassword {
@@ -245,7 +251,7 @@ func repositoryResourceSchema() rschema.Schema {
 			},
 			"url": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Canonical HTTPS clone URL of the Git repository (for example `https://github.com/contoso/service-app`, `https://dev.azure.com/contoso/project/_git/service-app`, `https://contoso@dev.azure.com/contoso/project/_git/service-app`, or `https://gitlab.com/contoso/service-app`). Must use `https://` without embedded passwords (`user:pass@`), query strings, fragments, trailing `/`, or trailing `.git`.",
+				MarkdownDescription: "HTTPS clone URL of the Git repository, for example `https://github.com/contoso/service-app` or `https://contoso@dev.azure.com/contoso/project/_git/service-app`. Use the default HTTPS port (443). Omit passwords, query strings, fragments, trailing `/`, and trailing `.git`. Terraform preserves the configured hostname casing and optional Azure DevOps organization prefix.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 					repositoryURLValidator{},

@@ -94,7 +94,7 @@ provider "sreagent" {}
 
 resource "sreagent_repository" "test" {
   name                  = %q
-  url                   = "https://github.com/octocat/Hello-World"
+  url                   = "https://GitHub.com:443/octocat/Hello-World"
   description           = "Terraform acceptance test repository."
   branch                = "master"
   sparse_checkout_paths = ["README"]
@@ -135,7 +135,7 @@ resource "sreagent_repository" "test" {
 		CreateConfig:             createCfg,
 		CreateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_repository.test", "name", nameV1),
-			resource.TestCheckResourceAttr("sreagent_repository.test", "url", "https://github.com/octocat/Hello-World"),
+			resource.TestCheckResourceAttr("sreagent_repository.test", "url", "https://GitHub.com:443/octocat/Hello-World"),
 			resource.TestCheckResourceAttr("sreagent_repository.test", "description", "Terraform acceptance test repository."),
 			resource.TestCheckResourceAttr("sreagent_repository.test", "type", "GitHub"),
 			resource.TestCheckResourceAttr("sreagent_repository.test", "branch", "master"),
