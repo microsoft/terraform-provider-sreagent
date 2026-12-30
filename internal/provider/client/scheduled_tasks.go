@@ -18,7 +18,7 @@ type ScheduledTaskProperties struct {
 	EndTime             *string `json:"endTime,omitempty"`
 	AgentPrompt         string  `json:"agentPrompt"`
 	Agent               *string `json:"agent,omitempty"`
-	ThreadID            *string `json:"threadId,omitempty"`
+	ThreadID            *string `json:"threadId"` // PUT preserves an omitted threadId and clears it on null.
 	CreatedBy           string  `json:"createdBy,omitempty"`
 	Status              string  `json:"status,omitempty"`
 	MaxExecutions       *int64  `json:"maxExecutions,omitempty"`

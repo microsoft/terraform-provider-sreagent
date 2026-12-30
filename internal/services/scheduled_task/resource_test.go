@@ -193,6 +193,10 @@ func (m *mockScheduledTaskServer) handle(w http.ResponseWriter, r *http.Request)
 
 	case http.MethodPut:
 		var env client.ScheduledTaskEnvelope
+		// The service keeps an omitted threadId. Only an explicit null clears it.
+		if prior, ok := m.get(name); ok && prior.Properties.ThreadID != nil {
+			env.Properties.ThreadID = stringPtr(*prior.Properties.ThreadID)
+		}
 		if err := json.NewDecoder(r.Body).Decode(&env); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -303,7 +307,7 @@ resource "sreagent_scheduled_task" "digest" {
   enabled              = false
   end_time             = "2099-06-01T00:00:00Z"
   max_executions       = 5
-  thread_id            = "thread-initial"
+  thread_id            = "11111111-2222-3333-4444-555555555555"
   notification_channel = "ops-digest"
   model_tier           = "standard"
 }
@@ -350,7 +354,7 @@ resource "sreagent_scheduled_task" "digest" {
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "start_time", "2026-12-12T00:00:00Z"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "end_time", "2099-06-01T00:00:00Z"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "max_executions", "5"),
-			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "thread_id", "thread-initial"),
+			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "thread_id", "11111111-2222-3333-4444-555555555555"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "notification_channel", "ops-digest"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "model_tier", "standard"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "created_by", "api"),

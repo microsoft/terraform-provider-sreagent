@@ -56,7 +56,7 @@ resource "sreagent_scheduled_task" "paused_audit" {
 - `model_tier` (String) Optional model tier override for scheduled task runs (for example `standard`).
 - `notification_channel` (String) Optional notification channel name used for task notifications.
 - `start_time` (String) RFC 3339 UTC timestamp when the schedule becomes eligible to run. If you change `cron_expression` after this time, the service moves the start to the current time. Terraform keeps an explicitly configured start time in state. If you omit `start_time`, Terraform uses the server value.
-- `thread_id` (String) Optional conversation thread identifier reused across scheduled runs.
+- `thread_id` (String) Conversation thread ID to reuse across scheduled runs. Remove `thread_id` to start a new thread for each run.
 
 ### Read-Only
 

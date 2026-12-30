@@ -225,7 +225,7 @@ func scheduledTaskResourceSchema() rschema.Schema {
 			},
 			"thread_id": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional conversation thread identifier reused across scheduled runs.",
+				MarkdownDescription: "Conversation thread ID to reuse across scheduled runs. Remove `thread_id` to start a new thread for each run.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 				},

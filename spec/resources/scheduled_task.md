@@ -94,13 +94,15 @@ attributes are updated.
 - Maps `enabled = (status != "Paused")` and sends `status` on `Update` only
   when `enabled` changed.
 - Sends `""` for unset `description`, `model_tier`, and `notification_channel`
-  so `PUT` clears them in-place, while omitting unset `thread_id` (`null`).
+  so `PUT` clears them in place. Sends JSON `null` for an unset `thread_id`.
 - `ValidateConfig` requires `end_time` strictly after `start_time` when both
   are set.
 
 ## Observed Server Behavior (Verified 2026-12-14)
 
 - Cron schedules and timestamps run in UTC with no separate timezone field.
+- On 2026-12-29, a `PUT` without `threadId` kept the previous thread ID.
+  Sending `"threadId": null` cleared it.
 - On 2026-12-29, changing `cronExpression` on a paused task moved a past
   `startTime` to the current time. This happened with and without `startTime` in the request.
 - Without `agentMode`, the server defaults scheduled tasks to `"autonomous"`
