@@ -85,8 +85,8 @@ Bring-your-own GitHub App authentication:
 | `pat_wo` | `string` | Optional, WriteOnly | None | Non-blank, `AlsoRequires(pat_wo_version)` | Never stored in state or plan. Required on `Create`/`Update` when `auth_type = "Pat"`. |
 | `pat_wo_version` | `int64` | Optional | None | `>= 1` | Persisted rotation trigger. Required when `auth_type = "Pat"`. |
 | `client_id` | `string` | Optional | None | Non-blank | Required when `auth_type = "GitHubApp"`. |
-| `private_key_secret_uri` | `string` | Optional | None | Non-blank | Key Vault key URI (`.../keys/<name>`). Required when `auth_type = "GitHubApp"`. |
-| `key_vault_managed_identity_id` | `string` | Optional | None | Non-blank | Optional UAMI ARM resource ID for Key Vault access when `auth_type = "GitHubApp"`. |
+| `private_key_secret_uri` | `string` | Optional | None | HTTPS Key Vault URI; `/secrets/` warns | Key Vault key URI (`.../keys/<name>`). Required when `auth_type = "GitHubApp"`. |
+| `key_vault_managed_identity_id` | `string` | Optional | None | User-assigned identity resource ID | Optional UAMI ARM resource ID for Key Vault access when `auth_type = "GitHubApp"`. |
 | `scope` | `object({ github_domain = string, organization_or_user = optional(string), repository_name = optional(string) })` | Optional, Computed | Derived from `name` when omitted | All fields must be lowercase and match `name`. Use `github.com` or `<tenant>.ghe.com` for the domain. | Sending `scope` enforces exact single-tier storage on the server. |
 | `expires_on` | `string` | Computed | Preserves state when `auth_type` and `pat_wo_version` are unchanged | None | Read-only UTC expiration timestamp, or null when non-expiring. |
 

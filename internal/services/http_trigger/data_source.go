@@ -55,7 +55,7 @@ func httpTriggerDataSourceAttributes() map[string]dschema.Attribute {
 		},
 		"agent_mode": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Execution mode used for triggered runs (`readonly`, `review`, or `autonomous`).",
+			MarkdownDescription: "Execution mode used for triggered runs (`review` or `autonomous`).",
 		},
 		"model_tier": dschema.StringAttribute{
 			Computed:            true,

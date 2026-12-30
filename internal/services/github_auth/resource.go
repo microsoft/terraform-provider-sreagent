@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
+	"github.com/microsoft/terraform-provider-sreagent/internal/validators"
 )
 
 var (
@@ -77,6 +78,14 @@ func (r *GitHubAuthResource) ValidateConfig(ctx context.Context, req resource.Va
 				)
 			}
 		}
+	}
+
+	if validators.IsKeyVaultSecretURI(config.PrivateKeySecretURI.ValueString()) {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("private_key_secret_uri"),
+			"Key Vault Secret Used for a GitHub App Key",
+			"The agent rejects a `/secrets/` URI for a new or changed credential. It accepts one only when the existing credential already uses the same URI. Import the private key as a Key Vault key and use its `/keys/` URI.",
+		)
 	}
 
 	if config.AuthType.IsNull() || config.AuthType.IsUnknown() {

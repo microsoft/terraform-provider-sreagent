@@ -16,7 +16,7 @@ import (
 func a2aOutgoingConnectionResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "> **Preview:** This resource manages a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.\n\nManages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (`GET`/`PUT`/`DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}`). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity.",
+		MarkdownDescription: "> **Preview:** This resource manages a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.\n\nManages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (`GET`/`PUT`/`DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}`). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity. Each Agent Card URL can have only one connection on an agent.\n\nA successful apply does not show that the peer accepts the caller. The peer agent must also approve it, for example with `sreagent_a2a_incoming_connection`.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,

@@ -61,7 +61,7 @@ resource "sreagent_github_auth" "org_pat" {
 - `key_vault_managed_identity_id` (String) Optional full Azure Resource Manager ID of a user-assigned managed identity (`/subscriptions/.../providers/Microsoft.ManagedIdentity/userAssignedIdentities/<name>`) used to access Azure Key Vault when `auth_type` is `GitHubApp`. Omit to use the agent default identity.
 - `pat_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only GitHub Personal Access Token used when `auth_type` is `Pat`. Requires Terraform 1.11+ and is never stored in Terraform plan or state. Must be paired with `pat_wo_version`. Not supported on `<tenant>.ghe.com` hosts.
 - `pat_wo_version` (Number) Monotonically increasing integer version (`>= 1`) paired with `pat_wo` to trigger Personal Access Token rotation on update. Required when `auth_type` is `Pat`.
-- `private_key_secret_uri` (String) Azure Key Vault key URI (`https://<vault>.vault.azure.net/keys/<key-name>`) used to sign GitHub App JWTs. Required when `auth_type` is `GitHubApp` and must be omitted when `auth_type` is `Pat`.
+- `private_key_secret_uri` (String) Azure Key Vault key URI (`https://<vault>.vault.azure.net/keys/<key-name>`) used to sign GitHub App JWTs. Required when `auth_type` is `GitHubApp` and must be omitted when `auth_type` is `Pat`. The agent accepts a `/secrets/` URI only when an existing credential already uses it.
 - `scope` (Attributes) Optional explicit authentication scope matching `name`. When omitted, the scope is derived automatically from `name`. (see [below for nested schema](#nestedatt--scope))
 
 ### Read-Only

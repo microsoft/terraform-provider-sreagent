@@ -120,11 +120,11 @@ func (r *HookResource) ValidateConfig(ctx context.Context, req resource.Validate
 
 	if eventTypeKnown {
 		eventType := config.EventType.ValueString()
-		if eventType == "PostToolUse" && config.Matcher.IsNull() {
+		if (eventType == "PreToolUse" || eventType == "PostToolUse") && config.Matcher.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("matcher"),
-				"Missing Matcher for PostToolUse Hook",
-				`Attribute "matcher" is required when "event_type" is "PostToolUse". Set it to a tool-name regular expression (for example "Bash.*") or "*" to match all tools.`,
+				fmt.Sprintf("Missing Matcher for %s Hook", eventType),
+				fmt.Sprintf(`Attribute "matcher" is required when "event_type" is %q, because the hook never runs without it. Set it to a tool-name regular expression (for example "RunInTerminal") or "*" to match all tools.`, eventType),
 			)
 		}
 		if eventType != "Stop" && !config.MaxRejections.IsNull() && !config.MaxRejections.IsUnknown() {
@@ -296,7 +296,7 @@ func (r *HookResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 }
 
 func (r *HookResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "hook"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "hook"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

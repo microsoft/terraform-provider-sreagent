@@ -124,6 +124,8 @@ func TestA2AValidators(t *testing.T) {
 		"https://127.0.0.1/card.json",
 		"https://localhost/card.json",
 		"https://peer.azuresre.ai/../card.json",
+		"https://Peer.azuresre.ai/card.json",
+		"https://peer.azuresre.ai",
 	} {
 		if err := ValidateA2AAgentCardURL(bad); err == nil {
 			t.Errorf("ValidateA2AAgentCardURL(%q) expected error", bad)
@@ -170,6 +172,44 @@ func TestNonNullMapValues(t *testing.T) {
 	}
 }
 
+func TestValidateStrictName(t *testing.T) {
+	t.Parallel()
+
+	for _, valid := range []string{"a", "_internal", "Triage-Agent_2", strings.Repeat("n", 128)} {
+		if err := ValidateStrictName(valid, "hook"); err != nil {
+			t.Errorf("ValidateStrictName(%q) unexpected error: %v", valid, err)
+		}
+	}
+	for _, invalid := range []string{"", "has.dot", "has space", "../escape", strings.Repeat("n", 129)} {
+		if err := ValidateStrictName(invalid, "hook"); err == nil {
+			t.Errorf("ValidateStrictName(%q) expected error, got nil", invalid)
+		}
+	}
+}
+
+func TestAgentModeValidator(t *testing.T) {
+	t.Parallel()
+
+	for value, want := range map[string]struct{ errors, warnings int }{
+		"review":     {0, 0},
+		"autonomous": {0, 0},
+		"readonly":   {0, 1},
+		"Review":     {1, 0},
+	} {
+		var resp validator.StringResponse
+		AgentMode().ValidateString(context.Background(), validator.StringRequest{
+			Path:        path.Root("agent_mode"),
+			ConfigValue: types.StringValue(value),
+		}, &resp)
+		if got := resp.Diagnostics.ErrorsCount(); got != want.errors {
+			t.Errorf("AgentMode(%q) errors = %d, want %d", value, got, want.errors)
+		}
+		if got := resp.Diagnostics.WarningsCount(); got != want.warnings {
+			t.Errorf("AgentMode(%q) warnings = %d, want %d", value, got, want.warnings)
+		}
+	}
+}
+
 func TestCustomInstructionsValidator(t *testing.T) {
 	t.Parallel()
 
@@ -190,5 +230,62 @@ func TestCustomInstructionsValidator(t *testing.T) {
 		if got := resp.Diagnostics.HasError(); got != wantError {
 			t.Errorf("CustomInstructions(%.20q) error = %t, want %t", value, got, wantError)
 		}
+	}
+}
+
+func TestAzureStringValidators(t *testing.T) {
+	t.Parallel()
+
+	const identity = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id1"
+	cases := map[string]struct {
+		validator validator.String
+		valid     []string
+		invalid   []string
+	}{
+		"GUID": {
+			GUID(),
+			[]string{"11111111-2222-3333-4444-555555555555", "ABCDEF01-2222-3333-4444-555555555555"},
+			[]string{"", "thread-1", "11111111222233334444555555555555"},
+		},
+		"UserAssignedIdentityID": {
+			UserAssignedIdentityID(),
+			[]string{identity, strings.ToLower(identity)},
+			[]string{"id1", "11111111-2222-3333-4444-555555555555", identity + "/extra", strings.Replace(identity, "ManagedIdentity", "Web", 1)},
+		},
+		"KeyVaultKeyURI": {
+			KeyVaultKeyURI(),
+			[]string{
+				"https://kv.vault.azure.net/keys/app", "https://kv.vault.azure.net/keys/app/0123456789abcdef",
+				"https://kv.vault.usgovcloudapi.net/keys/app", "https://kv.vault.azure.net/secrets/app",
+			},
+			[]string{
+				"http://kv.vault.azure.net/keys/app", "https://kv.vault.azure.net/certificates/app", "https://kv.vault.azure.net/keys/",
+				"https://kv.vault.azure.net/keys/app/", "https://kv.vault.azure.net:8443/keys/app", "https://u:p@kv.vault.azure.net/keys/app",
+				"https://kv.vault.azure.net/keys/app?x=1", "https://kv.vault.azure.net/keys/app#x", "kv/keys/app",
+			},
+		},
+	}
+	for name, tc := range cases {
+		check := func(value string) bool {
+			var resp validator.StringResponse
+			tc.validator.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("value"),
+				ConfigValue: types.StringValue(value),
+			}, &resp)
+			return !resp.Diagnostics.HasError()
+		}
+		for _, value := range tc.valid {
+			if !check(value) {
+				t.Errorf("%s rejected %q", name, value)
+			}
+		}
+		for _, value := range tc.invalid {
+			if check(value) {
+				t.Errorf("%s accepted %q", name, value)
+			}
+		}
+	}
+	if !IsKeyVaultSecretURI("https://kv.vault.azure.net/Secrets/app") || IsKeyVaultSecretURI("https://kv.vault.azure.net/keys/app") {
+		t.Error("IsKeyVaultSecretURI must match only the secrets collection")
 	}
 }

@@ -35,7 +35,7 @@ in [README.md](README.md).
     "maxExecutions": 100,
     "threadId": null,
     "notificationChannel": "ops-digest",
-    "modelTier": "standard"
+    "modelTier": "GeneralPurpose"
   }
 }
 ```
@@ -68,14 +68,14 @@ attributes are updated.
 | `description` | `string` | Optional | None | Non-blank | Human-readable summary. |
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | `true` = not paused; `false` = `Paused`. |
 | `status` | `string` | Computed | None | None | Live server status (`Active`, `Paused`, `Completed`, `Failed`, `Expired`). |
-| `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `readonly`, `review`, `autonomous` | Static constant default. |
+| `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `review`, `autonomous`; `readonly` warns | Static constant default. |
 | `agent` | `string` | Optional | `RequiresReplace()` | Non-blank | Target subagent name. |
 | `start_time` | `string` | Optional, Computed | `UseStateForUnknown()` unless cron changes and the value is omitted | RFC 3339 UTC (`Z`) | Uses the server timestamp when omitted. |
 | `end_time` | `string` | Optional | `RequiresReplaceIf` (non-null to null) | RFC 3339 UTC (`Z`); `> start_time` | Updates in-place between timestamps; removing forces replacement. |
 | `max_executions` | `int64` | Optional | `RequiresReplaceIf` (non-null to null) | `>= 1` | Updates in-place between positive integers; removing forces replacement. |
-| `thread_id` | `string` | Optional | None | Non-blank | Optional conversation thread ID. |
+| `thread_id` | `string` | Optional | None | GUID | Optional conversation thread ID. |
 | `notification_channel` | `string` | Optional | None | Non-blank | Optional notification channel name. |
-| `model_tier` | `string` | Optional | None | Non-blank | Optional model tier override. |
+| `model_tier` | `string` | Optional | None | Case-insensitive `ReasoningHeavy`, `ReasoningFast`, `GeneralPurpose`, `SmallFast` | Optional model tier override. |
 | `created_by` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded creator identity. |
 
 ## Data Source Schema
@@ -110,5 +110,10 @@ attributes are updated.
 - On `PUT`, the server ignores changes to `agent`, preserves `endTime`,
   `maxExecutions`, `modelTier`, and `notificationChannel` when sent as `null`,
   and clears `modelTier` and `notificationChannel` when sent as `""`.
+- `PUT` with `agentMode: "autonomous"` requires
+  `Microsoft.App/agents/threads/approve/action`, whatever mode the agent runs
+  in, and returns HTTP `403` without it. `SRE Agent Administrator` grants it.
+- The server accepts and stores the retired `readonly` mode and runs it as
+  `review`. The provider accepts it with a deprecation warning.
 - Runtime execution context (`executionContext`) and run history are excluded
   from managed state so background runs do not cause plan drift.

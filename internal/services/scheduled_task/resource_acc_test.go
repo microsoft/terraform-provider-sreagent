@@ -147,7 +147,7 @@ resource "sreagent_scheduled_task" "test" {
   max_executions       = 5
   thread_id            = "11111111-2222-3333-4444-555555555555"
   notification_channel = "ops-digest"
-  model_tier           = "standard"
+  model_tier           = "GeneralPurpose"
 }
 `, nameV1)
 
@@ -180,7 +180,7 @@ resource "sreagent_scheduled_task" "test" {
   agent_prompt    = "Replaced Terraform acceptance test scheduled task prompt."
   description     = "Replaced Terraform acceptance test scheduled task."
   enabled         = false
-  agent_mode      = "readonly"
+  agent_mode      = "review"
 }
 `, nameV2)
 
@@ -201,7 +201,7 @@ resource "sreagent_scheduled_task" "test" {
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "max_executions", "5"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "thread_id", "11111111-2222-3333-4444-555555555555"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "notification_channel", "ops-digest"),
-			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "model_tier", "standard"),
+			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "model_tier", "GeneralPurpose"),
 			resource.TestCheckResourceAttrSet("sreagent_scheduled_task.test", "created_by"),
 		},
 		UpdateConfig: updateCfg,
@@ -230,7 +230,7 @@ resource "sreagent_scheduled_task" "test" {
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "name", nameV2),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "enabled", "false"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "status", "Paused"),
-			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "agent_mode", "readonly"),
+			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "agent_mode", "review"),
 			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "end_time"),
 			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "max_executions"),
 		},

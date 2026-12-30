@@ -63,7 +63,7 @@ func scheduledTaskDataSourceAttributes() map[string]dschema.Attribute {
 		},
 		"agent_mode": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Execution mode used for scheduled runs (`readonly`, `review`, or `autonomous`).",
+			MarkdownDescription: "Execution mode used for scheduled runs (`review` or `autonomous`).",
 		},
 		"agent": dschema.StringAttribute{
 			Computed:            true,

@@ -273,16 +273,16 @@ func githubAuthResourceSchema() rschema.Schema {
 			},
 			"private_key_secret_uri": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Azure Key Vault key URI (`https://<vault>.vault.azure.net/keys/<key-name>`) used to sign GitHub App JWTs. Required when `auth_type` is `GitHubApp` and must be omitted when `auth_type` is `Pat`.",
+				MarkdownDescription: "Azure Key Vault key URI (`https://<vault>.vault.azure.net/keys/<key-name>`) used to sign GitHub App JWTs. Required when `auth_type` is `GitHubApp` and must be omitted when `auth_type` is `Pat`. The agent accepts a `/secrets/` URI only when an existing credential already uses it.",
 				Validators: []validator.String{
-					validators.NonBlankString(),
+					validators.KeyVaultKeyURI(),
 				},
 			},
 			"key_vault_managed_identity_id": rschema.StringAttribute{
 				Optional:            true,
 				MarkdownDescription: "Optional full Azure Resource Manager ID of a user-assigned managed identity (`/subscriptions/.../providers/Microsoft.ManagedIdentity/userAssignedIdentities/<name>`) used to access Azure Key Vault when `auth_type` is `GitHubApp`. Omit to use the agent default identity.",
 				Validators: []validator.String{
-					validators.NonBlankString(),
+					validators.UserAssignedIdentityID(),
 				},
 			},
 			"scope": rschema.SingleNestedAttribute{

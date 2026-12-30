@@ -123,7 +123,7 @@ resource "sreagent_http_trigger" "test" {
   name         = %q
   agent_prompt = "Replaced Terraform acceptance test HTTP trigger prompt."
   description  = "Replaced Terraform acceptance test HTTP trigger."
-  agent_mode   = "readonly"
+  agent_mode   = "review"
 }
 `, nameV2)
 
@@ -167,7 +167,7 @@ resource "sreagent_http_trigger" "test" {
 		ReplaceConfig:                        replaceCfg,
 		ReplaceChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_http_trigger.test", "name", nameV2),
-			resource.TestCheckResourceAttr("sreagent_http_trigger.test", "agent_mode", "readonly"),
+			resource.TestCheckResourceAttr("sreagent_http_trigger.test", "agent_mode", "review"),
 			resource.TestCheckNoResourceAttr("sreagent_http_trigger.test", "model_tier"),
 			resource.TestCheckResourceAttrSet("sreagent_http_trigger.test", "trigger_url"),
 			resource.TestCheckResourceAttr("sreagent_http_trigger.test", "trigger_enabled", "true"),

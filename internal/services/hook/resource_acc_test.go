@@ -95,7 +95,7 @@ resource "sreagent_hook" "test" {
   description = "Terraform acceptance test PostToolUse prompt hook."
   type        = "prompt"
   prompt      = "Warn if the previous Bash command looks destructive."
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
 }
 `, nameV1)
@@ -130,7 +130,7 @@ resource "sreagent_hook" "test" {
   description = "Replaced Terraform acceptance test command hook."
   type        = "command"
   script      = "#!/usr/bin/env python3\nimport json\nprint(json.dumps({'decision': 'allow'}))"
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
   timeout     = 20
 }
@@ -147,7 +147,7 @@ resource "sreagent_hook" "test" {
 			resource.TestCheckResourceAttr("sreagent_hook.test", "event_type", "PostToolUse"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "activation_mode", "always"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "type", "prompt"),
-			resource.TestCheckResourceAttr("sreagent_hook.test", "matcher", "Bash.*"),
+			resource.TestCheckResourceAttr("sreagent_hook.test", "matcher", "RunInTerminal"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "fail_mode", "Allow"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "timeout", "30"),
 		},
@@ -172,7 +172,7 @@ resource "sreagent_hook" "test" {
 			resource.TestCheckResourceAttr("sreagent_hook.test", "name", nameV2),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "event_type", "PreToolUse"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "type", "command"),
-			resource.TestCheckResourceAttr("sreagent_hook.test", "matcher", "Bash.*"),
+			resource.TestCheckResourceAttr("sreagent_hook.test", "matcher", "RunInTerminal"),
 			resource.TestCheckResourceAttr("sreagent_hook.test", "timeout", "20"),
 		},
 		CheckDestroy: func(_ *terraform.State) error {

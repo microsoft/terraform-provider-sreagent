@@ -4,10 +4,6 @@
 package http_trigger
 
 import (
-	"context"
-	"fmt"
-	"regexp"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -20,35 +16,9 @@ import (
 
 const defaultHTTPTriggerAgentMode = "review"
 
-var guidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 func httpTriggerNameValidators() []validator.String {
 	return []validator.String{
 		validators.ExtensionName("HTTP trigger"),
-	}
-}
-
-type guidValidator struct{}
-
-func (v guidValidator) Description(_ context.Context) string {
-	return "value must be a valid GUID (for example 11111111-2222-3333-4444-555555555555)"
-}
-
-func (v guidValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (v guidValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	raw := req.ConfigValue.ValueString()
-	if !guidPattern.MatchString(raw) {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid GUID",
-			fmt.Sprintf("Value %q must be a valid GUID in 8-4-4-4-12 hexadecimal format (for example \"11111111-2222-3333-4444-555555555555\").", raw),
-		)
 	}
 }
 
@@ -90,9 +60,9 @@ func httpTriggerResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString(defaultHTTPTriggerAgentMode),
-				MarkdownDescription: "Execution mode used for triggered runs: `readonly`, `review`, or `autonomous`. Defaults to `review`.",
+				MarkdownDescription: "Execution mode used for triggered runs: `review` or `autonomous`. Defaults to `review`. Applying `autonomous` requires a role that can approve agent actions, such as `SRE Agent Administrator`.",
 				Validators: []validator.String{
-					stringvalidator.OneOf("readonly", "review", "autonomous"),
+					validators.AgentMode(),
 				},
 			},
 			"model_tier": rschema.StringAttribute{
@@ -106,7 +76,7 @@ func httpTriggerResourceSchema() rschema.Schema {
 				Optional:            true,
 				MarkdownDescription: "Optional conversation thread GUID (8-4-4-4-12 hexadecimal format) reused across triggered runs.",
 				Validators: []validator.String{
-					guidValidator{},
+					validators.GUID(),
 				},
 			},
 			"trigger_url": rschema.StringAttribute{

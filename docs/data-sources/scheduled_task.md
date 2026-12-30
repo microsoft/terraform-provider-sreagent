@@ -32,7 +32,7 @@ output "scheduled_task_status" {
 ### Read-Only
 
 - `agent` (String) Optional target subagent name that executes the task.
-- `agent_mode` (String) Execution mode used for scheduled runs (`readonly`, `review`, or `autonomous`).
+- `agent_mode` (String) Execution mode used for scheduled runs (`review` or `autonomous`).
 - `agent_prompt` (String) Prompt sent to the agent when the schedule fires.
 - `created_by` (String) Creator identity recorded by the server.
 - `cron_expression` (String) Five-field UTC cron expression that triggers the task.

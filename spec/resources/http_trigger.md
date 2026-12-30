@@ -48,7 +48,7 @@ webhook secrets or signing keys.
 | `agent_prompt` | `string` | Optional | None | Non-blank | Prompt sent on inbound webhook invocation. |
 | `description` | `string` | Optional | None | Non-blank | Human-readable description. |
 | `agent` | `string` | Optional | None | Non-blank | Optional target subagent name (`sreagent_subagent.name`). |
-| `agent_mode` | `string` | Optional, Computed | Default `"review"` | `readonly`, `review`, `autonomous` | Static constant default. |
+| `agent_mode` | `string` | Optional, Computed | Default `"review"` | `review`, `autonomous`; `readonly` warns | Static constant default. |
 | `model_tier` | `string` | Optional | None | Case-insensitive `ReasoningHeavy`, `ReasoningFast`, `GeneralPurpose`, `SmallFast` | Optional model tier override. |
 | `thread_id` | `string` | Optional | None | GUID (`8-4-4-4-12` hex) | Optional conversation thread GUID. |
 | `trigger_url` | `string` | Computed | `UseStateForUnknown()` | None | Server-generated HTTPS webhook URL. |
@@ -74,6 +74,11 @@ webhook secrets or signing keys.
 
 ## Observed Server Behavior (Verified 2026-12-14)
 
+- `PUT` with `agentMode: "autonomous"` requires
+  `Microsoft.App/agents/threads/approve/action`, whatever mode the agent runs
+  in, and returns HTTP `403` without it. `SRE Agent Administrator` grants it.
+- The server accepts and stores the retired `readonly` mode and runs it as
+  `review`. The provider accepts it with a deprecation warning.
 - `PUT /api/v2/extendedAgent/httpTriggers/{name}` returns an acknowledgement
   (`{"triggerId": "...", "message": "..."}`) rather than the stored envelope.
 - `triggerEnabled` is read-only on `PUT`; toggling enabled state is unsupported

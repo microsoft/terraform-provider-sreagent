@@ -609,6 +609,31 @@ resource "sreagent_github_auth" "bad" {
 }`, mock.server.URL),
 			wantErr: `Invalid Attribute for GitHubApp Authentication`,
 		},
+		{
+			name: "invalid private_key_secret_uri rejected",
+			config: fmt.Sprintf(`
+provider "sreagent" { endpoint = %q }
+resource "sreagent_github_auth" "bad" {
+  name                   = "github_com"
+  auth_type              = "GitHubApp"
+  client_id              = "Iv1.test"
+  private_key_secret_uri = "http://contoso-kv.vault.azure.net/keys/k1"
+}`, mock.server.URL),
+			wantErr: `Invalid Key Vault Key URI`,
+		},
+		{
+			name: "invalid key_vault_managed_identity_id rejected",
+			config: fmt.Sprintf(`
+provider "sreagent" { endpoint = %q }
+resource "sreagent_github_auth" "bad" {
+  name                          = "github_com"
+  auth_type                     = "GitHubApp"
+  client_id                     = "Iv1.test"
+  private_key_secret_uri        = "https://contoso-kv.vault.azure.net/keys/k1"
+  key_vault_managed_identity_id = "not-a-resource-id"
+}`, mock.server.URL),
+			wantErr: `Invalid User-Assigned Identity ID`,
+		},
 	}
 
 	for _, tc := range cases {

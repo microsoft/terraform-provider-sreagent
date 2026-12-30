@@ -3,12 +3,12 @@
 page_title: "sreagent_hook Resource - sreagent"
 subcategory: ""
 description: |-
-  Manages a global lifecycle hook on an Azure SRE Agent data-plane instance.
+  Manages a global lifecycle hook on an Azure SRE Agent data-plane instance. Changes require a role that can write agent configuration and approve agent actions, such as SRE Agent Administrator.
 ---
 
 # sreagent_hook (Resource)
 
-Manages a global lifecycle hook on an Azure SRE Agent data-plane instance.
+Manages a global lifecycle hook on an Azure SRE Agent data-plane instance. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.
 
 ## Example Usage
 
@@ -20,7 +20,7 @@ resource "sreagent_hook" "post_tool_check" {
   description     = "Flag destructive shell commands after tool execution."
   type            = "prompt"
   prompt          = "Warn if the last tool call looks destructive and suggest a safer read-only alternative."
-  matcher         = "Bash.*"
+  matcher         = "RunInTerminal"
   fail_mode       = "Allow"
   timeout         = 30
 }
@@ -30,7 +30,7 @@ resource "sreagent_hook" "pre_tool_script" {
   event_type  = "PreToolUse"
   description = "Validate shell commands before execution using Python."
   type        = "command"
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
   timeout     = 30
   script      = <<-EOT
@@ -47,7 +47,7 @@ resource "sreagent_hook" "pre_tool_script" {
 ### Required
 
 - `event_type` (String) Agent lifecycle event that triggers the hook. Must be one of `Start`, `PreToolUse`, `PostToolUse`, or `Stop`.
-- `name` (String) Unique hook identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Hook names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new hook to be created.
+- `name` (String) Unique hook identifier used in the data-plane API path. Must contain 1 to 128 letters, digits, underscores, or hyphens. Hook names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new hook to be created.
 - `type` (String) Execution mode for the hook body. Must be `prompt` (LLM prompt evaluation) or `command` (shell command or inline script).
 
 ### Optional
@@ -56,7 +56,7 @@ resource "sreagent_hook" "pre_tool_script" {
 - `command` (String) Shell command executed when `type` is `command`. Mutually exclusive with `script` and disallowed for prompt hooks.
 - `description` (String) Optional human-readable description of what the hook inspects or enforces.
 - `fail_mode` (String) Behavior when the hook itself errors or times out (not the hook's allow/deny decision output). Must be `Allow` or `Block` (case-insensitive; server preserves configured casing).
-- `matcher` (String) Tool-name regular expression (for example `Bash.*`) or `*` to match all tools. Required when `event_type` is `PostToolUse`.
+- `matcher` (String) Tool-name regular expression matched against the whole tool name (for example `RunInTerminal` or `RunInTerminal|RunAzCli.*`), or `*` to match all tools. Required when `event_type` is `PreToolUse` or `PostToolUse`. The SRE Agent accepts a pattern that matches no tool and never runs the hook, so check the tool name.
 - `max_rejections` (Number) Maximum number of times a `Stop` hook may reject completion (between `1` and `25`). Only applicable when `event_type` is `Stop`.
 - `model` (String) Optional LLM model name override for hook evaluation.
 - `prompt` (String) LLM prompt evaluated when `type` is `prompt`. Required for prompt hooks and disallowed for command hooks.

@@ -460,7 +460,7 @@ resource "sreagent_http_trigger" "bad" {
   agent_mode = "interactive"
 }
 `,
-			wantError: `Attribute agent_mode value must be one of`,
+			wantError: `Invalid Agent Mode`,
 		},
 		{
 			name: "invalid model_tier rejected",

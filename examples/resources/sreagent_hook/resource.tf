@@ -5,7 +5,7 @@ resource "sreagent_hook" "post_tool_check" {
   description     = "Flag destructive shell commands after tool execution."
   type            = "prompt"
   prompt          = "Warn if the last tool call looks destructive and suggest a safer read-only alternative."
-  matcher         = "Bash.*"
+  matcher         = "RunInTerminal"
   fail_mode       = "Allow"
   timeout         = 30
 }
@@ -15,7 +15,7 @@ resource "sreagent_hook" "pre_tool_script" {
   event_type  = "PreToolUse"
   description = "Validate shell commands before execution using Python."
   type        = "command"
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
   timeout     = 30
   script      = <<-EOT

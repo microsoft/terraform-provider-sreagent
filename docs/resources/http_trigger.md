@@ -32,7 +32,7 @@ resource "sreagent_http_trigger" "deployment_check" {
   name         = "deployment-check"
   agent_prompt = "Verify service health and error rates after the rollout payload arrives."
   description  = "Read-only post-deployment verification webhook."
-  agent_mode   = "readonly"
+  agent_mode   = "review"
 }
 
 output "alert_webhook_url" {
@@ -50,7 +50,7 @@ output "alert_webhook_url" {
 ### Optional
 
 - `agent` (String) Optional target subagent name (`sreagent_subagent.name`) that runs the trigger instead of the main agent.
-- `agent_mode` (String) Execution mode used for triggered runs: `readonly`, `review`, or `autonomous`. Defaults to `review`.
+- `agent_mode` (String) Execution mode used for triggered runs: `review` or `autonomous`. Defaults to `review`. Applying `autonomous` requires a role that can approve agent actions, such as `SRE Agent Administrator`.
 - `agent_prompt` (String) Optional prompt sent to the agent when an inbound webhook call invokes this trigger.
 - `description` (String) Optional human-readable description of what the HTTP trigger handles.
 - `model_tier` (String) Optional model tier override for triggered runs: `ReasoningHeavy`, `ReasoningFast`, `GeneralPurpose`, or `SmallFast` (validated case-insensitively; the server echoes configured casing verbatim).

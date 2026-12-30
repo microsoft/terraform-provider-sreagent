@@ -32,7 +32,7 @@ func TestHooksClient_ListEnvelopeFormats(t *testing.T) {
 				Hook: HookDefinition{
 					Type:     "prompt",
 					Prompt:   stringPtr("Warn if the last tool call looks destructive."),
-					Matcher:  stringPtr("Bash.*"),
+					Matcher:  stringPtr("RunInTerminal"),
 					FailMode: stringPtr("Allow"),
 					Timeout:  int64Ptr(30),
 				},
@@ -318,7 +318,7 @@ func TestHooksClient_CRUDAndIdempotentDelete(t *testing.T) {
 		Hook: HookDefinition{
 			Type:     "prompt",
 			Prompt:   stringPtr("Warn if the last tool call looks destructive."),
-			Matcher:  stringPtr("Bash.*"),
+			Matcher:  stringPtr("RunInTerminal"),
 			FailMode: stringPtr("Allow"),
 			Timeout:  int64Ptr(45),
 			Model:    stringPtr("gpt-4.1"),
@@ -338,7 +338,7 @@ func TestHooksClient_CRUDAndIdempotentDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetHook() error: %v", err)
 	}
-	if fetched.Properties.Hook.Matcher == nil || *fetched.Properties.Hook.Matcher != "Bash.*" {
+	if fetched.Properties.Hook.Matcher == nil || *fetched.Properties.Hook.Matcher != "RunInTerminal" {
 		t.Fatalf("unexpected fetched matcher: %v", fetched.Properties.Hook.Matcher)
 	}
 	if fetched.Properties.Hook.Timeout == nil || *fetched.Properties.Hook.Timeout != 45 {

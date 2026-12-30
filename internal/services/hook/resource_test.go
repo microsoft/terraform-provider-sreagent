@@ -245,7 +245,7 @@ resource "sreagent_hook" "guard" {
   description = "Flag risky shell commands after execution."
   type        = "prompt"
   prompt      = "Warn if the last tool call looks destructive."
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
 }
 `
@@ -272,7 +272,7 @@ resource "sreagent_hook" "guard" {
   description = "Inspect shell invocations with a Python script."
   type        = "command"
   script      = "#!/usr/bin/env python3\nimport json\nprint(json.dumps({'decision': 'allow'}))"
-  matcher     = "Bash.*"
+  matcher     = "RunInTerminal"
   fail_mode   = "Allow"
   timeout     = 20
 }
@@ -289,7 +289,7 @@ resource "sreagent_hook" "guard" {
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "description", "Flag risky shell commands after execution."),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "type", "prompt"),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "prompt", "Warn if the last tool call looks destructive."),
-			resource.TestCheckResourceAttr("sreagent_hook.guard", "matcher", "Bash.*"),
+			resource.TestCheckResourceAttr("sreagent_hook.guard", "matcher", "RunInTerminal"),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "fail_mode", "Allow"),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "timeout", "30"),
 		},
@@ -327,7 +327,7 @@ resource "sreagent_hook" "guard" {
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "event_type", "PreToolUse"),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "type", "command"),
 			resource.TestCheckResourceAttr("sreagent_hook.guard", "timeout", "20"),
-			resource.TestCheckResourceAttr("sreagent_hook.guard", "matcher", "Bash.*"),
+			resource.TestCheckResourceAttr("sreagent_hook.guard", "matcher", "RunInTerminal"),
 		},
 		CheckDestroy: func(_ *terraform.State) error {
 			if _, ok := srv.get("post-tool-check"); ok {
@@ -368,7 +368,7 @@ resource "sreagent_hook" "bash_script" {
   event_type = "PostToolUse"
   type       = "command"
   script     = "#!/bin/bash\necho '{\"decision\":\"allow\"}'"
-  matcher    = "Bash.*"
+  matcher    = "RunInTerminal"
 }
 `
 
@@ -470,6 +470,18 @@ resource "sreagent_hook" "bad" {
 }
 `,
 			wantError: `Unexpected Prompt on Command Hook`,
+		},
+		{
+			name: "PreToolUse hook missing matcher",
+			hcl: `
+resource "sreagent_hook" "bad" {
+  name       = "bad-hook"
+  event_type = "PreToolUse"
+  type       = "command"
+  command    = "echo ok"
+}
+`,
+			wantError: `Missing Matcher for PreToolUse Hook`,
 		},
 		{
 			name: "script without valid shebang",
@@ -800,7 +812,7 @@ func TestUnit_HookResource_ImportInvalidID(t *testing.T) {
 		"../escape",
 		"dir/hook",
 		`dir\hook`,
-		"-leading-hyphen",
+		"has.dot",
 		"has space",
 	}
 
