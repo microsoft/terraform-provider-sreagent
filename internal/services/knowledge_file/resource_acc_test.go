@@ -86,7 +86,6 @@ func newAccClient(ctx context.Context) (*client.Client, error) {
 func TestAcc_KnowledgeFileResource_Lifecycle(t *testing.T) {
 	suffix := fmt.Sprintf("%d", time.Now().UTC().UnixNano()%1_000_000_000)
 	nameV1 := "tfacc-kf-" + suffix + ".md"
-	nameV2 := "tfacc-kf-v2-" + suffix
 
 	createCfg := fmt.Sprintf(`
 provider "sreagent" {}
@@ -102,7 +101,7 @@ provider "sreagent" {}
 
 resource "sreagent_knowledge_file" "test" {
   name      = %q
-  file_name = "tfacc-kf-%s.txt"
+  file_name = "tfacc-kf-%s-renamed.md"
   content   = "Updated Terraform acceptance test content.\n"
 }
 
@@ -120,7 +119,7 @@ resource "sreagent_knowledge_file" "test" {
   file_name      = "tfacc-kf-v2-%s.json"
   content_base64 = "eyJzb3VyY2UiOiAidGZhY2MifQo="
 }
-`, nameV2, suffix)
+`, nameV1, suffix)
 
 	contract.RunLifecycleContract(t, contract.LifecycleConfig{
 		IsAcceptance:             true,
@@ -140,10 +139,10 @@ resource "sreagent_knowledge_file" "test" {
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", nameV1),
-			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "tfacc-kf-"+suffix+".txt"),
-			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/plain"),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "tfacc-kf-"+suffix+"-renamed.md"),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "43"),
-			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_name", "tfacc-kf-"+suffix+".txt"),
+			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_name", "tfacc-kf-"+suffix+"-renamed.md"),
 			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_size", "43"),
 		},
 		ImportStateID:                        nameV1,
@@ -158,9 +157,9 @@ resource "sreagent_knowledge_file" "test" {
 			}
 			if _, err := apiClient.UpdateKnowledgeFile(ctx, nameV1, client.KnowledgeFileProperties{
 				ExtendedProperties: client.KnowledgeFileExtendedProperties{
-					FileName:    "tfacc-kf-" + suffix + ".txt",
-					DisplayName: "tfacc-kf-" + suffix + ".txt",
-					ContentType: "text/plain",
+					FileName:    "tfacc-kf-" + suffix + "-renamed.md",
+					DisplayName: "tfacc-kf-" + suffix + "-renamed.md",
+					ContentType: "text/markdown",
 					FileContent: "ZWRpdGVkIG91dCBvZiBiYW5kCg==",
 				},
 			}); err != nil {
@@ -169,7 +168,8 @@ resource "sreagent_knowledge_file" "test" {
 		},
 		ReplaceConfig: replaceCfg,
 		ReplaceChecks: []resource.TestCheckFunc{
-			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", nameV2),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", nameV1),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "tfacc-kf-v2-"+suffix+".json"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "application/json"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "20"),
 		},
@@ -182,14 +182,12 @@ resource "sreagent_knowledge_file" "test" {
 				return err
 			}
 
-			for _, name := range []string{nameV1, nameV2} {
-				_, err := apiClient.GetKnowledgeFile(ctx, name)
-				if err == nil {
-					return fmt.Errorf("knowledge file %q still exists on the SRE Agent after destroy", name)
-				}
-				if !client.IsNotFound(err) {
-					return fmt.Errorf("checking knowledge file %q after destroy: %w", name, err)
-				}
+			_, err = apiClient.GetKnowledgeFile(ctx, nameV1)
+			if err == nil {
+				return fmt.Errorf("knowledge file %q still exists on the SRE Agent after destroy", nameV1)
+			}
+			if !client.IsNotFound(err) {
+				return fmt.Errorf("checking knowledge file %q after destroy: %w", nameV1, err)
 			}
 			return nil
 		},
