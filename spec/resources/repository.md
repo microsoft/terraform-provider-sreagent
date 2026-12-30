@@ -55,7 +55,7 @@ in [README.md](README.md).
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Case-preserving in state when server casing differs. |
-| `url` | `string` | Required | None | HTTPS URL, no embedded passwords or unrelated userinfo (Azure DevOps `https://<org>@dev.azure.com/<org>/...` allowed), no query/fragment, no trailing `/` or `.git` | Canonical HTTPS clone URL. Mutable in-place. |
+| `url` | `string` | Required | None | HTTPS on port 443, no embedded passwords or unrelated userinfo (Azure DevOps `https://<org>@dev.azure.com/<org>/...` allowed), no query/fragment, no trailing `/` or `.git` | HTTPS clone URL. Mutable in place. |
 | `description` | `string` | Optional | None | Non-blank | Optional summary. Cleared in-place by sending `""`. |
 | `type` | `string` | Computed | Preserves state when `url` is unchanged | Server-derived (`GitHub`, `AzureDevOps`, `GitLab`) | Unconditionally derived by the server from `url`. |
 | `branch` | `string` | Optional | None | Non-blank | Git branch to check out; omit for the default branch. Cleared in-place by sending `""`. |
@@ -83,9 +83,11 @@ schema so background Git cloning never causes drift on a subsequent
   CRUD, import, retries, and external-ownership handling.
 - `url` validation requires `https://`, rejects embedded passwords or unrelated
   userinfo (`user:pass@`) while allowing Azure DevOps clone URLs of the form
-  `https://<org>@dev.azure.com/<org>/...` without a password, rejects query
-  strings or fragments, and rejects trailing `/` or `.git` suffixes so
-  Terraform configuration matches the canonical URL stored by the server.
+  `https://<org>@dev.azure.com/<org>/...` without a password. It rejects non-default
+  ports, query strings, fragments, and trailing `/` or `.git` suffixes.
+- The resource preserves hostname casing, the optional Azure DevOps organization
+  prefix, and an explicit `:443` when the server returns the equivalent URL.
+  A different path still produces a diff. Import and data sources use the server URL.
 - `ValidateConfig` rejects `auto_register_skills = true` combined with non-empty
   `sparse_checkout_paths` at plan time.
 - `Update` sends `""` for cleared `description` and `branch` and `[]` for
@@ -105,7 +107,8 @@ schema so background Git cloning never causes drift on a subsequent
 - `PUT /api/v2/repos/{name}` returns HTTP `200` with the full `CodeRepo`
   envelope; no post-PUT refetch is required.
 - The server normalizes `properties.url` by stripping trailing `/` and `.git`
-  suffixes.
+  suffixes. On 2026-12-29, the server also lowercased the hostname and removed
+  the organization prefix from an Azure DevOps clone URL.
 - The server unconditionally derives `properties.type` from the `url` host
   (`github.com` -> `GitHub`, `gitlab.com` -> `GitLab`, Azure DevOps and other
   hosts -> `AzureDevOps`), overriding any client-supplied `type` value.

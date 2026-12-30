@@ -5,6 +5,8 @@ package repository
 
 import (
 	"context"
+	"net/url"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -105,6 +107,24 @@ func toAPIProperties(ctx context.Context, plan RepositoryResourceModel, feedCred
 	}, diags
 }
 
+// The service lowercases the host and removes the Azure DevOps organization prefix.
+// Compare the escaped path exactly so a change of repository still shows up as drift.
+func repositoryURLFromAPI(stored string, prior types.String) types.String {
+	if prior.IsNull() || prior.IsUnknown() || prior.ValueString() == stored {
+		return types.StringValue(stored)
+	}
+	u, err := url.Parse(prior.ValueString())
+	if err != nil || u.Scheme != "https" || (u.User != nil && !isAllowedAzureDevOpsOrgUserinfo(u)) {
+		return types.StringValue(stored)
+	}
+	u.User = nil
+	u.Host = strings.TrimSuffix(strings.ToLower(u.Host), ":443")
+	if u.String() == stored {
+		return prior
+	}
+	return types.StringValue(stored)
+}
+
 // fromAPIEnvelope maps a data-plane RepositoryEnvelope into Terraform resource state while
 // preserving null-vs-empty collection normalization, name casing, and non-secret feed_credentials
 // metadata from prior state (because GET /api/v2/repos/{name} always omits feedCredentials).
@@ -124,7 +144,7 @@ func fromAPIEnvelope(ctx context.Context, env *client.RepositoryEnvelope, prior 
 
 	return RepositoryResourceModel{
 		Name:                tfconv.PreserveCaseName(env.Name, prior.Name),
-		URL:                 types.StringValue(env.Properties.URL),
+		URL:                 repositoryURLFromAPI(env.Properties.URL, prior.URL),
 		Description:         tfconv.NormalizeOptionalString(env.Properties.Description),
 		Type:                tfconv.NormalizeStringValue(env.Properties.Type),
 		Branch:              tfconv.NormalizeOptionalString(env.Properties.Branch),

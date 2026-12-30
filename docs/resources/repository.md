@@ -53,7 +53,7 @@ resource "sreagent_repository" "shared_runbooks" {
 ### Required
 
 - `name` (String) Unique repository identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Repository names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new repository to be created.
-- `url` (String) Canonical HTTPS clone URL of the Git repository (for example `https://github.com/contoso/service-app`, `https://dev.azure.com/contoso/project/_git/service-app`, `https://contoso@dev.azure.com/contoso/project/_git/service-app`, or `https://gitlab.com/contoso/service-app`). Must use `https://` without embedded passwords (`user:pass@`), query strings, fragments, trailing `/`, or trailing `.git`.
+- `url` (String) HTTPS clone URL of the Git repository, for example `https://github.com/contoso/service-app` or `https://contoso@dev.azure.com/contoso/project/_git/service-app`. Use the default HTTPS port (443). Omit passwords, query strings, fragments, trailing `/`, and trailing `.git`. Terraform preserves the configured hostname casing and optional Azure DevOps organization prefix.
 
 ### Optional
 

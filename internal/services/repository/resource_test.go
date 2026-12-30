@@ -299,6 +299,11 @@ func (m *mockRepoServer) handle(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(strings.ToLower(normalizedURL), ".git") {
 			normalizedURL = normalizedURL[:len(normalizedURL)-4]
 		}
+		if u, err := url.Parse(normalizedURL); err == nil {
+			u.User = nil
+			u.Host = strings.ToLower(u.Hostname())
+			normalizedURL = u.String()
+		}
 		props.URL = normalizedURL
 		props.Type = deriveMockRepoType(props.URL)
 		props.CloneStatus = "NotStarted"
@@ -779,6 +784,15 @@ resource "sreagent_repository" "bad" {
 			wantErr: regexp.MustCompile(`query parameters or fragments`),
 		},
 		{
+			name: "non-default port rejected",
+			hcl: `
+resource "sreagent_repository" "bad" {
+  name = "bad-port"
+  url  = "https://github.com:8443/contoso/service"
+}`,
+			wantErr: regexp.MustCompile(`Unsupported Repository Port`),
+		},
+		{
 			name: "auto_register_skills true with sparse_checkout_paths rejected",
 			hcl: `
 resource "sreagent_repository" "bad" {
@@ -800,7 +814,7 @@ resource "sreagent_repository" "bad" {
 	}
 }
 
-func TestUnit_RepositoryResource_AzureDevOpsOrgPrefixedURLAccepted(t *testing.T) {
+func TestUnit_RepositoryResource_EquivalentURLKeepsConfiguredForm(t *testing.T) {
 	t.Parallel()
 	mock := newMockRepoServer(t)
 
@@ -811,7 +825,12 @@ provider "sreagent" {
 
 resource "sreagent_repository" "ado" {
   name = "ado-repo"
-  url  = "https://myorg@dev.azure.com/myorg/proj/_git/repo"
+  url  = "https://myorg@Dev.Azure.com:443/myorg/proj/_git/repo"
+}
+
+data "sreagent_repository" "read" {
+  name       = sreagent_repository.ado.name
+  depends_on = [sreagent_repository.ado]
 }
 `, mock.url())
 
@@ -822,9 +841,24 @@ resource "sreagent_repository" "ado" {
 				Config: cfg,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("sreagent_repository.ado", "name", "ado-repo"),
-					resource.TestCheckResourceAttr("sreagent_repository.ado", "url", "https://myorg@dev.azure.com/myorg/proj/_git/repo"),
+					resource.TestCheckResourceAttr("sreagent_repository.ado", "url", "https://myorg@Dev.Azure.com:443/myorg/proj/_git/repo"),
 					resource.TestCheckResourceAttr("sreagent_repository.ado", "type", "AzureDevOps"),
+					resource.TestCheckResourceAttr("data.sreagent_repository.read", "url", "https://dev.azure.com/myorg/proj/_git/repo"),
 				),
+			},
+			{
+				PreConfig: func() {
+					mock.mu.Lock()
+					defer mock.mu.Unlock()
+					mock.repos["ado-repo"].env.Properties.URL = "https://dev.azure.com/myorg/proj/_git/other"
+				},
+				Config: cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("sreagent_repository.ado", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckResourceAttr("sreagent_repository.ado", "url", "https://myorg@Dev.Azure.com:443/myorg/proj/_git/repo"),
 			},
 		},
 	})
