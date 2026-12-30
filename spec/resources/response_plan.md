@@ -49,29 +49,52 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 }
 ```
 
+ServiceNow filters are flat keys in the same `properties` object:
+
+```json
+{
+  "incidentPlatform": "ServiceNow",
+  "assignmentGroups": ["Database", "Network Operations"],
+  "state": "1",
+  "category": "network",
+  "subcategory": "dns",
+  "configurationItem": "checkout-lb",
+  "callerId": "Monitoring",
+  "location": "West",
+  "impact": "1",
+  "urgency": "1",
+  "severity": "1",
+  "customFields": [{ "field": "u_region", "value": "west" }]
+}
+```
+
 ## Resource Schema (`sreagent_response_plan`)
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Matched case-sensitively. |
-| `display_name` | `string` | Optional, Computed | Defaults to `name` when omitted | Non-blank | Portal display name (`properties.name`), matching `az sre response-plan create`. |
-| `incident_platform` | `string` | Required | None | Non-blank | Must match the incident management platform configured on the agent (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). A mismatch returns HTTP `400`. |
+| `display_name` | `string` | Optional, Computed | Defaults to `name` when omitted | Non-blank | Portal display name (`properties.name`). |
+| `incident_platform` | `string` | Required | None | `OneOf(AzMonitor, PagerDuty, ServiceNow)` | Must match the incident management platform configured on the agent. A mismatch returns HTTP `400`. |
 | `handling_agent` | `string` | Required | None | Non-blank | Existing subagent name (`sreagent_subagent.name`) or `meta_agent`. |
-| `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `readonly`, `review`, `autonomous` | Static constant default matching `az sre response-plan create`. |
+| `agent_mode` | `string` | Optional, Computed | Default `"autonomous"` | `review`, `autonomous`; `readonly` warns | Static constant default. |
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | Maps to `properties.isEnabled`. |
-| `priorities` | `set(string)` | Optional | None | Non-blank elements | Severity/priority values (`Sev0`, `Sev1`, `P1`, etc.). |
+| `priorities` | `set(string)` | Optional | None | Non-blank elements | Severity/priority values (`Sev0` to `Sev4` for `AzMonitor`, `1` to `5` for `ServiceNow`, usually `P1` to `P5` for `PagerDuty`). |
 | `title_contains` | `string` | Optional | None | Non-blank | Mutually exclusive with `title_contains_all` and `title_contains_any`. |
 | `title_contains_all` | `set(string)` | Optional | None | Non-blank elements | AND keywords; mutually exclusive with `title_contains`. |
 | `title_contains_any` | `set(string)` | Optional | None | Non-blank elements | OR keywords; mutually exclusive with `title_contains`. |
 | `title_not_contains` | `set(string)` | Optional | None | Non-blank elements | Exclusion keywords. |
-| `incident_types` | `set(string)` | Optional | None | Non-blank elements | Populates both `incidentTypes` and legacy `incidentType`. |
-| `impacted_service` | `string` | Optional | None | Non-blank | Owning/impacted service filter. |
+| `incident_types` | `set(string)` | Optional | None | Non-blank elements | Sent as `incidentTypes`. |
+| `impacted_service` | `string` | Optional | None | Non-blank | Owning/impacted service filter. Conflicts with `service_now.assignment_groups`. |
 | `owning_team_ids` | `set(string)` | Optional | None | Non-blank elements | Decodes JSON strings or integers; falls back to `owningTeamId`. |
 | `alert_id` | `string` | Optional | None | Non-blank | Alert rule identifier filter. |
 | `target_resource_type` | `string` | Optional | None | Non-blank | Valid only when `incident_platform = "AzMonitor"`. |
 | `target_resource` | `string` | Optional | None | Non-blank | Valid only when `incident_platform = "AzMonitor"`. |
+| `service_now` | `object` | Optional | None | At least one filter set | Valid only when `incident_platform = "ServiceNow"`. |
+| `service_now.assignment_groups` | `set(string)` | Optional | None | 1 to 20 values, 256 characters each, no surrounding whitespace | All `sys_id` values or all display names. |
+| `service_now.state`, `category`, `subcategory`, `configuration_item`, `caller_id`, `location`, `impact`, `urgency`, `severity` | `string` | Optional | None | Non-blank | Map to the camel-case key of the same name. |
+| `service_now.custom_fields` | `map(string)` | Optional | None | 1 to 20 entries; keys match `u_*` and are at most 80 characters; values are 1 to 512 characters without surrounding whitespace | Sent as a list of `{field, value}` sorted by field. |
 | `merge_enabled` | `bool` | Optional, Computed | Default `true` | None | Static constant default. |
-| `merge_window_hours` | `int64` | Optional, Computed | Default `3` | `>= 1` | Static constant default. |
+| `merge_window_hours` | `int64` | Optional, Computed | Default `3` | `>= 1`; `<= 24` while `merge_enabled` is `true` | Static constant default. |
 | `max_investigation_attempts` | `int64` | Optional, Computed | Default `3` | `>= 1` | Maps to `maxAutomatedInvestigationAttempts` (static default). |
 | `created_at` | `string` | Computed | `UseStateForUnknown()` | None | Server-recorded UTC creation timestamp. |
 
@@ -89,21 +112,27 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
   static defaults for `enabled` (`true`), `agent_mode` (`"autonomous"`),
   `merge_enabled` (`true`), `merge_window_hours` (`3`), and
   `max_investigation_attempts` (`3`).
-- Does not model a response plan start delay. The public incident filter
-  write API does not accept `investigationStartDelaySeconds` today; add the
-  attribute when the data plane supports it for public incident platforms. The
-  unit-test mock rejects that key on `PUT` the same way the live write view
-  does.
+- Does not model a response plan start delay. The public incident filter write
+  API does not support `investigationStartDelaySeconds` above `0` on public
+  incident platforms. The unit-test mock rejects that key on `PUT`.
 - `ValidateConfig` rejects combining `title_contains` with
   `title_contains_all`/`title_contains_any` and rejects `target_resource*` on
-  non-`AzMonitor` platforms.
-- Synchronizes legacy singular fields (`incidentType`, `owningTeamId`) on write
-  and read fallback.
+  non-`AzMonitor` platforms. It also rejects `service_now` on other platforms,
+  an empty `service_now` object, and `impacted_service` together with
+  `service_now.assignment_groups`.
+- Hides the `impactedService` value that the server derives from ServiceNow
+  filters. `impacted_service` stays null when assignment groups are set or when
+  the server returns 32 zeros.
+- Writes `incidentTypes` and never the legacy `incidentType` field. Falls back
+  to `incidentType` and `owningTeamId` on read.
 
-## Observed Server Behavior (Verified 2026-12-14, Updated 2026-12-18)
+## Observed Server Behavior (Verified 2026-12-14, Updated 2026-12-23)
 
 - `PUT` performs full replacement of modeled fields while preserving
   `createdAt` and returning the stored `IncidentFilter` envelope directly.
+- On 2026-12-23, a `PUT` with only `incidentTypes` stored the list, and `GET`
+  returned the first entry as `incidentType`. A `PUT` without either field
+  cleared both.
 - Response plan names are matched case-sensitively.
 - `updatedAt`, `etag`, `isSelectable`, and `configurationWarning` are excluded
   from managed state because they mutate across `PUT`/`GET` calls or mirror
@@ -111,12 +140,28 @@ Unlike extension routes under `/api/v2/extendedAgent/`, `incidentFilters` uses
 - On 2026-12-17 and 2026-12-18, `PUT` with
   `properties.investigationStartDelaySeconds` returned HTTP `400` because the
   incident filter write view has no member for that JSON property.
-  `GET` does not return the key, and `az sre` does not model it. Provider
+  `GET` does not return the key. Provider
   v0.1.1 sent it on every `PUT` through a static default of `0`, so every
   create failed. The provider removed `investigation_start_delay_seconds`
   until start delay is available for public incident platforms.
+- `PUT` with `agentMode: "autonomous"` requires
+  `Microsoft.App/agents/threads/approve/action`, whatever mode the agent runs
+  in, and returns HTTP `403` without it. `SRE Agent Administrator` grants it.
+- The server accepts and stores the retired `readonly` mode and runs it as
+  `review`. The provider accepts it with a deprecation warning.
 - `incident_platform` must match the incident management platform configured
   on the agent (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). The
   data plane rejects a mismatched platform with HTTP `400`.
+- ServiceNow filters were verified on 2026-12-23 on an agent configured for
+  ServiceNow. Unset filters come back as `""` or `[]`, and omitting a filter on
+  `PUT` clears it.
+- The server sets `impactedService` to the first assignment group and discards
+  a different value sent in the same request. When other ServiceNow filters are
+  set without groups or an impacted service, it returns
+  `00000000000000000000000000000000`. Clearing every filter resets it to `""`.
+- HTTP `400` covers ServiceNow filters on another platform, `sys_id` values
+  mixed with display names, a comma in a group name when more than one group is
+  set, duplicate groups that differ only by case, and values made of only `^`
+  or control characters.
 - Linked instruction handlers (`/api/v2/extendedAgent/incidentHandlers`) are
-  deferred because current runtimes serve an HTML fallback page on that route.
+  not modeled because the route is not available.

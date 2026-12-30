@@ -31,7 +31,7 @@ output "sev1_api_alerts_agent" {
 
 ### Read-Only
 
-- `agent_mode` (String) Autonomy mode for matched incidents (`readonly`, `review`, or `autonomous`).
+- `agent_mode` (String) Autonomy mode for matched incidents (`review` or `autonomous`).
 - `alert_id` (String) Alert rule identifier matched by this response plan.
 - `created_at` (String) UTC creation timestamp recorded by the server.
 - `display_name` (String) Display name shown in the portal.
@@ -45,9 +45,27 @@ output "sev1_api_alerts_agent" {
 - `merge_window_hours` (Number) Hours within which related incidents are merged.
 - `owning_team_ids` (Set of String) Owning team identifiers matched by this response plan.
 - `priorities` (Set of String) Priority or severity levels matched by this response plan.
+- `service_now` (Attributes) ServiceNow incident filters. An incident must match every filter that is set. Null when no ServiceNow filter is set. (see [below for nested schema](#nestedatt--service_now))
 - `target_resource` (String) Azure Monitor target resource filter.
 - `target_resource_type` (String) Azure Monitor target resource type filter.
 - `title_contains` (String) Single substring filter matched against incident titles.
 - `title_contains_all` (Set of String) Keywords that must all appear in the incident title (AND logic).
 - `title_contains_any` (Set of String) Keywords where at least one must appear in the incident title (OR logic).
 - `title_not_contains` (Set of String) Substrings that exclude an incident when present in its title.
+
+<a id="nestedatt--service_now"></a>
+### Nested Schema for `service_now`
+
+Read-Only:
+
+- `assignment_groups` (Set of String) Assignment groups matched by this response plan.
+- `caller_id` (String) ServiceNow caller (`caller_id`), as a `sys_id` or a display name.
+- `category` (String) ServiceNow category value (`category`), for example `network`.
+- `configuration_item` (String) ServiceNow configuration item (`cmdb_ci`), as a `sys_id` or a display name.
+- `custom_fields` (Map of String) Custom incident fields matched by this response plan, keyed by column name.
+- `impact` (String) ServiceNow impact value (`impact`), for example `1` for High.
+- `location` (String) ServiceNow location (`location`), as a `sys_id` or a display name.
+- `severity` (String) ServiceNow severity value (`severity`), for example `1` for High.
+- `state` (String) ServiceNow incident state value (`state`), for example `1` for New.
+- `subcategory` (String) ServiceNow subcategory value (`subcategory`), for example `dns`.
+- `urgency` (String) ServiceNow urgency value (`urgency`), for example `1` for High.

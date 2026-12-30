@@ -16,6 +16,8 @@ import (
 	"testing"
 
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -131,6 +133,17 @@ func (m *mockResponsePlanServer) setReturnHTMLStatus(status int) {
 	m.returnHTMLStatus = status
 }
 
+// deriveServiceNowImpactedService mirrors how the server fills impactedService
+// from the assignment groups, or from a placeholder when only other filters are set.
+func deriveServiceNowImpactedService(props *client.ResponsePlanProperties) {
+	switch {
+	case len(props.AssignmentGroups) > 0:
+		props.ImpactedService = stringPtr(props.AssignmentGroups[0])
+	case (props.State != nil || len(props.CustomFields) > 0) && *props.ImpactedService == "":
+		props.ImpactedService = stringPtr(strings.Repeat("0", 32))
+	}
+}
+
 func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Bearer mock-sre-token" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -219,6 +232,10 @@ func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 		}
+		if _, ok := raw.Properties["incidentType"]; ok {
+			http.Error(w, "the provider must not send the legacy incidentType field", http.StatusBadRequest)
+			return
+		}
 		m.mu.Lock()
 		m.lastPutProperties = raw.Properties
 		m.mu.Unlock()
@@ -280,6 +297,9 @@ func (m *mockResponsePlanServer) handle(w http.ResponseWriter, r *http.Request) 
 		}
 		if env.Properties.ImpactedService == nil {
 			env.Properties.ImpactedService = stringPtr("")
+		}
+		if env.Properties.IncidentPlatform == "ServiceNow" {
+			deriveServiceNowImpactedService(&env.Properties)
 		}
 		if env.Properties.AlertID == nil {
 			env.Properties.AlertID = stringPtr("")
@@ -511,6 +531,75 @@ resource "sreagent_response_plan" "minimal" {
 	})
 }
 
+func TestUnit_ResponsePlanResource_ServiceNowFilters(t *testing.T) {
+	t.Parallel()
+	srv := newMockResponsePlanServer(t)
+	const address = "sreagent_response_plan.test"
+	config := func(serviceNow string) string {
+		return providerBlock(srv.url()) + fmt.Sprintf(`
+resource "sreagent_response_plan" "test" {
+  name              = "servicenow-network"
+  incident_platform = "ServiceNow"
+  handling_agent    = "meta_agent"
+  %s
+}
+
+data "sreagent_response_plan" "read" {
+  name       = sreagent_response_plan.test.name
+  depends_on = [sreagent_response_plan.test]
+}
+`, serviceNow)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`service_now = {
+    assignment_groups = ["Network Operations", "Database"]
+    category          = "network"
+    custom_fields     = { u_region = "west", u_app = "checkout" }
+  }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(address, "service_now.assignment_groups.#", "2"),
+					resource.TestCheckResourceAttr(address, "service_now.category", "network"),
+					resource.TestCheckResourceAttr(address, "service_now.custom_fields.u_region", "west"),
+					resource.TestCheckNoResourceAttr(address, "impacted_service"),
+					resource.TestCheckResourceAttr("data.sreagent_response_plan.read", "service_now.custom_fields.u_app", "checkout"),
+				),
+			},
+			{
+				ResourceName:                         address,
+				ImportState:                          true,
+				ImportStateId:                        "servicenow-network",
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "name",
+			},
+			{
+				Config: config(`service_now = { state = "1" }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(address, "service_now.assignment_groups.#"),
+					resource.TestCheckResourceAttr(address, "service_now.state", "1"),
+					resource.TestCheckNoResourceAttr(address, "impacted_service"),
+				),
+			},
+			{
+				Config: config(""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(address, "service_now.%"),
+					func(_ *terraform.State) error {
+						env, _ := srv.get("servicenow-network")
+						if env.Properties.State != nil || len(env.Properties.AssignmentGroups) > 0 || len(env.Properties.CustomFields) > 0 {
+							return fmt.Errorf("expected every ServiceNow filter to be cleared, got %+v", env.Properties)
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+}
+
 func TestUnit_ResponsePlanResource_ValidateConfig(t *testing.T) {
 	t.Parallel()
 
@@ -539,7 +628,7 @@ resource "sreagent_response_plan" "bad" {
   handling_agent    = "meta_agent"
 }
 `,
-			wantError: `Invalid Blank Value`,
+			wantError: `Invalid Attribute Value Match`,
 		},
 		{
 			name: "blank handling_agent rejected",
@@ -615,6 +704,55 @@ resource "sreagent_response_plan" "bad" {
 			wantError: `Unsupported Azure Monitor Filter Attribute`,
 		},
 		{
+			name: "service_now on another platform rejected",
+			hcl: `
+resource "sreagent_response_plan" "bad" {
+  name              = "bad-plan"
+  incident_platform = "PagerDuty"
+  handling_agent    = "meta_agent"
+  service_now       = { state = "1" }
+}
+`,
+			wantError: `Unsupported ServiceNow Filter Attribute`,
+		},
+		{
+			name: "empty service_now rejected",
+			hcl: `
+resource "sreagent_response_plan" "bad" {
+  name              = "bad-plan"
+  incident_platform = "ServiceNow"
+  handling_agent    = "meta_agent"
+  service_now       = {}
+}
+`,
+			wantError: `Missing ServiceNow Filter`,
+		},
+		{
+			name: "assignment_groups with impacted_service rejected",
+			hcl: `
+resource "sreagent_response_plan" "bad" {
+  name              = "bad-plan"
+  incident_platform = "ServiceNow"
+  handling_agent    = "meta_agent"
+  impacted_service  = "checkout"
+  service_now       = { assignment_groups = ["Network Operations"] }
+}
+`,
+			wantError: `Conflicting ServiceNow Filters`,
+		},
+		{
+			name: "built-in column in custom_fields rejected",
+			hcl: `
+resource "sreagent_response_plan" "bad" {
+  name              = "bad-plan"
+  incident_platform = "ServiceNow"
+  handling_agent    = "meta_agent"
+  service_now       = { custom_fields = { state = "1" } }
+}
+`,
+			wantError: `must start with`,
+		},
+		{
 			name: "merge_window_hours below 1 rejected",
 			hcl: `
 resource "sreagent_response_plan" "bad" {
@@ -625,6 +763,18 @@ resource "sreagent_response_plan" "bad" {
 }
 `,
 			wantError: `Attribute merge_window_hours value must be at least 1`,
+		},
+		{
+			name: "merge_window_hours above 24 rejected while merging",
+			hcl: `
+resource "sreagent_response_plan" "bad" {
+  name               = "bad-plan"
+  incident_platform  = "AzMonitor"
+  handling_agent     = "meta_agent"
+  merge_window_hours = 25
+}
+`,
+			wantError: `Invalid Merge Window`,
 		},
 		{
 			name: "max_investigation_attempts below 1 rejected",
@@ -919,4 +1069,63 @@ data "sreagent_response_plan" "missing" {
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Response Plan Not Found`)),
 		},
 	})
+}
+
+func TestUnit_ResponsePlanResource_LongMergeWindowAllowedWithoutMerging(t *testing.T) {
+	t.Parallel()
+	srv := newMockResponsePlanServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: providerBlock(srv.url()) + `
+resource "sreagent_response_plan" "long" {
+  name               = "long-window"
+  incident_platform  = "AzMonitor"
+  handling_agent     = "meta_agent"
+  merge_enabled      = false
+  merge_window_hours = 48
+}
+`,
+			Check: resource.TestCheckResourceAttr("sreagent_response_plan.long", "merge_window_hours", "48"),
+		}},
+	})
+}
+
+func TestUnit_ResponsePlanResource_ReadonlyAgentModeWarns(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	res := response_plan.NewResource()
+	var schemaResp tfresource.SchemaResponse
+	res.Schema(ctx, tfresource.SchemaRequest{}, &schemaResp)
+
+	serviceNowObjType := schemaResp.Schema.Attributes["service_now"].GetType().(types.ObjectType)
+	state := tfsdk.State{Schema: schemaResp.Schema}
+	diags := state.Set(ctx, response_plan.ResponsePlanResourceModel{
+		Name:             types.StringValue("warn-plan"),
+		IncidentPlatform: types.StringValue("AzMonitor"),
+		HandlingAgent:    types.StringValue("meta_agent"),
+		AgentMode:        types.StringValue("readonly"),
+		Priorities:       types.SetNull(types.StringType),
+		TitleContainsAll: types.SetNull(types.StringType),
+		TitleContainsAny: types.SetNull(types.StringType),
+		TitleNotContains: types.SetNull(types.StringType),
+		IncidentTypes:    types.SetNull(types.StringType),
+		OwningTeamIDs:    types.SetNull(types.StringType),
+		ServiceNow:       types.ObjectNull(serviceNowObjType.AttrTypes),
+	})
+	if diags.HasError() {
+		t.Fatalf("building config: %v", diags)
+	}
+
+	var valResp tfresource.ValidateConfigResponse
+	cfg := tfsdk.Config{Schema: schemaResp.Schema, Raw: state.Raw}
+	res.(tfresource.ResourceWithValidateConfig).ValidateConfig(ctx, tfresource.ValidateConfigRequest{Config: cfg}, &valResp)
+	if valResp.Diagnostics.HasError() {
+		t.Fatalf("expected no errors for readonly agent_mode, got: %v", valResp.Diagnostics)
+	}
+	if valResp.Diagnostics.WarningsCount() != 1 || valResp.Diagnostics[0].Summary() != "Deprecated Agent Mode" {
+		t.Fatalf("expected 1 Deprecated Agent Mode warning, got: %v", valResp.Diagnostics)
+	}
 }

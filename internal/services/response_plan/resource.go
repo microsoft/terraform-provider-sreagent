@@ -72,6 +72,14 @@ func (r *ResponsePlanResource) ValidateConfig(ctx context.Context, req resource.
 		}
 	}
 
+	if !config.AgentMode.IsNull() && !config.AgentMode.IsUnknown() && config.AgentMode.ValueString() == "readonly" {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("agent_mode"),
+			"Deprecated Agent Mode",
+			"The SRE Agent no longer has a separate `readonly` mode and treats this value as `review`. Use `review` instead.",
+		)
+	}
+
 	if !config.IncidentPlatform.IsNull() && !config.IncidentPlatform.IsUnknown() && config.IncidentPlatform.ValueString() != "AzMonitor" {
 		if !config.TargetResourceType.IsNull() && !config.TargetResourceType.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(
@@ -88,6 +96,15 @@ func (r *ResponsePlanResource) ValidateConfig(ctx context.Context, req resource.
 			)
 		}
 	}
+	mergeDisabled := !config.MergeEnabled.IsUnknown() && !config.MergeEnabled.IsNull() && !config.MergeEnabled.ValueBool()
+	if !mergeDisabled && !config.MergeEnabled.IsUnknown() && config.MergeWindowHours.ValueInt64() > maxMergeWindowHours {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("merge_window_hours"),
+			"Invalid Merge Window",
+			fmt.Sprintf("Attribute \"merge_window_hours\" must be at most %d while \"merge_enabled\" is true.", maxMergeWindowHours),
+		)
+	}
+	resp.Diagnostics.Append(validateServiceNowConfig(ctx, config)...)
 }
 
 func (r *ResponsePlanResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {

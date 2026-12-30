@@ -71,6 +71,12 @@ type AzMonitorFilterSettings struct {
 	TargetResource     *string `json:"targetResource,omitempty"`
 }
 
+// ServiceNowCustomField matches one custom (u_*) ServiceNow incident field by exact value.
+type ServiceNowCustomField struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
+}
+
 // ResponsePlanProperties holds the configuration, server defaults, and optional ownership markers of a response plan.
 type ResponsePlanProperties struct {
 	Name                              string                   `json:"name,omitempty"`
@@ -91,6 +97,17 @@ type ResponsePlanProperties struct {
 	OwningTeamIDs                     StringOrIntSlice         `json:"owningTeamIds,omitempty"`
 	AlertID                           *string                  `json:"alertId,omitempty"`
 	AzMonitorFilterSettings           *AzMonitorFilterSettings `json:"azMonitorFilterSettings,omitempty"`
+	AssignmentGroups                  []string                 `json:"assignmentGroups,omitempty"`
+	State                             *string                  `json:"state,omitempty"`
+	Category                          *string                  `json:"category,omitempty"`
+	Subcategory                       *string                  `json:"subcategory,omitempty"`
+	ConfigurationItem                 *string                  `json:"configurationItem,omitempty"`
+	CallerID                          *string                  `json:"callerId,omitempty"`
+	Location                          *string                  `json:"location,omitempty"`
+	Impact                            *string                  `json:"impact,omitempty"`
+	Urgency                           *string                  `json:"urgency,omitempty"`
+	Severity                          *string                  `json:"severity,omitempty"`
+	CustomFields                      []ServiceNowCustomField  `json:"customFields,omitempty"`
 	MergeEnabled                      *bool                    `json:"mergeEnabled,omitempty"`
 	MergeWindowHours                  *int64                   `json:"mergeWindowHours,omitempty"`
 	MaxAutomatedInvestigationAttempts *int64                   `json:"maxAutomatedInvestigationAttempts,omitempty"`
