@@ -43,3 +43,57 @@ additional questions or comments.
      code, `check -docs` for `docs/`, `templates/`, and `examples/`, and
      `check -static` for Markdown and other text.
 6. Ensure `git diff docs/` is clean after running doc generation.
+7. Add a changelog fragment for user-visible changes (see below). CI does not
+   require one yet, but release notes are built only from fragments.
+
+## Changelog Fragments
+
+Each pull request that changes provider behavior adds one Markdown file under
+`.changes/unreleased/`. Name it with lowercase letters, digits, and hyphens,
+for example `.changes/unreleased/skill-tool-order.md`:
+
+```md
+---
+kind: bug
+resource: sreagent_skill
+---
+Keep the order of `tools` stable across reads.
+```
+
+- `kind` is required and is one of `breaking`, `feature`, `bug`, `docs`, or
+  `internal`.
+- `resource` is optional and names the affected `sreagent_*` resource or data
+  source.
+- The body is one or two sentences written for provider users.
+
+`providertool check -static` validates every fragment. To preview release
+notes, run `go run -C tools ./cmd/providertool changelog -version vX.Y.Z`.
+
+## Schema Compatibility
+
+`providertool check` compares the provider schema with the last release in
+`schema/baseline.json`. It flags removed resources, data sources, attributes
+and blocks. It also checks for type and nesting changes, new requirements
+and configurable attributes that become computed only. Terraform omits plan
+modifiers from the schema JSON, so the check cannot detect a new
+`RequiresReplace`.
+
+When a breaking change is intended, add an entry with a reason to
+`schema/exceptions.json`:
+
+```json
+[
+  {
+    "finding": "removed-attribute: resource.sreagent_skill.legacy",
+    "reason": "Deprecated in v0.2.0 and removed in v0.3.0."
+  }
+]
+```
+
+The check also fails on an exception that no longer matches a finding, so
+refresh the baseline and remove stale entries after each release.
+
+The conformance test checks Go field tags against the Terraform schema.
+For `example_item`, it recognizes `ExampleItemResourceModel`,
+`ExampleItemDataSourceModel` or a shared `ExampleItemModel`. Register nested
+models and other names in `internal/provider/model_parity_test.go`.
