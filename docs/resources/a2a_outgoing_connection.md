@@ -4,14 +4,17 @@ page_title: "sreagent_a2a_outgoing_connection Resource - sreagent"
 subcategory: ""
 description: |-
   **Preview:** This resource manages a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.
-  Manages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (GET/PUT/DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity.
+  Manages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (GET/PUT/DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity. Each Agent Card URL can have only one connection on an agent.
+  A successful apply does not show that the peer accepts the caller. The peer agent must also approve it, for example with sreagent_a2a_incoming_connection.
 ---
 
 # sreagent_a2a_outgoing_connection (Resource)
 
 > **Preview:** This resource manages a preview Azure SRE Agent capability and requires `preview = true` in the provider block. Its schema may change before general availability.
 
-Manages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (`GET`/`PUT`/`DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}`). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity.
+Manages an outgoing Agent-to-Agent (A2A) connection on an Azure SRE Agent data-plane instance (`GET`/`PUT`/`DELETE /api/v2/extendedAgent/a2aOutgoingConnections/{name}`). Configures a remote A2A peer Agent Card URL authenticated with Microsoft Entra managed identity. Each Agent Card URL can have only one connection on an agent.
+
+A successful apply does not show that the peer accepts the caller. The peer agent must also approve it, for example with `sreagent_a2a_incoming_connection`.
 
 ## Example Usage
 

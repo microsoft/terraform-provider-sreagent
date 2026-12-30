@@ -27,18 +27,18 @@ const (
 
 func hookNameValidators() []validator.String {
 	return []validator.String{
-		validators.ExtensionName("hook"),
+		validators.StrictName("hook"),
 	}
 }
 
 func hookResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages a global lifecycle hook on an Azure SRE Agent data-plane instance.",
+		MarkdownDescription: "Manages a global lifecycle hook on an Azure SRE Agent data-plane instance. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Unique hook identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\\`, or `..`). Hook names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new hook to be created.",
+				MarkdownDescription: "Unique hook identifier used in the data-plane API path. Must contain 1 to 128 letters, digits, underscores, or hyphens. Hook names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new hook to be created.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -97,7 +97,7 @@ func hookResourceSchema() rschema.Schema {
 			},
 			"matcher": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Tool-name regular expression (for example `Bash.*`) or `*` to match all tools. Required when `event_type` is `PostToolUse`.",
+				MarkdownDescription: "Tool-name regular expression matched against the whole tool name (for example `RunInTerminal` or `RunInTerminal|RunAzCli.*`), or `*` to match all tools. Required when `event_type` is `PreToolUse` or `PostToolUse`. The SRE Agent accepts a pattern that matches no tool and never runs the hook, so check the tool name.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 				},

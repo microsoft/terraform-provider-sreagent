@@ -315,7 +315,7 @@ func TestScheduledTasksClient_CRUDAndIdempotentDelete(t *testing.T) {
 		EndTime:             stringPtr("2099-12-31T23:59:59Z"),
 		MaxExecutions:       int64Ptr(10),
 		NotificationChannel: stringPtr("ops-digest"),
-		ModelTier:           stringPtr("standard"),
+		ModelTier:           stringPtr("GeneralPurpose"),
 	})
 	if err != nil {
 		t.Fatalf("PutScheduledTask() error: %v", err)

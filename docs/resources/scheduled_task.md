@@ -32,7 +32,7 @@ resource "sreagent_scheduled_task" "paused_audit" {
   agent_prompt    = "Check subscription policy compliance and list non-compliant resources."
   description     = "Weekly compliance audit, created paused until sign-off."
   enabled         = false
-  agent_mode      = "readonly"
+  agent_mode      = "review"
 }
 ```
 
@@ -48,15 +48,15 @@ resource "sreagent_scheduled_task" "paused_audit" {
 ### Optional
 
 - `agent` (String) Optional target subagent name (`sreagent_subagent.name`) that runs the task instead of the main agent. Changing or removing this value forces replacement because the data plane ignores `agent` updates on an existing scheduled task.
-- `agent_mode` (String) Execution mode used for scheduled runs: `readonly`, `review`, or `autonomous`. Defaults to `autonomous`, even if the parent agent runs in review mode.
+- `agent_mode` (String) Execution mode used for scheduled runs: `review` or `autonomous`. Defaults to `autonomous`, even if the parent agent runs in review mode. Applying `autonomous` requires a role that can approve agent actions, such as `SRE Agent Administrator`.
 - `description` (String) Optional human-readable description of what the scheduled task checks or performs.
 - `enabled` (Boolean) Whether the scheduled task is enabled. `true` maps to server status `Active` and `false` maps to `Paused`. Defaults to `true`.
 - `end_time` (String) Optional RFC 3339 UTC timestamp (for example `2026-12-31T23:59:59Z`) after which the task stops running. Must be strictly after `start_time` when both are set. Updating between timestamps occurs in-place; removing `end_time` once set forces replacement because the data plane preserves the prior value on `PUT`.
 - `max_executions` (Number) Optional maximum number of times the scheduled task may execute (must be at least `1`). Updating between positive integers occurs in-place; removing `max_executions` once set forces replacement because the data plane preserves the prior value on `PUT`.
-- `model_tier` (String) Optional model tier override for scheduled task runs (for example `standard`).
+- `model_tier` (String) Optional model tier override for scheduled task runs (`ReasoningHeavy`, `ReasoningFast`, `GeneralPurpose`, or `SmallFast`, matched case-insensitively). Omit to use the default model.
 - `notification_channel` (String) Optional notification channel name used for task notifications.
 - `start_time` (String) RFC 3339 UTC timestamp when the schedule becomes eligible to run. If you change `cron_expression` after this time, the service moves the start to the current time. Terraform keeps an explicitly configured start time in state. If you omit `start_time`, Terraform uses the server value.
-- `thread_id` (String) Conversation thread ID to reuse across scheduled runs. Remove `thread_id` to start a new thread for each run.
+- `thread_id` (String) Optional GUID of the conversation thread reused across scheduled runs. Remove `thread_id` to start a new thread for each run.
 
 ### Read-Only
 

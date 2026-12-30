@@ -17,7 +17,7 @@ resource "sreagent_http_trigger" "deployment_check" {
   name         = "deployment-check"
   agent_prompt = "Verify service health and error rates after the rollout payload arrives."
   description  = "Read-only post-deployment verification webhook."
-  agent_mode   = "readonly"
+  agent_mode   = "review"
 }
 
 output "alert_webhook_url" {

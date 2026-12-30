@@ -17,5 +17,5 @@ resource "sreagent_scheduled_task" "paused_audit" {
   agent_prompt    = "Check subscription policy compliance and list non-compliant resources."
   description     = "Weekly compliance audit, created paused until sign-off."
   enabled         = false
-  agent_mode      = "readonly"
+  agent_mode      = "review"
 }

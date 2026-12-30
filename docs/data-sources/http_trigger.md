@@ -32,7 +32,7 @@ output "alert_webhook_url" {
 ### Read-Only
 
 - `agent` (String) Optional target subagent name that handles the trigger.
-- `agent_mode` (String) Execution mode used for triggered runs (`readonly`, `review`, or `autonomous`).
+- `agent_mode` (String) Execution mode used for triggered runs (`review` or `autonomous`).
 - `agent_prompt` (String) Optional prompt sent to the agent when the trigger is called.
 - `created_at` (String) UTC creation timestamp recorded by the server.
 - `created_by` (String) Creator identity recorded by the server.

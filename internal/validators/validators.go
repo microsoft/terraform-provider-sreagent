@@ -17,12 +17,12 @@ import (
 )
 
 var (
-	extensionNamePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	lowercaseUUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	a2aOutgoingNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	dnsLabelPattern        = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
-	nilUUIDString          = "00000000-0000-0000-0000-000000000000"
-	maxResourceIDLen       = 2048
+	extensionNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	lowercaseUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	strictNamePattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+	dnsLabelPattern      = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	nilUUIDString        = "00000000-0000-0000-0000-000000000000"
+	maxResourceIDLen     = 2048
 )
 
 // ValidateExtensionName verifies that value is a safe SRE Agent extension resource name
@@ -152,12 +152,30 @@ func A2ACallerKey() validator.String {
 	}
 }
 
-// ValidateA2AOutgoingName verifies that value matches the server's outgoing connection name pattern (^[A-Za-z0-9_-]{1,128}$).
-func ValidateA2AOutgoingName(value string) error {
-	if !a2aOutgoingNamePattern.MatchString(value) {
-		return fmt.Errorf("A2A outgoing connection name %q must contain 1 to 128 ASCII letters, digits, underscores, or hyphens", value)
+// ValidateStrictName verifies that value matches the name rule the server applies to subagents, hooks,
+// common prompts, tools, and A2A outgoing connections (^[A-Za-z0-9_-]{1,128}$). Unlike
+// ValidateExtensionName, it rejects dots and limits the length.
+func ValidateStrictName(value, noun string) error {
+	if !strictNamePattern.MatchString(value) {
+		return fmt.Errorf("%s name %q must contain 1 to 128 ASCII letters, digits, underscores, or hyphens", noun, value)
 	}
 	return nil
+}
+
+// StrictName returns a string validator enforcing ValidateStrictName for the given resource noun.
+func StrictName(noun string) validator.String {
+	return stringRuleValidator{
+		summary: fmt.Sprintf("Invalid %s Name", capitalizeWord(noun)),
+		desc:    fmt.Sprintf("value must be a valid %s name of 1 to 128 ASCII letters, digits, underscores, or hyphens", noun),
+		check: func(v string) error {
+			return ValidateStrictName(v, noun)
+		},
+	}
+}
+
+// ValidateA2AOutgoingName verifies that value matches the server's outgoing connection name pattern (^[A-Za-z0-9_-]{1,128}$).
+func ValidateA2AOutgoingName(value string) error {
+	return ValidateStrictName(value, "A2A outgoing connection")
 }
 
 // A2AOutgoingName returns a string validator enforcing ValidateA2AOutgoingName.
@@ -170,7 +188,8 @@ func A2AOutgoingName() validator.String {
 }
 
 // ValidateA2AAgentCardURL verifies that value is an absolute HTTPS DNS URL on the default port
-// without credentials, fragments, backslashes, control characters, or dot traversal segments.
+// without credentials, fragments, backslashes, control characters, or dot traversal segments. The hostname
+// must be lowercase and the path must be present, because the server otherwise stores a different URL.
 func ValidateA2AAgentCardURL(value string) error {
 	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\\') {
 		return fmt.Errorf("agent_card_url %q must be a valid absolute HTTPS DNS URL", value)
@@ -197,6 +216,9 @@ func ValidateA2AAgentCardURL(value string) error {
 			return fmt.Errorf("agent_card_url %q contains an invalid DNS label %q", value, label)
 		}
 	}
+	if host != strings.ToLower(host) || u.Path == "" {
+		return fmt.Errorf("agent_card_url %q must use a lowercase hostname and include a path (for example `https://example.com/.well-known/agent-card.json`), because the server rewrites other forms", value)
+	}
 	decodedPath, err := url.PathUnescape(u.EscapedPath())
 	if err != nil {
 		return fmt.Errorf("agent_card_url %q has an invalid URL path: %w", value, err)
@@ -213,13 +235,13 @@ func ValidateA2AAgentCardURL(value string) error {
 func A2AAgentCardURL() validator.String {
 	return stringRuleValidator{
 		summary: "Invalid Agent Card URL",
-		desc:    "value must be an absolute HTTPS DNS URL on the default port without credentials, fragments, or dot traversal segments",
+		desc:    "value must be an absolute HTTPS DNS URL on the default port with a lowercase hostname and a path, and without credentials, fragments, or dot traversal segments",
 		check:   ValidateA2AAgentCardURL,
 	}
 }
 
-// ValidateA2AManagedIdentityReference verifies an Azure managed identity resource ID against the
-// runtime's A2AConnectionPolicy.IsValidManagedIdentityReference rules.
+// ValidateA2AManagedIdentityReference verifies that resourceID is an Azure managed identity resource ID
+// that the server accepts for miType.
 func ValidateA2AManagedIdentityReference(miType, resourceID string) error {
 	if miType != "systemAssigned" && miType != "userAssigned" {
 		return fmt.Errorf("managed_identity_reference.type %q must be `systemAssigned` or `userAssigned`", miType)
@@ -276,6 +298,43 @@ func A2ADisplayName() validator.String {
 		summary: "Invalid Caller Display Name",
 		desc:    "value must be at most 128 characters without line breaks or control characters",
 		check:   ValidateA2ADisplayName,
+	}
+}
+
+// AgentMode returns a string validator that accepts `review` and `autonomous`. It also accepts the older
+// `readonly` value with a warning because the server still stores it.
+func AgentMode() validator.String {
+	return agentModeValidator{}
+}
+
+type agentModeValidator struct{}
+
+func (v agentModeValidator) Description(_ context.Context) string {
+	return "value must be `review` or `autonomous`"
+}
+
+func (v agentModeValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v agentModeValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	switch value := req.ConfigValue.ValueString(); value {
+	case "review", "autonomous":
+	case "readonly":
+		resp.Diagnostics.AddAttributeWarning(
+			req.Path,
+			"Deprecated Agent Mode",
+			"The SRE Agent no longer has a separate `readonly` mode and treats this value as `review`. Use `review` instead.",
+		)
+	default:
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Agent Mode",
+			fmt.Sprintf("Agent mode %q must be `review` or `autonomous`.", value),
+		)
 	}
 }
 

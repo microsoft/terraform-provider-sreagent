@@ -309,7 +309,7 @@ resource "sreagent_scheduled_task" "digest" {
   max_executions       = 5
   thread_id            = "11111111-2222-3333-4444-555555555555"
   notification_channel = "ops-digest"
-  model_tier           = "standard"
+  model_tier           = "GeneralPurpose"
 }
 `
 
@@ -356,7 +356,7 @@ resource "sreagent_scheduled_task" "digest" {
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "max_executions", "5"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "thread_id", "11111111-2222-3333-4444-555555555555"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "notification_channel", "ops-digest"),
-			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "model_tier", "standard"),
+			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "model_tier", "GeneralPurpose"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.digest", "created_by", "api"),
 		},
 		UpdateConfig: updateCfg,
@@ -646,7 +646,31 @@ resource "sreagent_scheduled_task" "bad" {
   agent_mode      = "interactive"
 }
 `,
-			wantError: `Attribute agent_mode value must be one of`,
+			wantError: `Invalid Agent Mode`,
+		},
+		{
+			name: "invalid model_tier rejected",
+			hcl: `
+resource "sreagent_scheduled_task" "bad" {
+  name            = "bad-tier"
+  cron_expression = "0 9 * * *"
+  agent_prompt    = "Check health."
+  model_tier      = "standard"
+}
+`,
+			wantError: `Attribute model_tier value must be one of`,
+		},
+		{
+			name: "invalid thread_id rejected",
+			hcl: `
+resource "sreagent_scheduled_task" "bad" {
+  name            = "bad-thread"
+  cron_expression = "0 9 * * *"
+  agent_prompt    = "Check health."
+  thread_id       = "not-a-guid"
+}
+`,
+			wantError: `Invalid GUID`,
 		},
 		{
 			name: "max_executions less than 1 rejected",
@@ -1010,7 +1034,7 @@ func TestUnit_ScheduledTaskDataSources(t *testing.T) {
 			EndTime:             stringPtr("2026-12-31T23:59:59Z"),
 			MaxExecutions:       int64Ptr(100),
 			NotificationChannel: stringPtr("ops-digest"),
-			ModelTier:           stringPtr("standard"),
+			ModelTier:           stringPtr("GeneralPurpose"),
 			CreatedBy:           "api",
 		},
 	})
@@ -1035,7 +1059,7 @@ data "sreagent_scheduled_task" "one" {
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "agent", "incident-investigator"),
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "max_executions", "100"),
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "notification_channel", "ops-digest"),
-					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "model_tier", "standard"),
+					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "model_tier", "GeneralPurpose"),
 					resource.TestCheckResourceAttr("data.sreagent_scheduled_task.one", "created_by", "api"),
 				),
 			},

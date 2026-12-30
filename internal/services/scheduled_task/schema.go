@@ -161,9 +161,9 @@ func scheduledTaskResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString(defaultScheduledTaskAgentMode),
-				MarkdownDescription: "Execution mode used for scheduled runs: `readonly`, `review`, or `autonomous`. Defaults to `autonomous`, even if the parent agent runs in review mode.",
+				MarkdownDescription: "Execution mode used for scheduled runs: `review` or `autonomous`. Defaults to `autonomous`, even if the parent agent runs in review mode. Applying `autonomous` requires a role that can approve agent actions, such as `SRE Agent Administrator`.",
 				Validators: []validator.String{
-					stringvalidator.OneOf("readonly", "review", "autonomous"),
+					validators.AgentMode(),
 				},
 			},
 			"agent": rschema.StringAttribute{
@@ -225,9 +225,9 @@ func scheduledTaskResourceSchema() rschema.Schema {
 			},
 			"thread_id": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Conversation thread ID to reuse across scheduled runs. Remove `thread_id` to start a new thread for each run.",
+				MarkdownDescription: "Optional GUID of the conversation thread reused across scheduled runs. Remove `thread_id` to start a new thread for each run.",
 				Validators: []validator.String{
-					validators.NonBlankString(),
+					validators.GUID(),
 				},
 			},
 			"notification_channel": rschema.StringAttribute{
@@ -239,9 +239,9 @@ func scheduledTaskResourceSchema() rschema.Schema {
 			},
 			"model_tier": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional model tier override for scheduled task runs (for example `standard`).",
+				MarkdownDescription: "Optional model tier override for scheduled task runs (`ReasoningHeavy`, `ReasoningFast`, `GeneralPurpose`, or `SmallFast`, matched case-insensitively). Omit to use the default model.",
 				Validators: []validator.String{
-					validators.NonBlankString(),
+					stringvalidator.OneOfCaseInsensitive("ReasoningHeavy", "ReasoningFast", "GeneralPurpose", "SmallFast"),
 				},
 			},
 			"created_by": rschema.StringAttribute{

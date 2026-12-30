@@ -53,7 +53,7 @@ so desired-state `PUT` and `DELETE` address connections directly by `name`.
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Unique connection name (dots are not permitted by the runtime). |
 | `description` | `string` | Required | None | Non-blank | Explains when the agent should delegate work to this peer. |
-| `agent_card_url` | `string` | Required | `RequiresReplace()` | Absolute HTTPS DNS URL, default port, no credentials/fragments/dot segments | Immutable after creation on the server (updates reject URL changes). |
+| `agent_card_url` | `string` | Required | `RequiresReplace()` | Absolute HTTPS DNS URL, default port, lowercase hostname, path present, no credentials/fragments/dot segments | Immutable after creation on the server (updates reject URL changes). |
 | `enabled` | `bool` | Optional, Computed | Default `true` | None | Always serialized explicitly on `PUT` because the runtime requires a non-null boolean. |
 | `managed_identity` | `object` | Optional | None | `type` in `client_id`, `mi_res_id`, `principal_id`, `object_id`; non-blank `value` | Optional managed identity selector. Omit to use the agent's default managed identity. |
 
@@ -80,13 +80,10 @@ so desired-state `PUT` and `DELETE` address connections directly by `name`.
 
 - `data.sreagent_a2a_outgoing_connection` takes Required `name` and returns all resource attributes as Computed.
 
-## Observed Server Behavior (Verified 2026-12-15)
+## Observed Server Behavior (Verified 2026-12-15, Updated 2026-12-23)
 
 - Verified against the data-plane A2A outgoing connection contract.
-- Live probe on the test agent (`2026-12-15`): `GET /api/v1/feature/status`
-  reported `"a2a": false` (A2A disabled on this test instance), and
-  both `GET /api/v2/extendedAgent/a2aOutgoingConnections` and
-  `GET /api/v2/a2a/outgoing-connections` returned HTTP `404` with
-  `Cache-Control: no-store` and `Content-Length: 0`. Unit tests validate the
-  full data-plane contract, and acceptance tests probe the route and skip
-  cleanly when A2A is disabled.
+- `PUT` stores a normalized `agentCardUrl`: the hostname becomes lowercase and a
+  missing path becomes `/`. The provider rejects both forms at plan time so state
+  matches the configuration.
+- `PUT` requires `properties.name`.
