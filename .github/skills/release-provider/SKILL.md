@@ -16,14 +16,28 @@ description: Procedure for cutting and publishing a SemVer release of registry.t
 3. Confirm the repository is public, the `release` GitHub environment has
    `GPG_PRIVATE_KEY` and `PASSPHRASE`, and `terraform-registry-manifest.json`
    declares protocol `6.0`.
-4. Push an annotated SemVer tag:
+4. In a release preparation pull request, batch the changelog fragments and
+   review the notes:
+   ```sh
+   go run -C tools ./cmd/providertool changelog -version vX.Y.Z -batch
+   ```
+   This writes `.changes/vX.Y.Z.md` and deletes the fragments it includes.
+   `release.yml` passes that file to GoReleaser as the release body.
+5. Push an annotated SemVer tag:
    ```sh
    git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin vX.Y.Z
    ```
-5. Wait for `.github/workflows/release.yml` to build the draft GitHub Release
+6. Wait for `.github/workflows/release.yml` to build the draft GitHub Release
    (`.goreleaser.yml` sets `release.draft: true`).
-6. Verify the `.zip` archives, `_SHA256SUMS` (13 lines: the 12 `.zip` archives
+7. Verify the `.zip` archives, `_SHA256SUMS` (13 lines: the 12 `.zip` archives
    and `_manifest.json`, with no `.sbom.json` entries), `_SHA256SUMS.sig`,
    `_manifest.json`, and SBOMs, then publish the draft release so the
    Terraform Public Registry indexes `vX.Y.Z`.
+8. Refresh the schema compatibility baseline from the new tag, delete any
+   entries in `schema/exceptions.json` that the check reports as stale, and
+   merge the result:
+   ```sh
+   go run -C tools ./cmd/providertool schema-diff -write -ref vX.Y.Z
+   go run -C tools ./cmd/providertool schema-diff
+   ```

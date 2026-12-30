@@ -39,3 +39,10 @@ excludeAgent: "code-review"
   other steps read, and `fullOnly` when they are too slow for `-quick`. Mark
   them `static` when they need only Go and read text files, and `docs` when
   they check generated docs or examples.
+- `schema-diff` compares `terraform providers schema -json` with
+  `schema/baseline.json` and runs in the full `check` only. `-write -ref
+  vX.Y.Z` refreshes the baseline from a tag. Reviewed breaking changes go in
+  `schema/exceptions.json` with a reason.
+- `changelog -version vX.Y.Z` assembles `.changes/unreleased/*.md` into release
+  notes, and `-batch` writes `.changes/vX.Y.Z.md`. `check -static` validates
+  the fragments.

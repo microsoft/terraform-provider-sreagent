@@ -43,6 +43,10 @@ func run(ctx context.Context, args []string) error {
 		return runScaffoldCmd(args[1:])
 	case "dev-overrides":
 		return runDevOverridesCmd(ctx, args[1:])
+	case "schema-diff":
+		return runSchemaDiffCmd(ctx, args[1:])
+	case "changelog":
+		return runChangelogCmd(args[1:])
 	case "-h", "--help", "help":
 		printUsage(os.Stdout)
 		return nil
@@ -74,7 +78,13 @@ Subcommands:
   scaffold -name <snake_name> -path </api/v2/...> -wire-type <WireType> [-dir <repo_root>]
       Generate boilerplate files for a new named data-plane resource and companion data sources.
   dev-overrides [-build]
-      Optionally build the provider binary and print a Terraform CLI dev_overrides snippet.`)
+      Optionally build the provider binary and print a Terraform CLI dev_overrides snippet.
+  schema-diff [-write] [-ref <git-ref>]
+      Compare the provider schema with schema/baseline.json and fail on breaking changes,
+      or write the baseline from a release tag with -write -ref vX.Y.Z.
+  changelog -version vX.Y.Z [-o <file>] [-batch]
+      Assemble .changes/unreleased fragments into release notes, or batch them into
+      .changes/vX.Y.Z.md with -batch.`)
 }
 
 // findRepoRoot locates the repository root starting from startDir by walking up

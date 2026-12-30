@@ -65,6 +65,11 @@ func runCheckCmd(ctx context.Context, args []string) error {
 	}
 	toolsDir := filepath.Join(repoRoot, "tools")
 
+	// The docs, example validation, and schema compatibility steps share one
+	// provider build and one `terraform providers schema -json` dump.
+	build := newProviderBuild(ctx, repoRoot)
+	defer build.cleanup()
+
 	testOpts := goTestOptions{
 		race:     *race,
 		raceAll:  *raceAll,
@@ -194,6 +199,24 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			},
 		},
 		{
+			name:     "Checking changelog fragments in .changes/unreleased",
+			parallel: true,
+			static:   true,
+			fn: func(w io.Writer) error {
+				problems, err := checkChangeFragments(repoRoot)
+				if err != nil {
+					return err
+				}
+				if len(problems) > 0 {
+					for _, p := range problems {
+						_, _ = fmt.Fprintf(w, "  %s\n", p)
+					}
+					return fmt.Errorf("found %d invalid changelog fragment(s)", len(problems))
+				}
+				return nil
+			},
+		},
+		{
 			name:     "Checking spec/resources for unresolved TODOs",
 			parallel: true,
 			static:   true,
@@ -297,7 +320,7 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			fullOnly: true,
 			docs:     true,
 			fn: func(io.Writer) error {
-				return checkAndValidateDocs(ctx, repoRoot, toolsDir, *fix)
+				return checkAndValidateDocs(ctx, repoRoot, toolsDir, build, *fix)
 			},
 		},
 		{
@@ -305,7 +328,18 @@ func runCheckCmd(ctx context.Context, args []string) error {
 			fullOnly: true,
 			docs:     true,
 			fn: func(io.Writer) error {
-				return validateExamples(ctx, repoRoot)
+				return validateExamples(ctx, repoRoot, build)
+			},
+		},
+		{
+			name:     "Checking schema compatibility with " + schemaBaselinePath,
+			fullOnly: true,
+			fn: func(w io.Writer) error {
+				raw, err := build.providersSchemaJSON()
+				if err != nil {
+					return err
+				}
+				return checkSchemaCompatibility(w, repoRoot, raw)
 			},
 		},
 	}
@@ -335,15 +369,21 @@ func runCheckCmd(ctx context.Context, args []string) error {
 	return nil
 }
 
-func checkAndValidateDocs(ctx context.Context, repoRoot, toolsDir string, fix bool) error {
+func checkAndValidateDocs(ctx context.Context, repoRoot, toolsDir string, build *providerBuild, fix bool) error {
 	docsDir := filepath.Join(repoRoot, "docs")
 	beforeHashes, err := hashDirectory(repoRoot, docsDir)
 	if err != nil {
 		return err
 	}
 
-	if err := runStreaming(ctx, toolsDir, "go", "generate", "./..."); err != nil {
-		return fmt.Errorf("go generate ./... failed in tools/: %w", err)
+	// Passing the shared schema dump lets tfplugindocs skip its own provider
+	// build and Terraform init. `go generate` in tools/ still works without it.
+	schemaFile, err := build.tfplugindocsSchemaFile()
+	if err != nil {
+		return err
+	}
+	if err := runStreaming(ctx, toolsDir, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "generate", "--provider-dir", "..", "--provider-name", "sreagent", "--providers-schema", schemaFile); err != nil {
+		return fmt.Errorf("tfplugindocs generate failed: %w", err)
 	}
 	if err := runStreaming(ctx, toolsDir, "go", "run", "github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs", "validate", "--provider-dir", "..", "--provider-name", "sreagent"); err != nil {
 		return fmt.Errorf("tfplugindocs validate failed: %w", err)
@@ -451,36 +491,9 @@ func diffHashMaps(before, after map[string]string) []string {
 	return changed
 }
 
-func validateExamples(ctx context.Context, repoRoot string) error {
-	tempDir, err := os.MkdirTemp("", "sreagent-check-*")
+func validateExamples(ctx context.Context, repoRoot string, build *providerBuild) error {
+	env, tempDir, err := build.terraformEnv()
 	if err != nil {
-		return fmt.Errorf("creating temp dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(tempDir) }()
-
-	binDir := filepath.Join(tempDir, "bin")
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		return err
-	}
-
-	binName := "terraform-provider-sreagent"
-	if runtime.GOOS == "windows" {
-		binName += ".exe"
-	}
-	binPath := filepath.Join(binDir, binName)
-	if err := runStreaming(ctx, repoRoot, "go", "build", "-o", binPath, "."); err != nil {
-		return fmt.Errorf("building temporary provider binary: %w", err)
-	}
-
-	tfrcPath := filepath.Join(tempDir, "dev.tfrc")
-	tfrc := fmt.Sprintf(`provider_installation {
-  dev_overrides {
-    "registry.terraform.io/microsoft/sreagent" = %q
-  }
-  direct {}
-}
-`, filepath.ToSlash(binDir))
-	if err := os.WriteFile(tfrcPath, []byte(tfrc), 0o600); err != nil {
 		return err
 	}
 
@@ -489,7 +502,6 @@ func validateExamples(ctx context.Context, repoRoot string) error {
 		return err
 	}
 
-	env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+tfrcPath)
 	validateRoot := filepath.Join(tempDir, "validate")
 
 	stageDirs := make([]string, len(exampleDirs))
