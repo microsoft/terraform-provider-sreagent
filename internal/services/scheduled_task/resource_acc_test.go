@@ -145,6 +145,7 @@ resource "sreagent_scheduled_task" "test" {
   enabled              = false
   end_time             = "2099-06-01T00:00:00Z"
   max_executions       = 5
+  thread_id            = "11111111-2222-3333-4444-555555555555"
   notification_channel = "ops-digest"
   model_tier           = "standard"
 }
@@ -198,6 +199,7 @@ resource "sreagent_scheduled_task" "test" {
 			resource.TestCheckResourceAttrSet("sreagent_scheduled_task.test", "start_time"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "end_time", "2099-06-01T00:00:00Z"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "max_executions", "5"),
+			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "thread_id", "11111111-2222-3333-4444-555555555555"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "notification_channel", "ops-digest"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "model_tier", "standard"),
 			resource.TestCheckResourceAttrSet("sreagent_scheduled_task.test", "created_by"),
@@ -212,6 +214,8 @@ resource "sreagent_scheduled_task" "test" {
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "start_time", "2099-01-01T00:00:00Z"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "end_time", "2099-12-31T23:59:59Z"),
 			resource.TestCheckResourceAttr("sreagent_scheduled_task.test", "max_executions", "10"),
+			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "thread_id"),
+			resource.TestCheckNoResourceAttr("data.sreagent_scheduled_task.read", "thread_id"),
 			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "description"),
 			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "notification_channel"),
 			resource.TestCheckNoResourceAttr("sreagent_scheduled_task.test", "model_tier"),
