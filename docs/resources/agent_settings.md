@@ -4,14 +4,20 @@ page_title: "sreagent_agent_settings Resource - sreagent"
 subcategory: ""
 description: |-
   Manages the singleton default global settings on an Azure SRE Agent data-plane instance (GET/PUT /api/v2/extendedAgent/globalSettings/default).
-  Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live default settings intact.
+  Applying this resource requires a role that can write agent configuration and approve agent actions, such as SRE Agent Administrator.
+  Omitting custom_instructions, tool_permissions, or approval_expiration clears that setting on the agent, including a value set in the portal. Tool and skill status overrides that are not in the configuration are left alone.
+  Updates preserve unmodeled server properties and unmanaged status overrides. The agent has no DELETE route for these settings, so destroying this resource removes it from Terraform state with a warning and leaves the agent's live default settings intact.
 ---
 
 # sreagent_agent_settings (Resource)
 
 Manages the singleton `default` global settings on an Azure SRE Agent data-plane instance (`GET`/`PUT /api/v2/extendedAgent/globalSettings/default`).
 
-Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.
+Applying this resource requires a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.
+
+Omitting `custom_instructions`, `tool_permissions`, or `approval_expiration` clears that setting on the agent, including a value set in the portal. Tool and skill status overrides that are not in the configuration are left alone.
+
+Updates preserve unmodeled server properties and unmanaged status overrides. The agent has no `DELETE` route for these settings, so destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.
 
 ## Example Usage
 
@@ -21,8 +27,8 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    ask   = ["RestartContainerApp"]
-    deny  = ["RunShellCommand"]
+    ask   = ["RunAzCliWriteCommands"]
+    deny  = ["UploadKnowledgeDocument"]
   }
 
   approval_expiration = {
@@ -42,9 +48,9 @@ resource "sreagent_agent_settings" "default" {
 ### Optional
 
 - `approval_expiration` (Attributes) Controls automatic expiration of pending tool-approval requests (`properties.approvalExpirationSetting`). (see [below for nested schema](#nestedatt--approval_expiration))
-- `custom_instructions` (String) Agent-wide custom instructions applied across conversations (`properties.customInstructions`). Omit to clear.
+- `custom_instructions` (String) Agent-wide custom instructions applied across conversations (`properties.customInstructions`). At most 16,384 bytes, without `{{`, `}}`, or `<user-instruction>` tags. Omit to clear.
 - `skill_statuses` (Map of Boolean) Map of built-in skill names to enabled states. Names match ignoring case. The agent omits default values, so Terraform cannot detect a skill reset to its default outside Terraform.
-- `tool_permissions` (Attributes) Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). The provider always sends all three arrays to the data plane, using empty lists for omitted categories. (see [below for nested schema](#nestedatt--tool_permissions))
+- `tool_permissions` (Attributes) Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). Each entry is a tool name or a pattern: a wildcard such as `Get*`, a tool with an argument pattern such as `RunInTerminal(git status)`, or an MCP tool. The three lists can hold at most 1,000 entries in total. The provider always sends all three arrays to the data plane, using empty lists for omitted categories. The agent keeps one set of these rules, so this attribute replaces rules added in the portal. Manage them in one place. (see [below for nested schema](#nestedatt--tool_permissions))
 - `tool_statuses` (Map of Boolean) Map of built-in tool names to enabled states. Names match ignoring case. Terraform tracks only the specified tools and reads their defaults from the built-in tool inventory when the agent omits an override.
 
 ### Read-Only
@@ -60,7 +66,7 @@ Required:
 
 Optional:
 
-- `expiration_in_minutes` (Number) Number of minutes before a pending approval request expires (`approvalExpirationInMinutes`). Must be at least `1` when set.
+- `expiration_in_minutes` (Number) Number of minutes before a pending approval request expires (`approvalExpirationInMinutes`). Must be from `1` to `1440` when set.
 
 
 <a id="nestedatt--tool_permissions"></a>
@@ -68,9 +74,9 @@ Optional:
 
 Optional:
 
-- `allow` (Set of String) Unordered set of tool names allowed to run without approval prompts.
-- `ask` (Set of String) Unordered set of tool names that require user approval before execution.
-- `deny` (Set of String) Unordered set of tool names denied from execution.
+- `allow` (Set of String) Unordered set of permission patterns for tools allowed to run without approval prompts.
+- `ask` (Set of String) Unordered set of permission patterns for tools that require user approval before execution.
+- `deny` (Set of String) Unordered set of permission patterns for tools denied from execution.
 
 ## Import
 

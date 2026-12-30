@@ -58,8 +58,8 @@ in [README.md](README.md).
 | `url` | `string` | Required | None | HTTPS on port 443, no embedded passwords or unrelated userinfo (Azure DevOps `https://<org>@dev.azure.com/<org>/...` allowed), no query/fragment, no trailing `/` or `.git` | HTTPS clone URL. Mutable in place. |
 | `description` | `string` | Optional | None | Non-blank | Optional summary. Cleared in-place by sending `""`. |
 | `type` | `string` | Computed | Preserves state when `url` is unchanged | Server-derived (`GitHub`, `AzureDevOps`, `GitLab`) | Unconditionally derived by the server from `url`. |
-| `branch` | `string` | Optional | None | Non-blank | Git branch to check out; omit for the default branch. Cleared in-place by sending `""`. |
-| `sparse_checkout_paths` | `set(string)` | Optional | None | Non-blank elements | Repository-relative paths for Git sparse checkout. Mutually exclusive with `auto_register_skills = true`. Cleared in-place by sending `[]`. |
+| `branch` | `string` | Optional | None | Valid Git branch name | Git branch to check out; omit for the default branch. Cleared in-place by sending `""`. |
+| `sparse_checkout_paths` | `set(string)` | Optional | None | Relative directory paths | Repository-relative paths for Git sparse checkout. Glob patterns are not supported. Mutually exclusive with `auto_register_skills = true`. Cleared in-place by sending `[]`. |
 | `auto_register_skills` | `bool` | Optional, Computed | Default `false` | Mutually exclusive with non-empty `sparse_checkout_paths` | Static constant default. |
 | `feed_credentials` | `list(object({ org_name = string, feed_url = string, feed_type = string, source_name = optional(string), pat_wo = optional(string), pat_wo_version = int64 }))` | Optional | None | HTTPS `feed_url`, `feed_type` in `NuGet`/`Npm`/`Pip`, `pat_wo` is `WriteOnly`, `pat_wo_version >= 1` | Non-secret metadata preserved from state on `Read` because server `GET` omits `feedCredentials`. Cleared in-place by sending `[]`. |
 
@@ -75,7 +75,8 @@ schema so background Git cloning never causes drift on a subsequent
   covering every non-write-only resource attribute above (`feed_credentials` is
   omitted because the server never returns it on `GET`), plus point-in-time
   read-only status attributes: `clone_status`, `local_path`, `latest_commit`,
-  `last_successful_sync`, and `scan_status`.
+  `last_successful_sync`, `error_message`, `scan_status`, and
+  `scan_pull_request_url`.
 
 ## Provider Behavior (Unit-Tested)
 
@@ -88,6 +89,11 @@ schema so background Git cloning never causes drift on a subsequent
 - The resource preserves hostname casing, the optional Azure DevOps organization
   prefix, and an explicit `:443` when the server returns the equivalent URL.
   A different path still produces a diff. Import and data sources use the server URL.
+- `sparse_checkout_paths` entries must be plain directory paths in the form the
+  server stores: no globs, no backslashes, and no leading, trailing, or repeated
+  `/`.
+- `branch` follows Git branch naming rules (no spaces, `..`, leading `-`, or
+  `.lock` suffix), so an invalid name fails at plan time.
 - `ValidateConfig` rejects `auto_register_skills = true` combined with non-empty
   `sparse_checkout_paths` at plan time.
 - `Update` sends `""` for cleared `description` and `branch` and `[]` for
@@ -109,6 +115,8 @@ schema so background Git cloning never causes drift on a subsequent
 - The server normalizes `properties.url` by stripping trailing `/` and `.git`
   suffixes. On 2026-12-29, the server also lowercased the hostname and removed
   the organization prefix from an Azure DevOps clone URL.
+- The server strips a trailing `/` from `sparseCheckoutPaths` entries and rejects
+  glob patterns such as `src/**` with HTTP `400`.
 - The server unconditionally derives `properties.type` from the `url` host
   (`github.com` -> `GitHub`, `gitlab.com` -> `GitLab`, Azure DevOps and other
   hosts -> `AzureDevOps`), overriding any client-supplied `type` value.

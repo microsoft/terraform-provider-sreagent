@@ -91,8 +91,9 @@ func TestAcc_KnowledgeFileResource_Lifecycle(t *testing.T) {
 provider "sreagent" {}
 
 resource "sreagent_knowledge_file" "test" {
-  name    = %q
-  content = "# Terraform acceptance test\n\nCreated by TestAcc_KnowledgeFileResource_Lifecycle.\n"
+  name        = %q
+  description = "Terraform acceptance test file"
+  content     = "# Terraform acceptance test\n\nCreated by TestAcc_KnowledgeFileResource_Lifecycle.\n"
 }
 `, nameV1)
 
@@ -130,6 +131,7 @@ resource "sreagent_knowledge_file" "test" {
 		CreateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", nameV1),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", nameV1),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "description", "Terraform acceptance test file"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "81"),
 			resource.TestCheckResourceAttrSet("sreagent_knowledge_file.test", "content_sha256"),
@@ -140,6 +142,7 @@ resource "sreagent_knowledge_file" "test" {
 		UpdateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", nameV1),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "tfacc-kf-"+suffix+"-renamed.md"),
+			resource.TestCheckNoResourceAttr("sreagent_knowledge_file.test", "description"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "43"),
 			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_name", "tfacc-kf-"+suffix+"-renamed.md"),

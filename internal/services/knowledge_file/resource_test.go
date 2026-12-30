@@ -39,6 +39,7 @@ type mockKnowledgeFileServer struct {
 	deleteCount      int
 	uploadSeq        int
 	returnHTMLStatus int
+	failAfterPut     bool
 	lastPutProps     map[string]any
 	server           *httptest.Server
 }
@@ -190,8 +191,13 @@ func (m *mockKnowledgeFileServer) handle(w http.ResponseWriter, r *http.Request)
 		}
 		props["dataSource"] = storedName
 		props["source"] = "Agent"
+		description, hasDescription := ext["description"]
+		if existing, ok := m.items[key]; ok && !hasDescription {
+			description = existing.properties["extendedProperties"].(map[string]any)["description"]
+		}
 		props["extendedProperties"] = map[string]any{
 			"displayName":       ext["displayName"],
+			"description":       description,
 			"contentType":       ext["contentType"],
 			"fileSize":          len(content),
 			"createdAt":         createdAt,
@@ -200,6 +206,12 @@ func (m *mockKnowledgeFileServer) handle(w http.ResponseWriter, r *http.Request)
 		}
 		item := &mockConnector{name: storedName, properties: props, content: content}
 		m.items[key] = item
+		if m.failAfterPut {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"indexing failed"}`))
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(m.envelope(item))
 	case http.MethodDelete:
@@ -227,8 +239,9 @@ func TestUnit_KnowledgeFileResource_LifecycleContract(t *testing.T) {
 
 	createCfg := providertest.ProviderBlock(srv.url()) + `
 resource "sreagent_knowledge_file" "test" {
-  name    = "contoso-architecture.md"
-  content = "# Contoso architecture\n"
+  name        = "contoso-architecture.md"
+  description = "Contoso service map"
+  content     = "# Contoso architecture\n"
 }
 `
 	updateCfg := providertest.ProviderBlock(srv.url()) + `
@@ -257,6 +270,7 @@ resource "sreagent_knowledge_file" "test" {
 		CreateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "name", "contoso-architecture.md"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "contoso-architecture.md"),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "description", "Contoso service map"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_sha256", sha256Hex("# Contoso architecture\n")),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "23"),
@@ -278,6 +292,7 @@ resource "sreagent_knowledge_file" "test" {
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "contoso-architecture-v2.md"),
+			resource.TestCheckNoResourceAttr("sreagent_knowledge_file.test", "description"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_sha256", sha256Hex("# Contoso architecture v2\n")),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "26"),
@@ -627,4 +642,23 @@ resource "sreagent_knowledge_file" "bad" {
 			}
 		})
 	}
+}
+
+func TestUnit_KnowledgeFileResource_FailedCreateThatSavedSuggestsImport(t *testing.T) {
+	t.Parallel()
+	srv := newMockKnowledgeFileServer(t)
+	srv.failAfterPut = true
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
+		Steps: []resource.TestStep{
+			contract.ExpectErrorStep(providertest.ProviderBlock(srv.url())+`
+resource "sreagent_knowledge_file" "runbook" {
+  name      = "runbook"
+  file_name = "runbook.md"
+  content   = "Restart the service."
+}
+`, regexp.MustCompile(`(?s)Unable to Create Knowledge File.*terraform import`)),
+		},
+	})
 }

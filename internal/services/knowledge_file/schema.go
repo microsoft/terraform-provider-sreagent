@@ -222,7 +222,7 @@ func knowledgeFileResourceSchema() rschema.Schema {
 			"file_name": rschema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "File name shown in the Azure SRE Agent portal, including the extension (for example `runbook.md`). Defaults to `name`. The extension selects the default `content_type`. Changing the extension replaces the file so the search index uses the new format. Renaming the file without changing the extension updates it in place. The agent indexes only `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`, `.xls`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.json`, `.csv`, `.log`, `.yaml`, `.yml`, `.xml`, `.ini`, `.conf`, `.cfg`, `.config`, and `.properties` files. Other extensions upload successfully but produce a plan warning because the agent does not index them.",
+				MarkdownDescription: "File name shown in the Azure SRE Agent portal, including the extension (for example `runbook.md`). Defaults to `name`. The extension selects the default `content_type`. Changing the extension replaces the file so the search index uses the new format. Renaming the file without changing the extension updates it in place. The agent indexes only `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`, `.xls`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.json`, `.csv`, `.log`, `.yaml`, `.yml`, `.xml`, `.ini`, `.conf`, `.cfg`, `.config`, and `.properties` files. Other extensions upload successfully but produce a plan warning because the agent does not index them. To index a source file, add `.txt` to its name (for example `main.tf.txt`).",
 				PlanModifiers: []planmodifier.String{
 					defaultFileNameToName{},
 					stringplanmodifier.RequiresReplaceIf(
@@ -238,6 +238,13 @@ func knowledgeFileResourceSchema() rschema.Schema {
 				Validators: []validator.String{
 					validators.NonBlankString(),
 					stringvalidator.RegexMatches(fileNamePattern, "must not contain path separators"),
+				},
+			},
+			"description": rschema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Human-readable description of the file. Remove it to clear the stored description.",
+				Validators: []validator.String{
+					validators.NonBlankString(),
 				},
 			},
 			"content": rschema.StringAttribute{

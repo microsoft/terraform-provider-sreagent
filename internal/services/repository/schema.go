@@ -276,21 +276,22 @@ func repositoryResourceSchema() rschema.Schema {
 				MarkdownDescription: "Optional Git branch name to check out. Omit to track the repository's default branch.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
+					validators.GitBranch(),
 				},
 			},
 			"sparse_checkout_paths": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Optional unordered set of repository-relative paths to check out using Git sparse checkout (for example `[\"src\", \"deploy\"]`). Cannot be combined with `auto_register_skills = true`.",
+				MarkdownDescription: "Optional unordered set of repository-relative directory paths to check out using Git sparse checkout (for example `[\"src\", \"deploy/prod\"]`). Use `/` separators without a leading or trailing slash. Glob patterns such as `src/**` are not supported. Cannot be combined with `auto_register_skills = true`.",
 				Validators: []validator.Set{
-					setvalidator.ValueStringsAre(validators.NonBlankString()),
+					setvalidator.ValueStringsAre(validators.RepositoryDirectoryPath()),
 				},
 			},
 			"auto_register_skills": rschema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty.",
+				MarkdownDescription: "Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty. Turning it on requires permission to write agent configuration. Turning it off, or deleting the repository while it is on, requires permission to delete agent configuration.",
 			},
 			"feed_credentials": rschema.ListNestedAttribute{
 				Optional:            true,

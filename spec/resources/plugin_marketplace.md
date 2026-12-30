@@ -77,8 +77,8 @@ causing drift on a subsequent `terraform plan`.
   attributes covering every non-write-only resource attribute above (including
   read-only `credentials.auth_method`, never `pat_wo` or `pat_wo_version`),
   plus point-in-time read-only status attributes: `clone_status`,
-  `clone_operation_id`, `authentication_mode`, `authentication_provider`, and
-  `authentication_healthy`.
+  `clone_error`, `clone_operation_id`, `authentication_mode`,
+  `authentication_provider`, and `authentication_healthy`.
 
 ## Provider Behavior (Unit-Tested)
 
@@ -134,3 +134,6 @@ causing drift on a subsequent `terraform plan`.
 - `DELETE /api/v2/extendedAgent/pluginMarketplaces/{name}` returns HTTP `202`
   on first delete (with an immediate subsequent `GET` returning HTTP `404`) and
   HTTP `204` on repeat delete of a non-existent marketplace.
+- `cloneError` holds the clone failure text and is null after a successful
+  clone. A repository that the server cannot reach fails the `PUT` itself with
+  HTTP `401` (2026-12-23), so `cloneError` reports only later failures.

@@ -113,9 +113,14 @@ func (r *KnowledgeFileResource) Create(ctx context.Context, req resource.CreateR
 			)
 			return
 		}
+		detail := err.Error()
+		// The pre-flight GET found no connector, so one that exists now came from this request.
+		if _, getErr := r.client.GetKnowledgeFile(ctx, name); getErr == nil {
+			detail += fmt.Sprintf("\n\nThe agent saved the knowledge file before it returned this error. Import it before you apply again: `terraform import sreagent_knowledge_file.<resource_name> %s`.", name)
+		}
 		resp.Diagnostics.AddError(
 			"Unable to Create Knowledge File",
-			err.Error(),
+			detail,
 		)
 		return
 	}

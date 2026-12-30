@@ -45,6 +45,10 @@ func knowledgeFileDataSourceAttributes() map[string]dschema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "File name shown in the Azure SRE Agent portal, including the extension.",
 		},
+		"description": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Human-readable description of the file.",
+		},
 		"content_type": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "MIME type stored with the file.",

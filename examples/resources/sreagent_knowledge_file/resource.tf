@@ -4,8 +4,9 @@ variable "docs_dir" {
 }
 
 resource "sreagent_knowledge_file" "architecture" {
-  name    = "contoso-architecture.md"
-  content = file("${var.docs_dir}/contoso-architecture.md")
+  name        = "contoso-architecture.md"
+  description = "Service map, dependencies, and data flow for the Contoso app."
+  content     = file("${var.docs_dir}/contoso-architecture.md")
 }
 
 resource "sreagent_knowledge_file" "escalation_policy" {

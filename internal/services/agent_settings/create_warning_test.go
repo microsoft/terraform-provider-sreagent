@@ -90,7 +90,7 @@ func TestAgentSettingsResource_CreateWarnsOnOmittedNonDefaultFields(t *testing.T
 			"type": "GlobalSettings",
 			"properties": {
 				"customInstructions": "Existing portal instructions.",
-				"toolPermissions": {"allow": ["QueryLogAnalytics"], "ask": [], "deny": []},
+				"toolPermissions": {"allow": ["SearchIncidents"], "ask": [], "deny": []},
 				"toolStatuses": [{"name": "MitigateIncident", "enabled": true}],
 				"skillStatuses": [],
 				"approvalExpirationSetting": {"enabled": true, "approvalExpirationInMinutes": 30}

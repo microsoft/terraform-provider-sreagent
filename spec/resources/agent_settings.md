@@ -29,8 +29,8 @@ settings.
     "customInstructions": "Always cite the runbook section used during triage.",
     "toolPermissions": {
       "allow": ["RunAzCliReadCommands"],
-      "ask": ["RestartContainerApp"],
-      "deny": ["RunShellCommand"]
+      "ask": ["RunAzCliWriteCommands"],
+      "deny": ["UploadKnowledgeDocument"]
     },
     "toolStatuses": [
       {"name": "MitigateIncident", "enabled": true},
@@ -52,9 +52,9 @@ settings.
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
 | `id` | `string` | Computed | `UseStateForUnknown()` | None | Fixed singleton identifier (`"default"`). |
-| `custom_instructions` | `string` | Optional | None | Non-blank | Agent-wide custom instructions (`properties.customInstructions`). Omit to clear to `""`. |
-| `tool_permissions` | `object` | Optional | None | Nested sets non-blank | Nested `allow`, `ask`, and `deny` `set(string)` attributes. |
-| `approval_expiration` | `object` | Optional | None | `expiration_in_minutes >= 1` | Nested `enabled` (`bool`, Required) and `expiration_in_minutes` (`int64`, Optional). |
+| `custom_instructions` | `string` | Optional | None | Non-blank, at most 16,384 bytes, no `{{`, `}}`, null bytes, or `<user-instruction>` tags | Agent-wide custom instructions (`properties.customInstructions`). Omit to clear to `""`. |
+| `tool_permissions` | `object` | Optional | None | Non-blank entries, no entries that differ only by case, at most 1,000 in total | Nested `allow`, `ask`, and `deny` `set(string)` attributes. |
+| `approval_expiration` | `object` | Optional | None | `expiration_in_minutes` from 1 to 1440 | Nested `enabled` (`bool`, Required) and `expiration_in_minutes` (`int64`, Optional). |
 | `tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Tool overrides merged into `toolStatuses`. |
 | `skill_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Skill overrides merged into `skillStatuses`. |
 
@@ -121,6 +121,11 @@ match `az sre agent settings show`.
 - The agent stores overrides that differ from the built-in defaults. On 2026-12-29,
   the inventory returned `enabled`, `always`, and `disabled` modes even when both
   status arrays were empty. Unknown built-in tool names return HTTP `400`.
+- Disabling a tool whose `defaultMode` is `always` (for example `ReadFile`) is
+  rejected with HTTP `400`.
+- `PUT` requires `Microsoft.App/agents/extendedagents/write` and
+  `Microsoft.App/agents/threads/approve/action`. `SRE Agent Administrator`
+  grants both.
 - `GET /api/v2/extendedAgent/globalSettings` (collection path) and
   `GET /api/v2/extendedAgent/globalSettings/<other>` return HTTP `200`
   `text/html` (SPA fallback).

@@ -34,6 +34,7 @@ output "plugin_marketplace_clone_status" {
 - `authentication_healthy` (Boolean) Whether the connected host authentication was reported healthy on the last check, or null when unset.
 - `authentication_mode` (String) Host authentication mode reported by the agent (for example `shared`), or null when unset.
 - `authentication_provider` (String) Connected host authentication provider reported by the agent (for example `gitHub` or `azureDevOps`), or null when unset.
+- `clone_error` (String) Error from the last failed Git clone, or null when the clone succeeded.
 - `clone_operation_id` (String) Identifier of the latest background Git clone operation reported by the agent.
 - `clone_status` (String) Point-in-time Git clone status reported by the agent (for example `Cloning`, `Ready`, or `Failed`).
 - `credentials` (Attributes) Read-only per-marketplace credential metadata reported by the agent, or null when unset. Never exposes stored tokens. (see [below for nested schema](#nestedatt--credentials))

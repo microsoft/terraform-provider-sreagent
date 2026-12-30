@@ -214,7 +214,7 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    deny  = ["RunShellCommand"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   tool_statuses = {
@@ -229,7 +229,7 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    deny  = ["RunShellCommand"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   approval_expiration = {
@@ -247,9 +247,9 @@ resource "sreagent_agent_settings" "default" {
   custom_instructions = "Summarize root cause and impacted resources concisely."
 
   tool_permissions = {
-    allow = ["RunAzCliReadCommands", "QueryLogAnalytics"]
-    ask   = ["RestartContainerApp"]
-    deny  = ["RunShellCommand"]
+    allow = ["RunAzCliReadCommands", "SearchIncidents"]
+    ask   = ["MitigateIncident"]
+    deny  = ["RunAzCliWriteCommands"]
   }
 
   approval_expiration = {
@@ -299,7 +299,7 @@ resource "sreagent_agent_settings" "default" {}
 					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.allow.*", "RunAzCliReadCommands"),
 					resource.TestCheckNoResourceAttr("sreagent_agent_settings.default", "tool_permissions.ask"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_permissions.deny.#", "1"),
-					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.deny.*", "RunShellCommand"),
+					resource.TestCheckTypeSetElemAttr("sreagent_agent_settings.default", "tool_permissions.deny.*", "RunAzCliWriteCommands"),
 					resource.TestCheckNoResourceAttr("sreagent_agent_settings.default", "approval_expiration"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.%", "1"),
 					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "tool_statuses.MitigateIncident", "false"),
@@ -374,7 +374,7 @@ resource "sreagent_agent_settings" "default" {}
 						"tags": null,
 						"properties": {
 							"customInstructions": "Summarize root cause and impacted resources concisely.",
-							"toolPermissions": {"allow": ["RunAzCliReadCommands", "QueryLogAnalytics"], "ask": ["RestartContainerApp"], "deny": ["RunShellCommand"]},
+							"toolPermissions": {"allow": ["RunAzCliReadCommands", "SearchIncidents"], "ask": ["MitigateIncident"], "deny": ["RunAzCliWriteCommands"]},
 							"toolStatuses": [
 								{"name": "ResolveIncident", "enabled": true}
 							],
@@ -548,12 +548,32 @@ resource "sreagent_agent_settings" "default" {
 `, `Invalid Blank Value`},
 		{`
 resource "sreagent_agent_settings" "default" {
+  custom_instructions = "Hello {{name}}"
+}
+`, `Invalid Custom Instructions`},
+		{`
+resource "sreagent_agent_settings" "default" {
   approval_expiration = {
     enabled               = true
     expiration_in_minutes = 0
   }
 }
-`, `value must be at least 1`},
+`, `value must be between 1`},
+		{`
+resource "sreagent_agent_settings" "default" {
+  approval_expiration = {
+    enabled               = true
+    expiration_in_minutes = 1441
+  }
+}
+`, `value must be between 1`},
+		{`
+resource "sreagent_agent_settings" "default" {
+  tool_permissions = {
+    allow = ["Get*", "get*"]
+  }
+}
+`, `differ only by letter case`},
 		{`
 resource "sreagent_agent_settings" "default" {
   tool_permissions = {
@@ -572,6 +592,21 @@ resource "sreagent_agent_settings" "default" {
 	for _, tc := range cases {
 		providertest.ExpectConfigError(t, providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource), providerBlock+tc.hcl, regexp.MustCompile(tc.want))
 	}
+
+	// Terraform evaluates range() to build the 1,001 entries across both lists.
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
+		Steps: []resource.TestStep{
+			contract.ExpectErrorStep(providerBlock+`
+resource "sreagent_agent_settings" "default" {
+  tool_permissions = {
+    allow = [for i in range(600) : "allow${i}"]
+    deny  = [for i in range(401) : "deny${i}"]
+  }
+}
+`, regexp.MustCompile(`Too Many Tool Permission Entries`)),
+		},
+	})
 }
 
 func TestUnit_AgentSettingsDataSource_NotFoundReturnsDefaults(t *testing.T) {

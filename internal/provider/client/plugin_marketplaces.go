@@ -58,6 +58,7 @@ type PluginMarketplaceProperties struct {
 	// while still allowing data sources to surface point-in-time status.
 	CloneStatus      string                           `json:"cloneStatus,omitempty"`
 	CloneOperationID string                           `json:"cloneOperationId,omitempty"`
+	CloneError       *string                          `json:"cloneError,omitempty"`
 	Authentication   *PluginMarketplaceAuthentication `json:"authentication,omitempty"`
 
 	OwnershipFields

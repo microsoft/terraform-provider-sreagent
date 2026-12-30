@@ -34,8 +34,9 @@ returns file metadata.
 
 The provider sends the same `extendedProperties` keys as
 `az sre knowledge create --type file`: `fileName`, `displayName`,
-`contentType`, and `fileContent` (base64 of the raw file bytes). It does not
-send `dataSource`. The server sets `dataSource` to the connector name.
+`contentType`, and `fileContent` (base64 of the raw file bytes). It also always
+sends `description`, with `""` when the attribute is unset. It does not send
+`dataSource`. The server sets `dataSource` to the connector name.
 
 ```json
 {
@@ -46,6 +47,7 @@ send `dataSource`. The server sets `dataSource` to the connector name.
     "extendedProperties": {
       "fileName": "contoso-architecture.md",
       "displayName": "contoso-architecture.md",
+      "description": "Service map",
       "contentType": "text/markdown",
       "fileContent": "IyBDb250b3NvIGFyY2hpdGVjdHVyZQo="
     }
@@ -90,6 +92,7 @@ send `dataSource`. The server sets `dataSource` to the connector name.
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Matched case-insensitively. |
 | `file_name` | `string` | Optional, Computed | Defaults to `name`. An extension change requires replacement. | Non-blank, no `/` or `\` | Sent as `fileName` and `displayName`. Read from `displayName`, then `metadata.filename`. |
+| `description` | `string` | Optional | None | Non-blank | From `description`; `""` reads as null. |
 | `content` | `string` | Optional | None | Exactly one of `content` or `content_base64` | UTF-8 text. Stored in state. |
 | `content_base64` | `string` | Optional | None | Standard base64 | Binary content. Stored in state. |
 | `content_type` | `string` | Optional, Computed | Derived from the `file_name` extension, else `application/octet-stream` | Non-blank | Sent as `contentType`. |
@@ -107,12 +110,14 @@ indexes (`.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`,
 ## Data Source Schema
 
 - **`data.sreagent_knowledge_file`:** `name` (Required), plus Computed
-  `file_name`, `content_type`, `file_size`, `created_at`, and
+  `file_name`, `description`, `content_type`, `file_size`, `created_at`, and
   `last_modified_at`. The data source omits `content`, `content_base64`, and
   `content_sha256` because the server never returns file content.
 
 ## Provider Behavior (Unit-Tested)
 
+- When `Create` returns an error but the server saved the file, the error tells
+  the user to import the file before the next apply.
 - Inherits all shared behaviors in [README.md](README.md). `Update` preserves
   unmodeled top-level properties (such as `dataSource`, `identity`, and
   `source`) and always re-uploads the full file.
@@ -146,6 +151,9 @@ indexes (`.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`,
   and keeps the stored content, `contentType`, and `metadata.filename`. The
   provider always sends `fileContent`, including `""` for empty content, which
   replaces the stored bytes (`fileSize` `0`).
+- `description` round-trips (verified 2026-12-23). A `PUT` that omits it keeps
+  the stored value, and `""` clears it. An explicit `null` stores the text
+  `null`, so the provider never sends `null`.
 - Without `contentType`, the server stores `application/octet-stream`. Without
   `fileName`, `metadata.filename` becomes `{name}.bin`.
 - `fileSize` equals the decoded byte count. Empty content is accepted

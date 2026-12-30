@@ -3,8 +3,8 @@ resource "sreagent_agent_settings" "default" {
 
   tool_permissions = {
     allow = ["RunAzCliReadCommands"]
-    ask   = ["RestartContainerApp"]
-    deny  = ["RunShellCommand"]
+    ask   = ["RunAzCliWriteCommands"]
+    deny  = ["UploadKnowledgeDocument"]
   }
 
   approval_expiration = {
