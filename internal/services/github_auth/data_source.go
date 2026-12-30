@@ -38,7 +38,7 @@ func githubAuthDataSourceAttributes() map[string]dschema.Attribute {
 	return map[string]dschema.Attribute{
 		"name": dschema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Canonical underscore-encoded GitHub auth resource name to look up (for example `github_com` or `github_com|contoso`).",
+			MarkdownDescription: "Lowercase GitHub auth name to look up, such as `github_com` or `github_com|contoso|service.app`. Replace dots with underscores only in the host.",
 			Validators:          githubAuthNameValidators(),
 		},
 		"auth_type": dschema.StringAttribute{

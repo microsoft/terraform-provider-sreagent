@@ -23,7 +23,7 @@ data "sreagent_github_auth" "github_com" {
 
 ### Required
 
-- `name` (String) Canonical underscore-encoded GitHub auth resource name to look up (for example `github_com` or `github_com|contoso`).
+- `name` (String) Lowercase GitHub auth name to look up, such as `github_com` or `github_com|contoso|service.app`. Replace dots with underscores only in the host.
 
 ### Read-Only
 

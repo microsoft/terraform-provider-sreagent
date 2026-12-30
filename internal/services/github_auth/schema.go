@@ -22,8 +22,8 @@ import (
 )
 
 var (
-	githubScopeSegmentPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-	githubNameHostPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	githubScopeSegmentPattern = regexp.MustCompile(`^[a-z0-9._-]+$`)
+	githubNameHostPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 )
 
 // validateGitHubAuthName validates a canonical GitHub auth resource name such as
@@ -45,11 +45,11 @@ func validateGitHubAuthName(value string) error {
 		return fmt.Errorf("resource name %q supports at most three `|`-separated segments (`host|owner|repo`)", value)
 	}
 	if !githubNameHostPattern.MatchString(parts[0]) {
-		return fmt.Errorf("resource name %q must start with an alphanumeric character and use canonical host encoding (for example `github_com` or `contoso_ghe_com`)", value)
+		return fmt.Errorf("use a lowercase host with underscores in place of dots in the resource name (for example `github_com` or `contoso_ghe_com`)")
 	}
 	for i := 1; i < len(parts); i++ {
 		if parts[i] == "" || !githubScopeSegmentPattern.MatchString(parts[i]) {
-			return fmt.Errorf("resource name %q contains an invalid scope segment %q; segments must contain only letters, digits, `.`, `_`, or `-`", value, parts[i])
+			return fmt.Errorf("scope segment %q must contain only lowercase letters, digits, `.`, `_`, or `-`", parts[i])
 		}
 	}
 	return nil
@@ -100,7 +100,7 @@ func decodeScopeFromName(name string) (domain string, owner *string, repo *strin
 type githubAuthNameValidator struct{}
 
 func (v githubAuthNameValidator) Description(_ context.Context) string {
-	return "value must be a canonical GitHub auth resource name such as github_com, contoso_ghe_com, github_com|org, or github_com|org|repo"
+	return "value must be a lowercase GitHub auth name with an underscore-encoded host, such as github_com|org|repo"
 }
 
 func (v githubAuthNameValidator) MarkdownDescription(ctx context.Context) string {
@@ -235,7 +235,7 @@ func githubAuthResourceSchema() rschema.Schema {
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Canonical underscore-encoded GitHub auth resource name used in the API path (for example `github_com`, `contoso_ghe_com`, `github_com|contoso`, or `github_com|contoso|service-app`). Changing this forces a new resource to be created.",
+				MarkdownDescription: "Lowercase GitHub auth name, such as `github_com`, `contoso_ghe_com`, `github_com|contoso`, or `github_com|contoso|service.app`. Replace dots with underscores only in the host. Use the same name for import. Changing `name` replaces the resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -302,18 +302,18 @@ func githubAuthResourceSchema() rschema.Schema {
 					},
 					"organization_or_user": rschema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Optional GitHub organization or user name to scope the credential.",
+						MarkdownDescription: "Lowercase GitHub organization or user name to scope the credential.",
 						Validators: []validator.String{
 							validators.NonBlankString(),
-							stringvalidator.RegexMatches(githubScopeSegmentPattern, "must contain only letters, digits, `.`, `_`, or `-`"),
+							stringvalidator.RegexMatches(githubScopeSegmentPattern, "must contain only lowercase letters, digits, `.`, `_`, or `-`"),
 						},
 					},
 					"repository_name": rschema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Optional GitHub repository name to scope the credential. Requires `organization_or_user`.",
+						MarkdownDescription: "Lowercase GitHub repository name. Keep any dots in the name. Requires `organization_or_user`.",
 						Validators: []validator.String{
 							validators.NonBlankString(),
-							stringvalidator.RegexMatches(githubScopeSegmentPattern, "must contain only letters, digits, `.`, `_`, or `-`"),
+							stringvalidator.RegexMatches(githubScopeSegmentPattern, "must contain only lowercase letters, digits, `.`, `_`, or `-`"),
 							stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("organization_or_user")),
 						},
 					},
