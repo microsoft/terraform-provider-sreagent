@@ -234,7 +234,7 @@ resource "sreagent_knowledge_file" "test" {
 	updateCfg := providertest.ProviderBlock(srv.url()) + `
 resource "sreagent_knowledge_file" "test" {
   name      = "contoso-architecture.md"
-  file_name = "contoso-architecture-v2.txt"
+  file_name = "contoso-architecture-v2.md"
   content   = "# Contoso architecture v2\n"
 }
 
@@ -277,12 +277,12 @@ resource "sreagent_knowledge_file" "test" {
 		},
 		UpdateConfig: updateCfg,
 		UpdateChecks: []resource.TestCheckFunc{
-			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "contoso-architecture-v2.txt"),
-			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/plain"),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "contoso-architecture-v2.md"),
+			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_sha256", sha256Hex("# Contoso architecture v2\n")),
 			resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_size", "26"),
-			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_name", "contoso-architecture-v2.txt"),
-			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "content_type", "text/plain"),
+			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_name", "contoso-architecture-v2.md"),
+			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "content_type", "text/markdown"),
 			resource.TestCheckResourceAttr("data.sreagent_knowledge_file.read", "file_size", "26"),
 			resource.TestCheckResourceAttrPair("data.sreagent_knowledge_file.read", "last_modified_at", "sreagent_knowledge_file.test", "last_modified_at"),
 		},
@@ -446,6 +446,39 @@ resource "sreagent_knowledge_file" "owned" {
 					return nil
 				},
 			},
+		},
+	})
+}
+
+func TestUnit_KnowledgeFileResource_ExtensionChangeForcesReplacement(t *testing.T) {
+	t.Parallel()
+	srv := newMockKnowledgeFileServer(t)
+
+	cfg := func(fileName string) string {
+		var fileNameAttr string
+		if fileName != "" {
+			fileNameAttr = fmt.Sprintf("file_name = %q", fileName)
+		}
+		return providertest.ProviderBlock(srv.url()) + fmt.Sprintf(`
+resource "sreagent_knowledge_file" "test" {
+  name      = "contoso-runbook.md"
+  %s
+  content   = "restart the service"
+}
+`, fileNameAttr)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(knowledge_file.NewResource, knowledge_file.NewDataSource),
+		Steps: []resource.TestStep{
+			{Config: cfg("runbook.md")},
+			contract.ExpectActionStep(cfg("RUNBOOK-v2.MD"), "sreagent_knowledge_file.test", plancheck.ResourceActionUpdate),
+			contract.ExpectActionStep(cfg("runbook.txt"), "sreagent_knowledge_file.test", plancheck.ResourceActionReplace,
+				resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "content_type", "text/plain"),
+			),
+			contract.ExpectActionStep(cfg(""), "sreagent_knowledge_file.test", plancheck.ResourceActionReplace,
+				resource.TestCheckResourceAttr("sreagent_knowledge_file.test", "file_name", "contoso-runbook.md"),
+			),
 		},
 	})
 }

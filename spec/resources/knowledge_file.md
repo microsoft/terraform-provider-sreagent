@@ -89,7 +89,7 @@ send `dataSource`. The server sets `dataSource` to the connector name.
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
 | `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Matched case-insensitively. |
-| `file_name` | `string` | Optional, Computed | Defaults to `name` | Non-blank, no `/` or `\` | Sent as `fileName` and `displayName`. Read from `displayName`, then `metadata.filename`. |
+| `file_name` | `string` | Optional, Computed | Defaults to `name`. An extension change requires replacement. | Non-blank, no `/` or `\` | Sent as `fileName` and `displayName`. Read from `displayName`, then `metadata.filename`. |
 | `content` | `string` | Optional | None | Exactly one of `content` or `content_base64` | UTF-8 text. Stored in state. |
 | `content_base64` | `string` | Optional | None | Standard base64 | Binary content. Stored in state. |
 | `content_type` | `string` | Optional, Computed | Derived from the `file_name` extension, else `application/octet-stream` | Non-blank | Sent as `contentType`. |
@@ -128,13 +128,20 @@ indexes (`.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`,
 - After `terraform import`, state has no content, so the first apply
   re-uploads the configured content.
 - `ValidateConfig` warns when the file extension is not in the indexed list.
+- The search index uses the extension from the original upload. Terraform replaces
+  the connector when the effective file extension changes, ignoring case.
+  Other `file_name` changes update the existing connector.
+- If another owner takes over after planning, the provider stops before `DELETE`.
+  Refresh the plan to see the ownership change.
 
-## Observed Server Behavior (Verified 2026-12-18)
+## Observed Server Behavior (Verified 2026-12-18, updated 2026-12-29)
 
 - `PUT` creates or fully replaces the file and returns HTTP `200`. Replacing
   keeps `createdAt` and updates `displayName`, `contentType`, `fileSize`,
   `metadata.filename`, and `lastModifiedAt`. `lastModifiedAt` stayed stable
   across later `GET` calls.
+- On 2026-12-29, changing `.md` to `.txt` updated the displayed name and both
+  filename metadata fields. The response did not expose the indexed storage path.
 - A `PUT` without `fileContent` on an existing file updates only `displayName`
   and keeps the stored content, `contentType`, and `metadata.filename`. The
   provider always sends `fileContent`, including `""` for empty content, which

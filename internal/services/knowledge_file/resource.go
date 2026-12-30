@@ -207,7 +207,7 @@ func (r *KnowledgeFileResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 
 	name := state.Name.ValueString()
-	if providerdata.SkipDeleteIfExternallyOwned(ctx, req, resp, "Knowledge file", name) {
+	if providerdata.SkipDeleteIfExternallyOwned(ctx, req, resp, "Knowledge file", name) || resp.Diagnostics.HasError() {
 		return
 	}
 

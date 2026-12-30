@@ -170,6 +170,17 @@ func TestKnowledgeFilesClient_ListGetCreateUpdateDelete(t *testing.T) {
 	if deleteCalls.Load() != 0 {
 		t.Fatalf("DeleteKnowledgeFile(mcp-server) issued %d DELETE calls, want 0", deleteCalls.Load())
 	}
+	// An external owner can take over between planning a replacement and applying it.
+	mu.Lock()
+	current := items["runbook.md"]["properties"].(map[string]any)
+	current["workspacePath"] = "runbooks/runbook.md"
+	mu.Unlock()
+	if err := c.DeleteKnowledgeFile(ctx, "runbook.md"); err == nil || !strings.Contains(err.Error(), "externally managed") || deleteCalls.Load() != 0 {
+		t.Fatalf("expected ownership check to prevent DELETE, got err=%v, deletes=%d", err, deleteCalls.Load())
+	}
+	mu.Lock()
+	delete(current, "workspacePath")
+	mu.Unlock()
 	if err := c.DeleteKnowledgeFile(ctx, "runbook.md"); err != nil {
 		t.Fatalf("first DeleteKnowledgeFile() error: %v", err)
 	}

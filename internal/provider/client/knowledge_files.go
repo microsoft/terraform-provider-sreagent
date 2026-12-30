@@ -136,13 +136,17 @@ func (c *Client) UpdateKnowledgeFile(ctx context.Context, name string, props Kno
 }
 
 // DeleteKnowledgeFile removes a knowledge file by name. HTTP 404 Not Found is treated as idempotent success.
-// Returns ErrKnowledgeFileTypeMismatch without a DELETE when the connector is not a KnowledgeFile.
+// Check the current type and ownership before deleting, including during replacement.
 func (c *Client) DeleteKnowledgeFile(ctx context.Context, name string) error {
-	if _, err := c.GetKnowledgeFile(ctx, name); err != nil {
+	existing, err := c.GetKnowledgeFile(ctx, name)
+	if err != nil {
 		if IsNotFound(err) {
 			return nil
 		}
 		return err
+	}
+	if len(existing.Properties.Detail()) != 0 {
+		return fmt.Errorf("knowledge file %q is now externally managed; refresh the plan before retrying", name)
 	}
 	return c.knowledgeFiles().Delete(ctx, name)
 }
