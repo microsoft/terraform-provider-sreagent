@@ -34,10 +34,10 @@ in [README.md](README.md).
 | Create / Update | `PUT /api/v2/extendedAgent/githubAuths/{name}` (`type: "GitHubAuth"`) |
 | Delete | `DELETE /api/v2/extendedAgent/githubAuths/{name}` |
 
-Canonical resource names use underscore-encoded hostnames (`github_com`,
-`contoso_ghe_com`) with optional `|`-separated scope tiers
-(`github_com|contoso`, `github_com|contoso|service-app`). Pipe characters are
-URL path-escaped as `%7C`.
+Use lowercase names for resources, data source lookups, and import IDs.
+Replace dots with underscores only in the hostname (`github_com` or
+`contoso_ghe_com`). Keep dots in owner and repository names, for example
+`github_com|contoso|service.app`. The provider encodes `|` as `%7C` in the URL.
 
 ### JSON Payload Shapes
 
@@ -80,14 +80,14 @@ Bring-your-own GitHub App authentication:
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | Canonical underscore host with optional `|owner` and `|repo` | Path key. |
+| `name` | `string` | Required | `RequiresReplace()` | Lowercase, underscore-encoded host with optional `\|owner` and `\|repo` | Path key. |
 | `auth_type` | `string` | Required | None | One of `Pat`, `GitHubApp` | Mutable in-place. |
 | `pat_wo` | `string` | Optional, WriteOnly | None | Non-blank, `AlsoRequires(pat_wo_version)` | Never stored in state or plan. Required on `Create`/`Update` when `auth_type = "Pat"`. |
 | `pat_wo_version` | `int64` | Optional | None | `>= 1` | Persisted rotation trigger. Required when `auth_type = "Pat"`. |
 | `client_id` | `string` | Optional | None | Non-blank | Required when `auth_type = "GitHubApp"`. |
 | `private_key_secret_uri` | `string` | Optional | None | Non-blank | Key Vault key URI (`.../keys/<name>`). Required when `auth_type = "GitHubApp"`. |
 | `key_vault_managed_identity_id` | `string` | Optional | None | Non-blank | Optional UAMI ARM resource ID for Key Vault access when `auth_type = "GitHubApp"`. |
-| `scope` | `object({ github_domain = string, organization_or_user = optional(string), repository_name = optional(string) })` | Optional, Computed | Derived from `name` when omitted | Lowercase `github.com` or `<tenant>.ghe.com`; must match `name` | Sending `scope` enforces exact single-tier storage on the server. |
+| `scope` | `object({ github_domain = string, organization_or_user = optional(string), repository_name = optional(string) })` | Optional, Computed | Derived from `name` when omitted | All fields must be lowercase and match `name`. Use `github.com` or `<tenant>.ghe.com` for the domain. | Sending `scope` enforces exact single-tier storage on the server. |
 | `expires_on` | `string` | Computed | Preserves state when `auth_type` and `pat_wo_version` are unchanged | None | Read-only UTC expiration timestamp, or null when non-expiring. |
 
 Volatile server health fields (`isHealthy`, `lastError`, `lastCheckedAt`) are
@@ -102,8 +102,11 @@ from causing plan drift, and are surfaced on the read-only data source.
   `expires_on`) plus read-only health attributes (`is_healthy`, `last_error`,
   `last_checked_at`). Never exposes `pat_wo` or `pat_wo_version`.
 
-## Observed Server Behavior (Verified 2026-12-15)
+## Observed Server Behavior (Verified 2026-12-15, updated 2026-12-30)
 
+- On 2026-12-30, `GET` returned HTTP `400` for mixed-case hosts, owners, or
+  repositories and for a dotted host in the path. A lowercase repository name
+  containing a dot passed validation and returned HTTP `404` for the absent credential.
 - `GET /api/v2/extendedAgent/githubAuths` returns HTTP `200` with
   `{"value": [...], "nextLink": null}` and omits all stored tokens.
 - `GET /api/v2/extendedAgent/githubAuths/{name}` returns HTTP `200` for both

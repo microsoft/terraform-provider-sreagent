@@ -51,7 +51,7 @@ resource "sreagent_github_auth" "org_pat" {
 ### Required
 
 - `auth_type` (String) Authentication method for this GitHub scope. Allowed values are `GitHubApp` (recommended: bring-your-own GitHub App with an Azure Key Vault signing key, supported on `github.com` and `<tenant>.ghe.com`) and `Pat` (not recommended: Personal Access Token for legacy workflows only, supported on `github.com` only).
-- `name` (String) Canonical underscore-encoded GitHub auth resource name used in the API path (for example `github_com`, `contoso_ghe_com`, `github_com|contoso`, or `github_com|contoso|service-app`). Changing this forces a new resource to be created.
+- `name` (String) Lowercase GitHub auth name, such as `github_com`, `contoso_ghe_com`, `github_com|contoso`, or `github_com|contoso|service.app`. Replace dots with underscores only in the host. Use the same name for import. Changing `name` replaces the resource.
 
 ### Optional
 
@@ -77,8 +77,8 @@ Required:
 
 Optional:
 
-- `organization_or_user` (String) Optional GitHub organization or user name to scope the credential.
-- `repository_name` (String) Optional GitHub repository name to scope the credential. Requires `organization_or_user`.
+- `organization_or_user` (String) Lowercase GitHub organization or user name to scope the credential.
+- `repository_name` (String) Lowercase GitHub repository name. Keep any dots in the name. Requires `organization_or_user`.
 
 ## Import
 

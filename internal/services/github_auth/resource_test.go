@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -241,7 +242,7 @@ provider "sreagent" {
 }
 
 resource "sreagent_github_auth" "test" {
-  name                   = "contoso_ghe_com"
+  name                   = "contoso_ghe_com|ops-team|service.app"
   auth_type              = "GitHubApp"
   client_id              = "Iv1.fedcba9876543210"
   private_key_secret_uri = %q
@@ -379,8 +380,10 @@ resource "sreagent_github_auth" "test" {
 					},
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("sreagent_github_auth.test", "name", "contoso_ghe_com"),
+					resource.TestCheckResourceAttr("sreagent_github_auth.test", "name", "contoso_ghe_com|ops-team|service.app"),
 					resource.TestCheckResourceAttr("sreagent_github_auth.test", "scope.github_domain", "contoso.ghe.com"),
+					resource.TestCheckResourceAttr("sreagent_github_auth.test", "scope.organization_or_user", "ops-team"),
+					resource.TestCheckResourceAttr("sreagent_github_auth.test", "scope.repository_name", "service.app"),
 				),
 			},
 		},
@@ -496,11 +499,63 @@ func TestUnit_GitHubAuthResource_ValidationErrors(t *testing.T) {
 	t.Parallel()
 	mock := newMockGitHubAuthServer(t)
 
+	scopedApp := func(owner, repo string) string {
+		return providertest.ProviderBlock(mock.server.URL) + fmt.Sprintf(`
+resource "sreagent_github_auth" "bad" {
+  name                   = "github_com|%[1]s|%[2]s"
+  auth_type              = "GitHubApp"
+  client_id              = "Iv1.test"
+  private_key_secret_uri = "https://contoso-kv.vault.azure.net/keys/k1"
+  scope = {
+    github_domain        = "github.com"
+    organization_or_user = %[1]q
+    repository_name      = %[2]q
+  }
+}`, owner, repo)
+	}
+
 	cases := []struct {
 		name    string
 		config  string
 		wantErr string
 	}{
+		{
+			name: "mixed-case owner in derived scope",
+			config: providertest.ProviderBlock(mock.server.URL) + `
+resource "sreagent_github_auth" "bad" {
+  name                   = "github_com|Contoso"
+  auth_type              = "GitHubApp"
+  client_id              = "Iv1.test"
+  private_key_secret_uri = "https://contoso-kv.vault.azure.net/keys/k1"
+}`,
+			wantErr: `(?s)Invalid GitHub Auth Name.*lowercase`,
+		},
+		{
+			name: "mixed-case repository in data source",
+			config: providertest.ProviderBlock(mock.server.URL) + `
+data "sreagent_github_auth" "bad" {
+  name = "github_com|contoso|Service.App"
+}`,
+			wantErr: `(?s)Invalid GitHub Auth Name.*lowercase`,
+		},
+		{
+			name: "unencoded host",
+			config: providertest.ProviderBlock(mock.server.URL) + `
+data "sreagent_github_auth" "bad" {
+  name = "github.com|contoso"
+}`,
+			wantErr: `(?s)Invalid GitHub Auth Name.*github_com`,
+		},
+		{
+			name:    "mixed-case explicit owner",
+			config:  scopedApp("Contoso", "service.app"),
+			wantErr: `(?s)scope\.organization_or_user.*lowercase`,
+		},
+		{
+			name:    "mixed-case explicit repository",
+			config:  scopedApp("contoso", "Service.App"),
+			wantErr: `(?s)scope\.repository_name.*lowercase`,
+		},
 		{
 			name: "pat on ghe host rejected",
 			config: fmt.Sprintf(`
@@ -561,6 +616,19 @@ resource "sreagent_github_auth" "bad" {
 			t.Parallel()
 			providertest.ExpectConfigError(t, providertest.ProviderFactories(github_auth.NewResource, github_auth.NewDataSource), tc.config, regexp.MustCompile(tc.wantErr))
 		})
+	}
+}
+
+func TestUnit_GitHubAuthResource_RejectsNoncanonicalImportIDs(t *testing.T) {
+	t.Parallel()
+
+	r := github_auth.NewResource().(tfresource.ResourceWithImportState)
+	for _, id := range []string{"GitHub_com", "github.com|contoso", "github_com|Contoso", "github_com|contoso|Service.App"} {
+		var resp tfresource.ImportStateResponse
+		r.ImportState(t.Context(), tfresource.ImportStateRequest{ID: id}, &resp)
+		if !resp.Diagnostics.HasError() || resp.Diagnostics[0].Summary() != "Invalid Import ID" {
+			t.Errorf("ImportState(%q) should reject the ID before reading the credential, got %v", id, resp.Diagnostics)
+		}
 	}
 }
 
