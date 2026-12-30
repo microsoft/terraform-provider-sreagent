@@ -793,6 +793,26 @@ resource "sreagent_repository" "bad" {
 			wantErr: regexp.MustCompile(`Unsupported Repository Port`),
 		},
 		{
+			name: "invalid git branch rejected",
+			hcl: `
+resource "sreagent_repository" "bad" {
+  name   = "bad-branch"
+  url    = "https://github.com/contoso/service"
+  branch = "feature..bad"
+}`,
+			wantErr: regexp.MustCompile(`Invalid Git Branch Name`),
+		},
+		{
+			name: "glob sparse path rejected",
+			hcl: `
+resource "sreagent_repository" "bad" {
+  name                  = "bad-value"
+  url                   = "https://github.com/contoso/service"
+  sparse_checkout_paths = ["src/**"]
+}`,
+			wantErr: regexp.MustCompile(`Invalid Repository Directory Path`),
+		},
+		{
 			name: "auto_register_skills true with sparse_checkout_paths rejected",
 			hcl: `
 resource "sreagent_repository" "bad" {
@@ -881,7 +901,9 @@ func TestUnit_RepositoryDataSources(t *testing.T) {
 			LocalPath:           stringPtr("/root/sreagent/terminalRoot/codeRefs/zeta-repo"),
 			LatestCommit:        stringPtr("1111111111111111111111111111111111111111"),
 			LastSuccessfulSync:  stringPtr("2026-12-14T10:00:00Z"),
+			ErrorMessage:        stringPtr("fetch failed"),
 			ScanStatus:          "NotStarted",
+			ScanPullRequestURL:  stringPtr("https://github.com/contoso/zeta/pull/7"),
 		},
 	}, nil)
 	mock.seed(client.RepositoryEnvelope{
@@ -930,6 +952,8 @@ data "sreagent_repository" "missing" {
 					resource.TestCheckResourceAttr("data.sreagent_repository.single", "auto_register_skills", "false"),
 					resource.TestCheckResourceAttrSet("data.sreagent_repository.single", "clone_status"),
 					resource.TestCheckResourceAttr("data.sreagent_repository.single", "scan_status", "NotStarted"),
+					resource.TestCheckResourceAttr("data.sreagent_repository.single", "error_message", "fetch failed"),
+					resource.TestCheckResourceAttr("data.sreagent_repository.single", "scan_pull_request_url", "https://github.com/contoso/zeta/pull/7"),
 				),
 			},
 			contract.ExpectErrorStep(missingCfg, regexp.MustCompile(`Repository Not Found`)),

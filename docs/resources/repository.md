@@ -57,11 +57,11 @@ resource "sreagent_repository" "shared_runbooks" {
 
 ### Optional
 
-- `auto_register_skills` (Boolean) Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty.
+- `auto_register_skills` (Boolean) Whether skills discovered in the repository are automatically registered on the agent. Defaults to `false`. Cannot be `true` when `sparse_checkout_paths` is non-empty. Turning it on requires permission to write agent configuration. Turning it off, or deleting the repository while it is on, requires permission to delete agent configuration.
 - `branch` (String) Optional Git branch name to check out. Omit to track the repository's default branch.
 - `description` (String) Optional human-readable description of the repository.
 - `feed_credentials` (Attributes List) Optional list of Azure DevOps package feed credentials (NuGet, npm, or pip) used when restoring dependencies in this repository. Uses Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) so PATs are never stored in Terraform plan or state. Because the server omits `feedCredentials` from `GET` responses for security, non-secret feed metadata and `pat_wo_version` are preserved from prior Terraform state on refresh. (see [below for nested schema](#nestedatt--feed_credentials))
-- `sparse_checkout_paths` (Set of String) Optional unordered set of repository-relative paths to check out using Git sparse checkout (for example `["src", "deploy"]`). Cannot be combined with `auto_register_skills = true`.
+- `sparse_checkout_paths` (Set of String) Optional unordered set of repository-relative directory paths to check out using Git sparse checkout (for example `["src", "deploy/prod"]`). Use `/` separators without a leading or trailing slash. Glob patterns such as `src/**` are not supported. Cannot be combined with `auto_register_skills = true`.
 
 ### Read-Only
 

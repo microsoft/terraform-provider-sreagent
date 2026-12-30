@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/terraform-provider-sreagent/internal/provider/client"
 	"github.com/microsoft/terraform-provider-sreagent/internal/providerdata"
@@ -20,10 +21,11 @@ import (
 const importingPrivateKey = "agent_settings_importing"
 
 var (
-	_ resource.Resource                = (*AgentSettingsResource)(nil)
-	_ resource.ResourceWithConfigure   = (*AgentSettingsResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*AgentSettingsResource)(nil)
-	_ resource.ResourceWithImportState = (*AgentSettingsResource)(nil)
+	_ resource.Resource                   = (*AgentSettingsResource)(nil)
+	_ resource.ResourceWithConfigure      = (*AgentSettingsResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*AgentSettingsResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*AgentSettingsResource)(nil)
+	_ resource.ResourceWithImportState    = (*AgentSettingsResource)(nil)
 )
 
 // AgentSettingsResource manages the singleton sreagent_agent_settings resource on the SRE Agent data plane.
@@ -47,6 +49,27 @@ func (r *AgentSettingsResource) Schema(_ context.Context, _ resource.SchemaReque
 func (r *AgentSettingsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
 		r.client = c
+	}
+}
+
+func (r *AgentSettingsResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config AgentSettingsResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || config.ToolPermissions.IsNull() || config.ToolPermissions.IsUnknown() {
+		return
+	}
+
+	var permissions ToolPermissionsModel
+	resp.Diagnostics.Append(config.ToolPermissions.As(ctx, &permissions, basetypes.ObjectAsOptions{})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if total := len(permissions.Allow.Elements()) + len(permissions.Ask.Elements()) + len(permissions.Deny.Elements()); total > maxToolPermissionRules {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("tool_permissions"),
+			"Too Many Tool Permission Entries",
+			fmt.Sprintf("The `allow`, `ask`, and `deny` lists hold %d entries in total, and the limit is %d.", total, maxToolPermissionRules),
+		)
 	}
 }
 

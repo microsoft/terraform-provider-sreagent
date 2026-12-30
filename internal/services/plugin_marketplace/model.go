@@ -54,6 +54,7 @@ type PluginMarketplaceDataSourceModel struct {
 	Credentials            types.Object `tfsdk:"credentials"`
 	CloneStatus            types.String `tfsdk:"clone_status"`
 	CloneOperationID       types.String `tfsdk:"clone_operation_id"`
+	CloneError             types.String `tfsdk:"clone_error"`
 	AuthenticationMode     types.String `tfsdk:"authentication_mode"`
 	AuthenticationProvider types.String `tfsdk:"authentication_provider"`
 	AuthenticationHealthy  types.Bool   `tfsdk:"authentication_healthy"`
@@ -224,6 +225,7 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.PluginMarketp
 		Credentials:            credsDS,
 		CloneStatus:            tfconv.NormalizeStringValue(env.Properties.CloneStatus),
 		CloneOperationID:       tfconv.NormalizeStringValue(env.Properties.CloneOperationID),
+		CloneError:             tfconv.NormalizeOptionalString(env.Properties.CloneError),
 		AuthenticationMode:     authMode,
 		AuthenticationProvider: authProvider,
 		AuthenticationHealthy:  authHealthy,

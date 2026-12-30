@@ -33,6 +33,7 @@ output "knowledge_file_last_modified_at" {
 
 - `content_type` (String) MIME type stored with the file.
 - `created_at` (String) UTC timestamp of the first upload.
+- `description` (String) Human-readable description of the file.
 - `file_name` (String) File name shown in the Azure SRE Agent portal, including the extension.
 - `file_size` (Number) Size in bytes of the stored file.
 - `last_modified_at` (String) UTC timestamp of the latest upload.

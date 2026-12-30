@@ -35,9 +35,11 @@ output "repository_clone_status" {
 - `branch` (String) Configured Git branch name, or null when tracking the repository default branch.
 - `clone_status` (String) Point-in-time Git clone status reported by the agent (for example `NotStarted`, `Cloning`, `Ready`, or `Failed`).
 - `description` (String) Optional human-readable description of the repository.
+- `error_message` (String) Error from the last failed clone or sync, or null when there is none.
 - `last_successful_sync` (String) UTC timestamp of the last successful Git sync, once available.
 - `latest_commit` (String) Latest cloned Git commit SHA, once available.
 - `local_path` (String) Local path inside the agent workspace where the repository is cloned, once available.
+- `scan_pull_request_url` (String) URL of the pull request opened by the last repository scan, or null when there is none.
 - `scan_status` (String) Point-in-time repository scan status reported by the agent.
 - `sparse_checkout_paths` (Set of String) Unordered set of repository-relative paths configured for Git sparse checkout.
 - `type` (String) Repository host type derived by the server from `url` (`GitHub`, `AzureDevOps`, or `GitLab`).

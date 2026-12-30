@@ -16,6 +16,7 @@ import (
 type KnowledgeFileResourceModel struct {
 	Name           types.String `tfsdk:"name"`
 	FileName       types.String `tfsdk:"file_name"`
+	Description    types.String `tfsdk:"description"`
 	Content        types.String `tfsdk:"content"`
 	ContentBase64  types.String `tfsdk:"content_base64"`
 	ContentType    types.String `tfsdk:"content_type"`
@@ -29,6 +30,7 @@ type KnowledgeFileResourceModel struct {
 type KnowledgeFileDataSourceModel struct {
 	Name           types.String `tfsdk:"name"`
 	FileName       types.String `tfsdk:"file_name"`
+	Description    types.String `tfsdk:"description"`
 	ContentType    types.String `tfsdk:"content_type"`
 	FileSize       types.Int64  `tfsdk:"file_size"`
 	CreatedAt      types.String `tfsdk:"created_at"`
@@ -54,6 +56,7 @@ func toAPIProperties(plan KnowledgeFileResourceModel) (client.KnowledgeFilePrope
 		ExtendedProperties: client.KnowledgeFileExtendedProperties{
 			FileName:    fileName,
 			DisplayName: fileName,
+			Description: plan.Description.ValueString(),
 			ContentType: contentType,
 			FileContent: base64.StdEncoding.EncodeToString(data),
 		},
@@ -86,6 +89,7 @@ func fromAPIEnvelope(env *client.KnowledgeFileEnvelope, prior KnowledgeFileResou
 	return KnowledgeFileResourceModel{
 		Name:           tfconv.PreserveCaseName(env.Name, prior.Name),
 		FileName:       types.StringValue(fileNameFromAPI(env)),
+		Description:    tfconv.NormalizeStringValue(ext.Description),
 		Content:        prior.Content,
 		ContentBase64:  prior.ContentBase64,
 		ContentType:    tfconv.NormalizeStringValue(ext.ContentType),
@@ -106,6 +110,7 @@ func mapEnvelopeToDataSourceModel(env *client.KnowledgeFileEnvelope) KnowledgeFi
 	return KnowledgeFileDataSourceModel{
 		Name:           m.Name,
 		FileName:       m.FileName,
+		Description:    m.Description,
 		ContentType:    m.ContentType,
 		FileSize:       m.FileSize,
 		CreatedAt:      m.CreatedAt,

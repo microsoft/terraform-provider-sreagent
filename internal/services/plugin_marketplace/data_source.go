@@ -85,6 +85,10 @@ func pluginMarketplaceDataSourceAttributes() map[string]dschema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "Identifier of the latest background Git clone operation reported by the agent.",
 		},
+		"clone_error": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Error from the last failed Git clone, or null when the clone succeeded.",
+		},
 		"authentication_mode": dschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Host authentication mode reported by the agent (for example `shared`), or null when unset.",

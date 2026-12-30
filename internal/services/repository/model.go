@@ -51,6 +51,8 @@ type RepositoryDataSourceModel struct {
 	LatestCommit        types.String `tfsdk:"latest_commit"`
 	LastSuccessfulSync  types.String `tfsdk:"last_successful_sync"`
 	ScanStatus          types.String `tfsdk:"scan_status"`
+	ErrorMessage        types.String `tfsdk:"error_message"`
+	ScanPullRequestURL  types.String `tfsdk:"scan_pull_request_url"`
 }
 
 func feedCredentialAttrTypes() map[string]attr.Type {
@@ -170,5 +172,7 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.RepositoryEnv
 		LatestCommit:        tfconv.NormalizeOptionalString(env.Properties.LatestCommit),
 		LastSuccessfulSync:  tfconv.NormalizeOptionalString(env.Properties.LastSuccessfulSync),
 		ScanStatus:          tfconv.NormalizeStringValue(env.Properties.ScanStatus),
+		ErrorMessage:        tfconv.NormalizeOptionalString(env.Properties.ErrorMessage),
+		ScanPullRequestURL:  tfconv.NormalizeOptionalString(env.Properties.ScanPullRequestURL),
 	}, diags
 }

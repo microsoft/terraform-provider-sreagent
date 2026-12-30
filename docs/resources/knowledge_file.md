@@ -22,8 +22,9 @@ variable "docs_dir" {
 }
 
 resource "sreagent_knowledge_file" "architecture" {
-  name    = "contoso-architecture.md"
-  content = file("${var.docs_dir}/contoso-architecture.md")
+  name        = "contoso-architecture.md"
+  description = "Service map, dependencies, and data flow for the Contoso app."
+  content     = file("${var.docs_dir}/contoso-architecture.md")
 }
 
 resource "sreagent_knowledge_file" "escalation_policy" {
@@ -58,7 +59,8 @@ resource "sreagent_knowledge_file" "operations_guide" {
 - `content` (String) UTF-8 text content to upload (for example `file("${path.module}/runbook.md")`). Exactly one of `content` or `content_base64` is required.
 - `content_base64` (String) Base64-encoded binary content to upload, for files such as `.pdf` or `.docx` (for example `filebase64("${path.module}/guide.pdf")`). Exactly one of `content` or `content_base64` is required.
 - `content_type` (String) MIME type stored with the file. Defaults to the type matching the `file_name` extension (for example `text/markdown` for `.md`), or `application/octet-stream` for other extensions.
-- `file_name` (String) File name shown in the Azure SRE Agent portal, including the extension (for example `runbook.md`). Defaults to `name`. The extension selects the default `content_type`. Changing the extension replaces the file so the search index uses the new format. Renaming the file without changing the extension updates it in place. The agent indexes only `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`, `.xls`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.json`, `.csv`, `.log`, `.yaml`, `.yml`, `.xml`, `.ini`, `.conf`, `.cfg`, `.config`, and `.properties` files. Other extensions upload successfully but produce a plan warning because the agent does not index them.
+- `description` (String) Human-readable description of the file. Remove it to clear the stored description.
+- `file_name` (String) File name shown in the Azure SRE Agent portal, including the extension (for example `runbook.md`). Defaults to `name`. The extension selects the default `content_type`. Changing the extension replaces the file so the search index uses the new format. Renaming the file without changing the extension updates it in place. The agent indexes only `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.doc`, `.ppt`, `.xls`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.json`, `.csv`, `.log`, `.yaml`, `.yml`, `.xml`, `.ini`, `.conf`, `.cfg`, `.config`, and `.properties` files. Other extensions upload successfully but produce a plan warning because the agent does not index them. To index a source file, add `.txt` to its name (for example `main.tf.txt`).
 
 ### Read-Only
 

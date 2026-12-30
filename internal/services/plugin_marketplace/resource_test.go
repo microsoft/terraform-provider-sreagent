@@ -779,7 +779,8 @@ func TestUnit_PluginMarketplaceDataSources(t *testing.T) {
 				Name:  "Zeta Team",
 				Email: stringPtr("zeta@contoso.example"),
 			},
-			CloneStatus:      "Ready",
+			CloneStatus:      "Failed",
+			CloneError:       stringPtr("repository not found"),
 			CloneOperationID: "22222222-3333-4444-5555-666666666666",
 			Authentication: &client.PluginMarketplaceAuthentication{
 				Mode: "shared",
@@ -825,6 +826,7 @@ data "sreagent_plugin_marketplace" "zeta" {
 				Config: cfg,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "name", "zeta-mp"),
+					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "clone_error", "repository not found"),
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "source_type", "github"),
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "source_url", "contoso/zeta-plugins"),
 					resource.TestCheckResourceAttr("data.sreagent_plugin_marketplace.zeta", "description", "Zeta plugin catalog."),

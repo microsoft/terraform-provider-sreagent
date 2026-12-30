@@ -87,6 +87,14 @@ func repositoryDataSourceAttributes() map[string]dschema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "Point-in-time repository scan status reported by the agent.",
 		},
+		"error_message": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Error from the last failed clone or sync, or null when there is none.",
+		},
+		"scan_pull_request_url": dschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "URL of the pull request opened by the last repository scan, or null when there is none.",
+		},
 	}
 }
 

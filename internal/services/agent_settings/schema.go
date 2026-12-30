@@ -16,12 +16,20 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/validators"
 )
 
-const minApprovalExpirationMinutes int64 = 1
+const (
+	minApprovalExpirationMinutes int64 = 1
+	maxApprovalExpirationMinutes int64 = 1440
+	maxToolPermissionRules             = 1000
+)
 
 func nonBlankStringSetValidators() []validator.Set {
 	return []validator.Set{
 		setvalidator.ValueStringsAre(validators.NonBlankString()),
 	}
+}
+
+func permissionPatternSetValidators() []validator.Set {
+	return append(nonBlankStringSetValidators(), validators.CaseInsensitiveUniqueSet())
 }
 
 func nonBlankBoolMapValidators() []validator.Map {
@@ -34,7 +42,9 @@ func agentSettingsResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version: 0,
 		MarkdownDescription: "Manages the singleton `default` global settings on an Azure SRE Agent data-plane instance (`GET`/`PUT /api/v2/extendedAgent/globalSettings/default`).\n\n" +
-			"Updates preserve unmodeled server properties and unmanaged status overrides. Destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.",
+			"Applying this resource requires a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.\n\n" +
+			"Omitting `custom_instructions`, `tool_permissions`, or `approval_expiration` clears that setting on the agent, including a value set in the portal. Tool and skill status overrides that are not in the configuration are left alone.\n\n" +
+			"Updates preserve unmodeled server properties and unmanaged status overrides. The agent has no `DELETE` route for these settings, so destroying this resource removes it from Terraform state with a warning and leaves the agent's live `default` settings intact.",
 		Attributes: map[string]rschema.Attribute{
 			"id": rschema.StringAttribute{
 				Computed:            true,
@@ -45,32 +55,33 @@ func agentSettingsResourceSchema() rschema.Schema {
 			},
 			"custom_instructions": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Agent-wide custom instructions applied across conversations (`properties.customInstructions`). Omit to clear.",
+				MarkdownDescription: "Agent-wide custom instructions applied across conversations (`properties.customInstructions`). At most 16,384 bytes, without `{{`, `}}`, or `<user-instruction>` tags. Omit to clear.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
+					validators.CustomInstructions(),
 				},
 			},
 			"tool_permissions": rschema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). The provider always sends all three arrays to the data plane, using empty lists for omitted categories.",
+				MarkdownDescription: "Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). Each entry is a tool name or a pattern: a wildcard such as `Get*`, a tool with an argument pattern such as `RunInTerminal(git status)`, or an MCP tool. The three lists can hold at most 1,000 entries in total. The provider always sends all three arrays to the data plane, using empty lists for omitted categories. The agent keeps one set of these rules, so this attribute replaces rules added in the portal. Manage them in one place.",
 				Attributes: map[string]rschema.Attribute{
 					"allow": rschema.SetAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Unordered set of tool names allowed to run without approval prompts.",
-						Validators:          nonBlankStringSetValidators(),
+						MarkdownDescription: "Unordered set of permission patterns for tools allowed to run without approval prompts.",
+						Validators:          permissionPatternSetValidators(),
 					},
 					"ask": rschema.SetAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Unordered set of tool names that require user approval before execution.",
-						Validators:          nonBlankStringSetValidators(),
+						MarkdownDescription: "Unordered set of permission patterns for tools that require user approval before execution.",
+						Validators:          permissionPatternSetValidators(),
 					},
 					"deny": rschema.SetAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Unordered set of tool names denied from execution.",
-						Validators:          nonBlankStringSetValidators(),
+						MarkdownDescription: "Unordered set of permission patterns for tools denied from execution.",
+						Validators:          permissionPatternSetValidators(),
 					},
 				},
 			},
@@ -84,9 +95,9 @@ func agentSettingsResourceSchema() rschema.Schema {
 					},
 					"expiration_in_minutes": rschema.Int64Attribute{
 						Optional:            true,
-						MarkdownDescription: "Number of minutes before a pending approval request expires (`approvalExpirationInMinutes`). Must be at least `1` when set.",
+						MarkdownDescription: "Number of minutes before a pending approval request expires (`approvalExpirationInMinutes`). Must be from `1` to `1440` when set.",
 						Validators: []validator.Int64{
-							int64validator.AtLeast(minApprovalExpirationMinutes),
+							int64validator.Between(minApprovalExpirationMinutes, maxApprovalExpirationMinutes),
 						},
 					},
 				},

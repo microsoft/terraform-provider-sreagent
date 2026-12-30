@@ -176,6 +176,8 @@ not cause spurious diffs on subsequent `terraform plan` runs.
   preserving all existing `metadata` and `spec` fields (including unmodeled
   fields such as `tags`), changing only `spec.autoUpdate`, and re-reads via
   `GET` to return fresh state.
+- `Read` does not check external ownership, because installation responses carry
+  no ownership marker. This is an exception to the shared rule.
 - `imported_skills` is sorted deterministically by `skill_name` (then
   `source_skill_name`, `source_skill_sub_dir`) so API list order cannot cause
   state drift.

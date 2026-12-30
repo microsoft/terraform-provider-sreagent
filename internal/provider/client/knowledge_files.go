@@ -36,10 +36,12 @@ type KnowledgeFileEnvelope = ExtensionEnvelope[KnowledgeFileProperties]
 
 // KnowledgeFileExtendedProperties holds the uploaded file payload and server-recorded file metadata.
 // FileContent is write-only; the server never returns it. It is always sent, even when empty,
-// because a PUT without fileContent keeps the previously stored bytes.
+// because a PUT without fileContent keeps the previously stored bytes. Description is always sent
+// for the same reason: only an empty string clears it.
 type KnowledgeFileExtendedProperties struct {
 	FileName         string `json:"fileName,omitempty"`
 	DisplayName      string `json:"displayName,omitempty"`
+	Description      string `json:"description"`
 	ContentType      string `json:"contentType,omitempty"`
 	FileContent      string `json:"fileContent"`
 	FileSize         *int64 `json:"fileSize,omitempty"`
