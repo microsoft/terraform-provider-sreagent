@@ -26,6 +26,7 @@ const (
 	defaultMergeWindowHours         int64 = 3
 	defaultMaxInvestigationAttempts int64 = 3
 	minMergeWindowHours             int64 = 1
+	maxMergeWindowHours             int64 = 24
 	minMaxInvestigationAttempts     int64 = 1
 )
 
@@ -89,9 +90,9 @@ func responsePlanResourceSchema() rschema.Schema {
 			},
 			"incident_platform": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Incident platform matched by this response plan (for example `PagerDuty`, `ServiceNow`, or `AzMonitor`). Must match the incident management platform configured on the SRE Agent. The data plane rejects a mismatched platform with HTTP 400.",
+				MarkdownDescription: "Incident platform matched by this response plan (`AzMonitor`, `PagerDuty`, or `ServiceNow`, matched case-sensitively). Must match the incident management platform configured on the SRE Agent. The data plane rejects a mismatched platform with HTTP 400.",
 				Validators: []validator.String{
-					validators.NonBlankString(),
+					stringvalidator.OneOf("AzMonitor", "PagerDuty", "ServiceNow"),
 				},
 			},
 			"handling_agent": rschema.StringAttribute{
@@ -105,7 +106,7 @@ func responsePlanResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString(defaultResponsePlanAgentMode),
-				MarkdownDescription: "Autonomy mode for matched incidents: `readonly`, `review`, or `autonomous`. Defaults to `autonomous`.",
+				MarkdownDescription: "Autonomy mode for matched incidents: `review` or `autonomous`. Defaults to `autonomous`. Applying `autonomous` requires a role that can approve agent actions, such as `SRE Agent Administrator`.",
 				Validators: []validator.String{
 					stringvalidator.OneOf("readonly", "review", "autonomous"),
 				},
@@ -119,7 +120,7 @@ func responsePlanResourceSchema() rschema.Schema {
 			"priorities": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Unordered set of priority or severity levels to match (for example `Sev0`, `Sev1`, `P1`, or numeric severity strings). Omit to match all severities.",
+				MarkdownDescription: "Unordered set of priority or severity levels to match. Use `Sev0` to `Sev4` for `AzMonitor`, `1` to `5` for `ServiceNow`, and the priority names in your account (usually `P1` to `P5`) for `PagerDuty`. Omit to match all severities.",
 				Validators:          nonBlankStringSetValidators(),
 			},
 			"title_contains": rschema.StringAttribute{
@@ -155,7 +156,7 @@ func responsePlanResourceSchema() rschema.Schema {
 			},
 			"impacted_service": rschema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Optional owning or impacted service filter.",
+				MarkdownDescription: "Optional owning or impacted service filter. Conflicts with `service_now.assignment_groups`.",
 				Validators: []validator.String{
 					validators.NonBlankString(),
 				},
@@ -187,6 +188,7 @@ func responsePlanResourceSchema() rschema.Schema {
 					validators.NonBlankString(),
 				},
 			},
+			"service_now": serviceNowResourceAttribute(),
 			"merge_enabled": rschema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
@@ -197,7 +199,7 @@ func responsePlanResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(defaultMergeWindowHours),
-				MarkdownDescription: "Number of hours within which related incidents are merged (must be at least `1`). Defaults to `3`.",
+				MarkdownDescription: "Number of hours within which related incidents are merged. Must be from `1` to `24` while `merge_enabled` is `true`. Defaults to `3`.",
 				Validators: []validator.Int64{
 					int64validator.AtLeast(minMergeWindowHours),
 				},

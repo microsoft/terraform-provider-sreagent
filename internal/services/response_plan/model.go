@@ -32,6 +32,7 @@ type ResponsePlanResourceModel struct {
 	AlertID                  types.String `tfsdk:"alert_id"`
 	TargetResourceType       types.String `tfsdk:"target_resource_type"`
 	TargetResource           types.String `tfsdk:"target_resource"`
+	ServiceNow               types.Object `tfsdk:"service_now"`
 	MergeEnabled             types.Bool   `tfsdk:"merge_enabled"`
 	MergeWindowHours         types.Int64  `tfsdk:"merge_window_hours"`
 	MaxInvestigationAttempts types.Int64  `tfsdk:"max_investigation_attempts"`
@@ -57,6 +58,7 @@ type ResponsePlanDataSourceModel struct {
 	AlertID                  types.String `tfsdk:"alert_id"`
 	TargetResourceType       types.String `tfsdk:"target_resource_type"`
 	TargetResource           types.String `tfsdk:"target_resource"`
+	ServiceNow               types.Object `tfsdk:"service_now"`
 	MergeEnabled             types.Bool   `tfsdk:"merge_enabled"`
 	MergeWindowHours         types.Int64  `tfsdk:"merge_window_hours"`
 	MaxInvestigationAttempts types.Int64  `tfsdk:"max_investigation_attempts"`
@@ -93,12 +95,6 @@ func toAPIProperties(ctx context.Context, plan ResponsePlanResourceModel) (clien
 		agentMode = plan.AgentMode.ValueString()
 	}
 
-	var legacyIncidentType *string
-	if len(incidentTypes) > 0 {
-		first := incidentTypes[0]
-		legacyIncidentType = &first
-	}
-
 	var azMonitorSettings *client.AzMonitorFilterSettings
 	targetResourceType := tfconv.OptionalStringPtr(plan.TargetResourceType)
 	targetResource := tfconv.OptionalStringPtr(plan.TargetResource)
@@ -109,7 +105,7 @@ func toAPIProperties(ctx context.Context, plan ResponsePlanResourceModel) (clien
 		}
 	}
 
-	return client.ResponsePlanProperties{
+	props := client.ResponsePlanProperties{
 		Name:                              displayName,
 		IncidentPlatform:                  plan.IncidentPlatform.ValueString(),
 		HandlingAgent:                     plan.HandlingAgent.ValueString(),
@@ -120,7 +116,6 @@ func toAPIProperties(ctx context.Context, plan ResponsePlanResourceModel) (clien
 		TitleContainsAll:                  tfconv.NilIfEmpty(titleContainsAll),
 		TitleContainsAny:                  tfconv.NilIfEmpty(titleContainsAny),
 		TitleNotContains:                  tfconv.NilIfEmpty(titleNotContains),
-		IncidentType:                      legacyIncidentType,
 		IncidentTypes:                     tfconv.NilIfEmpty(incidentTypes),
 		ImpactedService:                   tfconv.OptionalStringPtr(plan.ImpactedService),
 		OwningTeamIDs:                     client.StringOrIntSlice(tfconv.NilIfEmpty(owningTeamIDs)),
@@ -129,7 +124,9 @@ func toAPIProperties(ctx context.Context, plan ResponsePlanResourceModel) (clien
 		MergeEnabled:                      tfconv.OptionalBoolPtr(plan.MergeEnabled),
 		MergeWindowHours:                  tfconv.OptionalInt64Ptr(plan.MergeWindowHours),
 		MaxAutomatedInvestigationAttempts: tfconv.OptionalInt64Ptr(plan.MaxInvestigationAttempts),
-	}, diags
+	}
+	diags.Append(applyServiceNow(ctx, plan.ServiceNow, &props)...)
+	return props, diags
 }
 
 func resolveIncidentTypes(props client.ResponsePlanProperties) []string {
@@ -187,6 +184,9 @@ func fromAPIEnvelope(ctx context.Context, env *client.ResponsePlanEnvelope, prio
 		targetResource = tfconv.NormalizeOptionalString(env.Properties.AzMonitorFilterSettings.TargetResource)
 	}
 
+	serviceNow, d := serviceNowFromAPI(ctx, env.Properties)
+	diags.Append(d...)
+
 	return ResponsePlanResourceModel{
 		Name:                     types.StringValue(env.Name),
 		DisplayName:              tfconv.NormalizeStringValue(env.Properties.Name),
@@ -200,11 +200,12 @@ func fromAPIEnvelope(ctx context.Context, env *client.ResponsePlanEnvelope, prio
 		TitleContainsAny:         titleContainsAny,
 		TitleNotContains:         titleNotContains,
 		IncidentTypes:            incidentTypes,
-		ImpactedService:          tfconv.NormalizeOptionalString(env.Properties.ImpactedService),
+		ImpactedService:          configuredImpactedService(env.Properties),
 		OwningTeamIDs:            owningTeamIDs,
 		AlertID:                  tfconv.NormalizeOptionalString(env.Properties.AlertID),
 		TargetResourceType:       targetResourceType,
 		TargetResource:           targetResource,
+		ServiceNow:               serviceNow,
 		MergeEnabled:             types.BoolPointerValue(env.Properties.MergeEnabled),
 		MergeWindowHours:         types.Int64PointerValue(env.Properties.MergeWindowHours),
 		MaxInvestigationAttempts: types.Int64PointerValue(env.Properties.MaxAutomatedInvestigationAttempts),

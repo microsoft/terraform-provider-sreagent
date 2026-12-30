@@ -56,7 +56,7 @@ func responsePlanDataSourceAttributes() map[string]dschema.Attribute {
 		},
 		"agent_mode": dschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Autonomy mode for matched incidents (`readonly`, `review`, or `autonomous`).",
+			MarkdownDescription: "Autonomy mode for matched incidents (`review` or `autonomous`).",
 		},
 		"enabled": dschema.BoolAttribute{
 			Computed:            true,
@@ -112,6 +112,7 @@ func responsePlanDataSourceAttributes() map[string]dschema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "Azure Monitor target resource filter.",
 		},
+		"service_now": serviceNowDataSourceAttribute(),
 		"merge_enabled": dschema.BoolAttribute{
 			Computed:            true,
 			MarkdownDescription: "Whether related incidents are merged into one investigation thread.",

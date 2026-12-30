@@ -246,7 +246,7 @@ resource "sreagent_response_plan" "test" {
   name              = %q
   incident_platform = %q
   handling_agent    = "meta_agent"
-  agent_mode        = "readonly"
+  agent_mode        = "review"
   enabled           = false
   title_contains    = "tfacc-nomatch-v2-%s"
 %s}
@@ -299,7 +299,7 @@ resource "sreagent_response_plan" "test" {
 		ReplaceConfig:                        replaceCfg,
 		ReplaceChecks: []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "name", nameV2),
-			resource.TestCheckResourceAttr("sreagent_response_plan.test", "agent_mode", "readonly"),
+			resource.TestCheckResourceAttr("sreagent_response_plan.test", "agent_mode", "review"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "enabled", "false"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_enabled", "true"),
 			resource.TestCheckResourceAttr("sreagent_response_plan.test", "merge_window_hours", "3"),
@@ -324,6 +324,87 @@ resource "sreagent_response_plan" "test" {
 				}
 			}
 			return nil
+		},
+	})
+}
+
+func TestAcc_ResponsePlanResource_ServiceNowFilters(t *testing.T) {
+	if os.Getenv(resource.EnvTfAcc) == "" {
+		t.Skip("acceptance test skipped unless TF_ACC is set")
+	}
+
+	testAccPreCheck(t)
+	if discoverAccPlatform(t).platform != "ServiceNow" {
+		t.Skip("set SREAGENT_ACC_INCIDENT_PLATFORM=ServiceNow and target an agent that uses ServiceNow")
+	}
+
+	const address = "sreagent_response_plan.servicenow"
+	name := fmt.Sprintf("tfacc-servicenow-%d", time.Now().UTC().UnixNano()%1_000_000_000)
+	config := func(serviceNow string) string {
+		return fmt.Sprintf(`
+provider "sreagent" {}
+
+resource "sreagent_response_plan" "servicenow" {
+  name              = %q
+  incident_platform = "ServiceNow"
+  handling_agent    = "meta_agent"
+  enabled           = false
+  title_contains    = "tfacc-nomatch"
+  %s
+}
+`, name, serviceNow)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProviderFactories(),
+		CheckDestroy: func(_ *terraform.State) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			apiClient, err := newAccClient(ctx)
+			if err != nil {
+				return err
+			}
+			if _, err := apiClient.GetResponsePlan(ctx, name); !client.IsNotFound(err) {
+				return fmt.Errorf("expected response plan %q to be deleted, got: %v", name, err)
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config(`service_now = {
+    assignment_groups = ["tfacc-group-b", "tfacc-group-a"]
+    state             = "1"
+    category          = "network"
+    caller_id         = "tfacc-caller"
+    custom_fields     = { u_tfacc_region = "west", u_tfacc_app = "checkout" }
+  }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(address, "service_now.assignment_groups.#", "2"),
+					resource.TestCheckResourceAttr(address, "service_now.custom_fields.u_tfacc_region", "west"),
+					resource.TestCheckNoResourceAttr(address, "impacted_service"),
+				),
+			},
+			{
+				ResourceName:                         address,
+				ImportState:                          true,
+				ImportStateId:                        name,
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "name",
+			},
+			{
+				Config: config(`service_now = { urgency = "1" }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(address, "service_now.assignment_groups.#"),
+					resource.TestCheckResourceAttr(address, "service_now.urgency", "1"),
+					resource.TestCheckNoResourceAttr(address, "impacted_service"),
+				),
+			},
+			{
+				Config: config(""),
+				Check:  resource.TestCheckNoResourceAttr(address, "service_now.%"),
+			},
 		},
 	})
 }

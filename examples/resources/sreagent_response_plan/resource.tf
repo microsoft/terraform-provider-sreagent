@@ -33,3 +33,20 @@ resource "sreagent_response_plan" "pagerduty_triage" {
   title_contains_all = ["checkout", "error"]
   title_contains_any = ["eu-west", "us-east"]
 }
+
+resource "sreagent_response_plan" "servicenow_network" {
+  name              = "servicenow-network"
+  display_name      = "ServiceNow Network Incidents"
+  incident_platform = "ServiceNow"
+  handling_agent    = sreagent_subagent.incident_investigator.name
+  agent_mode        = "review"
+
+  service_now = {
+    assignment_groups = ["Database", "Network Operations"]
+    category          = "network"
+    urgency           = "1"
+    custom_fields = {
+      u_region = "west"
+    }
+  }
+}
