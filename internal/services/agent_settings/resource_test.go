@@ -631,8 +631,119 @@ data "sreagent_agent_settings" "current" {}
 					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "approval_expiration.enabled", "false"),
 					resource.TestCheckNoResourceAttr("data.sreagent_agent_settings.current", "approval_expiration.expiration_in_minutes"),
 					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "tool_statuses.%", "0"),
+					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "mcp_tool_statuses.%", "0"),
+					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "custom_tool_statuses.%", "0"),
 					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "skill_statuses.%", "0"),
 				),
+			},
+		},
+	})
+}
+
+func TestUnit_AgentSettingsResource_MCPAndCustomToolStatuses(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	mcpOverrides := map[string]string{}
+	customOverrides := map[string]string{}
+	mcpDefaults := map[string]string{"learn_docs_search": "disabled"}
+	customDefaults := map[string]string{"check_health": "disabled"}
+
+	writeOverrides := func(w http.ResponseWriter, m map[string]string) {
+		type item struct {
+			Name       string `json:"name"`
+			Enablement string `json:"enablement"`
+		}
+		items := make([]item, 0, len(m))
+		for k, v := range m {
+			items = append(items, item{Name: k, Enablement: v})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"properties": map[string]any{"overrides": items},
+		})
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v2/extendedAgent/globalSettings/default":
+			_, _ = w.Write([]byte(`{"name":"default","type":"GlobalSettings","properties":{"customInstructions":"","toolPermissions":{"allow":[],"ask":[],"deny":[]},"toolStatuses":[],"skillStatuses":[]}}`))
+		case "/api/v2/extendedAgent/toolSettings/mcp", "/api/v2/extendedAgent/toolSettings/custom":
+			target := mcpOverrides
+			if strings.HasSuffix(r.URL.Path, "/custom") {
+				target = customOverrides
+			}
+			if r.Method == http.MethodPatch {
+				var body struct {
+					Properties struct {
+						Overrides []struct {
+							Name       string `json:"name"`
+							Enablement string `json:"enablement"`
+						} `json:"overrides"`
+					} `json:"properties"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				for _, ov := range body.Properties.Overrides {
+					target[strings.ToLower(ov.Name)] = ov.Enablement
+				}
+			}
+			writeOverrides(w, target)
+		case "/api/v2/extendedAgent/toolInventories/mcp", "/api/v2/extendedAgent/toolInventories/custom":
+			src := mcpDefaults
+			if strings.HasSuffix(r.URL.Path, "/custom") {
+				src = customDefaults
+			}
+			tools := make([]map[string]string, 0, len(src))
+			for k, v := range src {
+				tools = append(tools, map[string]string{"name": k, "defaultMode": v})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"properties": map[string]any{"tools": tools},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := providertest.ProviderBlock(srv.URL) + `
+resource "sreagent_agent_settings" "default" {
+  mcp_tool_statuses = {
+    learn_docs_search = true
+  }
+  custom_tool_statuses = {
+    check_health = true
+  }
+}
+
+data "sreagent_agent_settings" "current" {
+  depends_on = [sreagent_agent_settings.default]
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: providertest.ProviderFactories(agent_settings.NewResource, agent_settings.NewDataSource),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "mcp_tool_statuses.learn_docs_search", "true"),
+					resource.TestCheckResourceAttr("sreagent_agent_settings.default", "custom_tool_statuses.check_health", "true"),
+					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "mcp_tool_statuses.learn_docs_search", "true"),
+					resource.TestCheckResourceAttr("data.sreagent_agent_settings.current", "custom_tool_statuses.check_health", "true"),
+				),
+			},
+			{
+				// Simulate out-of-band reset to default (override cleared) and verify drift detection via inventory.
+				PreConfig: func() {
+					mu.Lock()
+					delete(mcpOverrides, "learn_docs_search")
+					mu.Unlock()
+				},
+				Config:             cfg,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
 			},
 		},
 	})

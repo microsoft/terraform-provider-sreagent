@@ -18,7 +18,15 @@ const (
 	AgentSettingsSingletonName = "default"
 	agentSettingsPath          = "/api/v2/extendedAgent/globalSettings/default"
 	agentSettingsWireType      = "GlobalSettings"
-	builtinToolInventoryPath   = "/api/v2/extendedAgent/toolInventories/builtin"
+	toolSettingsBasePath       = "/api/v2/extendedAgent/toolSettings"
+	toolInventoriesBasePath    = "/api/v2/extendedAgent/toolInventories"
+)
+
+// ToolSettingsScope identifies a scoped tool-settings collection on the data plane.
+const (
+	ToolSettingsScopeBuiltin = "builtin"
+	ToolSettingsScopeMCP     = "mcp"
+	ToolSettingsScopeCustom  = "custom"
 )
 
 // AgentSettingsEnvelope represents the singleton globalSettings/default envelope on the SRE Agent data plane.
@@ -90,6 +98,25 @@ func (c *Client) GetAgentSettings(ctx context.Context) (*AgentSettingsEnvelope, 
 // BuiltinToolDefaults returns whether each built-in tool is enabled by default, keyed by lowercase tool name.
 // globalSettings/default lists only the tools whose status differs from this default.
 func (c *Client) BuiltinToolDefaults(ctx context.Context) (map[string]bool, error) {
+	return c.ToolInventoryDefaults(ctx, ToolSettingsScopeBuiltin)
+}
+
+func validateToolSettingsScope(scope string) error {
+	switch scope {
+	case ToolSettingsScopeBuiltin, ToolSettingsScopeMCP, ToolSettingsScopeCustom:
+		return nil
+	default:
+		return fmt.Errorf("invalid tool settings scope %q: must be one of builtin, mcp, or custom", scope)
+	}
+}
+
+// ToolInventoryDefaults returns whether each tool in the given scope (builtin, mcp, or custom) is enabled by
+// default, keyed by lowercase tool name.
+func (c *Client) ToolInventoryDefaults(ctx context.Context, scope string) (map[string]bool, error) {
+	if err := validateToolSettingsScope(scope); err != nil {
+		return nil, err
+	}
+	invPath := toolInventoriesBasePath + "/" + scope
 	var inventory struct {
 		Properties struct {
 			Tools []struct {
@@ -98,21 +125,21 @@ func (c *Client) BuiltinToolDefaults(ctx context.Context) (map[string]bool, erro
 			} `json:"tools"`
 		} `json:"properties"`
 	}
-	raw, err := c.doRaw(ctx, http.MethodGet, builtinToolInventoryPath, nil)
+	raw, err := c.doRaw(ctx, http.MethodGet, invPath, nil)
 	if err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(bytes.TrimSpace(raw), &inventory); err != nil {
-		return nil, fmt.Errorf("decoding GET built-in tool inventory response: %w", err)
+		return nil, fmt.Errorf("decoding GET %s tool inventory response: %w", scope, err)
 	}
 	if inventory.Properties.Tools == nil {
-		return nil, fmt.Errorf("GET %s returned no properties.tools array", builtinToolInventoryPath)
+		return nil, fmt.Errorf("GET %s returned no properties.tools array", invPath)
 	}
 	defaults := make(map[string]bool, len(inventory.Properties.Tools))
 	for _, tool := range inventory.Properties.Tools {
 		name := strings.ToLower(tool.Name)
 		if strings.TrimSpace(name) == "" {
-			return nil, fmt.Errorf("GET %s returned a tool without a name", builtinToolInventoryPath)
+			return nil, fmt.Errorf("GET %s returned a tool without a name", invPath)
 		}
 		switch strings.ToLower(tool.DefaultMode) {
 		case "enabled", "always":
@@ -120,10 +147,98 @@ func (c *Client) BuiltinToolDefaults(ctx context.Context) (map[string]bool, erro
 		case "disabled":
 			defaults[name] = false
 		default:
-			return nil, fmt.Errorf("GET %s returned an unknown defaultMode for tool %q", builtinToolInventoryPath, tool.Name)
+			return nil, fmt.Errorf("GET %s returned an unknown defaultMode for tool %q", invPath, tool.Name)
 		}
 	}
 	return defaults, nil
+}
+
+type toolSettingsPayload struct {
+	Properties toolSettingsProperties `json:"properties"`
+}
+
+type toolSettingsProperties struct {
+	Overrides []toolSettingsOverride `json:"overrides"`
+}
+
+type toolSettingsOverride struct {
+	Name       string `json:"name"`
+	Enablement string `json:"enablement,omitempty"`
+}
+
+func decodeToolSettingsOverrides(raw []byte, path string) ([]StatusEntry, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("%s returned an empty response body", path)
+	}
+	var payload toolSettingsPayload
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
+		return nil, fmt.Errorf("decoding %s response: %w", path, err)
+	}
+	out := make([]StatusEntry, 0, len(payload.Properties.Overrides))
+	for _, ov := range payload.Properties.Overrides {
+		if strings.TrimSpace(ov.Name) == "" {
+			continue
+		}
+		switch strings.ToLower(ov.Enablement) {
+		case "enabled":
+			out = append(out, StatusEntry{Name: ov.Name, Enabled: true})
+		case "disabled":
+			out = append(out, StatusEntry{Name: ov.Name, Enabled: false})
+		}
+	}
+	return out, nil
+}
+
+// GetToolSettingsOverrides reads explicit enablement overrides from GET /api/v2/extendedAgent/toolSettings/{scope}.
+// Permission-only overrides without an enablement field are omitted.
+func (c *Client) GetToolSettingsOverrides(ctx context.Context, scope string) ([]StatusEntry, error) {
+	if err := validateToolSettingsScope(scope); err != nil {
+		return nil, err
+	}
+	p := toolSettingsBasePath + "/" + scope
+	raw, err := c.doRaw(ctx, http.MethodGet, p, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeToolSettingsOverrides(raw, "GET "+p)
+}
+
+// PatchToolSettingsEnablement merges enablement overrides via PATCH /api/v2/extendedAgent/toolSettings/{scope}.
+// Omitted tools and existing permission overrides are preserved by the server.
+func (c *Client) PatchToolSettingsEnablement(ctx context.Context, scope string, overrides map[string]bool) ([]StatusEntry, error) {
+	if err := validateToolSettingsScope(scope); err != nil {
+		return nil, err
+	}
+	if len(overrides) == 0 {
+		return nil, nil
+	}
+	names := make([]string, 0, len(overrides))
+	for name := range overrides {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	items := make([]toolSettingsOverride, 0, len(names))
+	for _, name := range names {
+		enablement := "disabled"
+		if overrides[name] {
+			enablement = "enabled"
+		}
+		items = append(items, toolSettingsOverride{
+			Name:       name,
+			Enablement: enablement,
+		})
+	}
+
+	p := toolSettingsBasePath + "/" + scope
+	raw, err := c.doRaw(ctx, http.MethodPatch, p, toolSettingsPayload{
+		Properties: toolSettingsProperties{Overrides: items},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return decodeToolSettingsOverrides(raw, "PATCH "+p)
 }
 
 // GetAgentSettingsRaw fetches the raw JSON response body of GET /api/v2/extendedAgent/globalSettings/default.

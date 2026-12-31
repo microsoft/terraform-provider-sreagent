@@ -102,6 +102,8 @@ func TestAgentSettingsResource_CreateWarnsOnOmittedNonDefaultFields(t *testing.T
 			ToolPermissions:    types.ObjectNull(toolPermissionsAttrTypes()),
 			ApprovalExpiration: types.ObjectNull(approvalExpirationAttrTypes()),
 			ToolStatuses:       types.MapNull(types.BoolType),
+			MCPToolStatuses:    types.MapNull(types.BoolType),
+			CustomToolStatuses: types.MapNull(types.BoolType),
 			SkillStatuses:      types.MapNull(types.BoolType),
 		}
 
@@ -139,6 +141,8 @@ func TestAgentSettingsResource_CreateWarnsOnOmittedNonDefaultFields(t *testing.T
 			ToolPermissions:    types.ObjectNull(toolPermissionsAttrTypes()),
 			ApprovalExpiration: types.ObjectNull(approvalExpirationAttrTypes()),
 			ToolStatuses:       types.MapNull(types.BoolType),
+			MCPToolStatuses:    types.MapNull(types.BoolType),
+			CustomToolStatuses: types.MapNull(types.BoolType),
 			SkillStatuses:      types.MapNull(types.BoolType),
 		}
 

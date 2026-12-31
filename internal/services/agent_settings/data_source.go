@@ -7,6 +7,7 @@ package agent_settings
 
 import (
 	"context"
+	"errors"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -61,7 +62,18 @@ func (d *AgentSettingsDataSource) Read(ctx context.Context, _ datasource.ReadReq
 		}
 	}
 
-	mapped, diags := mapEnvelopeToDataSourceModel(ctx, env)
+	mcpEntries, err := d.client.GetToolSettingsOverrides(ctx, client.ToolSettingsScopeMCP)
+	if err != nil && !client.IsNotFound(err) && !errors.Is(err, client.ErrRouteUnavailable) {
+		resp.Diagnostics.AddError("Unable to Read MCP Tool Statuses", err.Error())
+		return
+	}
+	customEntries, err := d.client.GetToolSettingsOverrides(ctx, client.ToolSettingsScopeCustom)
+	if err != nil && !client.IsNotFound(err) && !errors.Is(err, client.ErrRouteUnavailable) {
+		resp.Diagnostics.AddError("Unable to Read Custom Tool Statuses", err.Error())
+		return
+	}
+
+	mapped, diags := mapEnvelopeToDataSourceModel(ctx, env, mcpEntries, customEntries)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

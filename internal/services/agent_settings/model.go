@@ -22,6 +22,8 @@ type AgentSettingsResourceModel struct {
 	ToolPermissions    types.Object `tfsdk:"tool_permissions"`
 	ApprovalExpiration types.Object `tfsdk:"approval_expiration"`
 	ToolStatuses       types.Map    `tfsdk:"tool_statuses"`
+	MCPToolStatuses    types.Map    `tfsdk:"mcp_tool_statuses"`
+	CustomToolStatuses types.Map    `tfsdk:"custom_tool_statuses"`
 	SkillStatuses      types.Map    `tfsdk:"skill_statuses"`
 }
 
@@ -32,6 +34,8 @@ type AgentSettingsDataSourceModel struct {
 	ToolPermissions    types.Object `tfsdk:"tool_permissions"`
 	ApprovalExpiration types.Object `tfsdk:"approval_expiration"`
 	ToolStatuses       types.Map    `tfsdk:"tool_statuses"`
+	MCPToolStatuses    types.Map    `tfsdk:"mcp_tool_statuses"`
+	CustomToolStatuses types.Map    `tfsdk:"custom_tool_statuses"`
 	SkillStatuses      types.Map    `tfsdk:"skill_statuses"`
 }
 
@@ -148,12 +152,20 @@ func boolMapToGo(ctx context.Context, m types.Map) (map[string]bool, diag.Diagno
 	return out, diags
 }
 
+type scopedToolReadData struct {
+	mcpEntries     []client.StatusEntry
+	mcpDefaults    map[string]bool
+	customEntries  []client.StatusEntry
+	customDefaults map[string]bool
+}
+
 func fromAPIEnvelope(
 	ctx context.Context,
 	env *client.AgentSettingsEnvelope,
 	prior AgentSettingsResourceModel,
 	includeAllStatuses bool,
 	toolDefaults map[string]bool,
+	scoped scopedToolReadData,
 ) (AgentSettingsResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -171,6 +183,12 @@ func fromAPIEnvelope(
 	toolStatuses, d := statusMapFromAPI(ctx, env.Properties.ToolStatuses, prior.ToolStatuses, includeAllStatuses, toolDefaults)
 	diags.Append(d...)
 
+	mcpToolStatuses, d := statusMapFromAPI(ctx, scoped.mcpEntries, prior.MCPToolStatuses, includeAllStatuses, scoped.mcpDefaults)
+	diags.Append(d...)
+
+	customToolStatuses, d := statusMapFromAPI(ctx, scoped.customEntries, prior.CustomToolStatuses, includeAllStatuses, scoped.customDefaults)
+	diags.Append(d...)
+
 	skillStatuses, d := statusMapFromAPI(ctx, env.Properties.SkillStatuses, prior.SkillStatuses, includeAllStatuses, nil)
 	diags.Append(d...)
 
@@ -180,6 +198,8 @@ func fromAPIEnvelope(
 		ToolPermissions:    tpObj,
 		ApprovalExpiration: aesObj,
 		ToolStatuses:       toolStatuses,
+		MCPToolStatuses:    mcpToolStatuses,
+		CustomToolStatuses: customToolStatuses,
 		SkillStatuses:      skillStatuses,
 	}, diags
 }
@@ -297,7 +317,7 @@ func statusMapFromAPI(ctx context.Context, entries []client.StatusEntry, prior t
 	return types.MapValueFrom(ctx, types.BoolType, projected)
 }
 
-func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.AgentSettingsEnvelope) (AgentSettingsDataSourceModel, diag.Diagnostics) {
+func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.AgentSettingsEnvelope, mcpEntries, customEntries []client.StatusEntry) (AgentSettingsDataSourceModel, diag.Diagnostics) {
 	emptySet := types.SetValueMust(types.StringType, []attr.Value{})
 	emptyMap := types.MapValueMust(types.BoolType, map[string]attr.Value{})
 
@@ -315,9 +335,14 @@ func mapEnvelopeToDataSourceModel(ctx context.Context, env *client.AgentSettings
 		ToolPermissions:    nonNullTP,
 		ApprovalExpiration: nonNullAES,
 		ToolStatuses:       emptyMap,
+		MCPToolStatuses:    emptyMap,
+		CustomToolStatuses: emptyMap,
 		SkillStatuses:      emptyMap,
 	}
 
-	mapped, diags := fromAPIEnvelope(ctx, env, prior, true, nil)
+	mapped, diags := fromAPIEnvelope(ctx, env, prior, true, nil, scopedToolReadData{
+		mcpEntries:    mcpEntries,
+		customEntries: customEntries,
+	})
 	return AgentSettingsDataSourceModel(mapped), diags
 }
