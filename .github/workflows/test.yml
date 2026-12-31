@@ -83,6 +83,34 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Require changelog fragment on code PRs
+        if: github.event_name == 'pull_request'
+        env:
+          HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SKIP_LABEL" = "true" ]; then
+            echo "Skipping changelog fragment check (no-changelog label present)."
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          needs_fragment=false
+          has_fragment=false
+          while IFS= read -r f; do
+            case "$f" in
+              main.go | internal/*)
+                needs_fragment=true ;;
+              .changes/unreleased/*.md)
+                has_fragment=true ;;
+            esac
+          done <<< "$files"
+          if [ "$needs_fragment" = "true" ] && [ "$has_fragment" != "true" ]; then
+            echo "::error::Pull requests that change main.go or internal/ must include a .changes/unreleased/<name>.md changelog fragment, or carry the 'no-changelog' label."
+            exit 1
+          fi
+          echo "Changelog fragment check passed."
 
       # The build cache is safe here because this job publishes nothing. Keep
       # publisher actions such as goreleaser-action out of this job so zizmor's

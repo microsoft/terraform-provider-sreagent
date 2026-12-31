@@ -1,0 +1,110 @@
+# Copyright Microsoft Corporation 2026
+# SPDX-License-Identifier: MIT
+
+name: Post-Release Housekeeping
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag (for example v0.1.6)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  post-release:
+    name: Refresh Schema Baseline and Batch Changelog
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$RELEASE_TAG"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag: $tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Refresh schema baseline and batch changelog
+        id: update
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG does not exist."
+            exit 1
+          fi
+          go run -C tools ./cmd/providertool schema-diff -write -ref "$TAG"
+          go run -C tools ./cmd/providertool schema-diff
+          if [ ! -f ".changes/$TAG.md" ] && compgen -G ".changes/unreleased/*.md" >/dev/null; then
+            go run -C tools ./cmd/providertool changelog -version "$TAG" -batch
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open post-release pull request
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          branch="chore/post-release-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add schema/baseline.json .changes/
+          git commit -m "chore: refresh schema baseline and batch ${TAG} changelog"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" push --force-with-lease origin "HEAD:${branch}"
+          if ! gh pr list --head "$branch" --state open --json number --jq 'length' | grep -qx '0'; then
+            echo "Pull request for $branch already exists."
+            exit 0
+          fi
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore: refresh schema baseline and batch ${TAG} changelog" \
+            --body "Automated post-release housekeeping for \`${TAG}\`:\n\n- Refreshes \`schema/baseline.json\` from tag \`${TAG}\`.\n- Batches \`.changes/unreleased/\` into \`.changes/${TAG}.md\` when unreleased fragments are present."
