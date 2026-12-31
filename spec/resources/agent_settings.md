@@ -55,7 +55,9 @@ settings.
 | `custom_instructions` | `string` | Optional | None | Non-blank, at most 16,384 bytes, no `{{`, `}}`, null bytes, or `<user-instruction>` tags | Agent-wide custom instructions (`properties.customInstructions`). Omit to clear to `""`. |
 | `tool_permissions` | `object` | Optional | None | Non-blank entries, no entries that differ only by case, at most 1,000 in total | Nested `allow`, `ask`, and `deny` `set(string)` attributes. |
 | `approval_expiration` | `object` | Optional | None | `expiration_in_minutes` from 1 to 1440 | Nested `enabled` (`bool`, Required) and `expiration_in_minutes` (`int64`, Optional). |
-| `tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Tool overrides merged into `toolStatuses`. |
+| `tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Built-in tool overrides merged into `toolStatuses`. |
+| `mcp_tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | MCP tool enablement overrides merged via `PATCH /api/v2/extendedAgent/toolSettings/mcp`. |
+| `custom_tool_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Custom tool enablement overrides merged via `PATCH /api/v2/extendedAgent/toolSettings/custom`. |
 | `skill_statuses` | `map(bool)` | Optional | None | Non-blank keys, unique ignoring case | Skill overrides merged into `skillStatuses`. |
 
 ## Data Source Schema (`data.sreagent_agent_settings`)

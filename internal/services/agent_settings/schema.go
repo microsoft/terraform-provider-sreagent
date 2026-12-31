@@ -108,6 +108,18 @@ func agentSettingsResourceSchema() rschema.Schema {
 				MarkdownDescription: "Map of built-in tool names to enabled states. Names match ignoring case. Terraform tracks only the specified tools and reads their defaults from the built-in tool inventory when the agent omits an override.",
 				Validators:          nonBlankBoolMapValidators(),
 			},
+			"mcp_tool_statuses": rschema.MapAttribute{
+				ElementType:         types.BoolType,
+				Optional:            true,
+				MarkdownDescription: "Map of MCP tool names (for example `<server>_<tool>`) to enabled states via `PATCH /api/v2/extendedAgent/toolSettings/mcp`. Names match ignoring case. Terraform updates only enablement for the specified tools, leaving unmanaged MCP tools and permission rules intact, and reads defaults from the MCP tool inventory when the agent omits an override.",
+				Validators:          nonBlankBoolMapValidators(),
+			},
+			"custom_tool_statuses": rschema.MapAttribute{
+				ElementType:         types.BoolType,
+				Optional:            true,
+				MarkdownDescription: "Map of custom tool names (Python, Kusto, or link tools) to enabled states via `PATCH /api/v2/extendedAgent/toolSettings/custom`. Names match ignoring case. Terraform updates only enablement for the specified tools, leaving unmanaged custom tools and permission rules intact, and reads defaults from the custom tool inventory when the agent omits an override.",
+				Validators:          nonBlankBoolMapValidators(),
+			},
 			"skill_statuses": rschema.MapAttribute{
 				ElementType:         types.BoolType,
 				Optional:            true,
@@ -169,6 +181,16 @@ func agentSettingsDataSourceSchema() dschema.Schema {
 				ElementType:         types.BoolType,
 				Computed:            true,
 				MarkdownDescription: "Built-in tool status overrides reported by the agent. Tools using their defaults are absent.",
+			},
+			"mcp_tool_statuses": dschema.MapAttribute{
+				ElementType:         types.BoolType,
+				Computed:            true,
+				MarkdownDescription: "MCP tool enablement overrides reported by `/api/v2/extendedAgent/toolSettings/mcp`. Tools using their defaults are absent.",
+			},
+			"custom_tool_statuses": dschema.MapAttribute{
+				ElementType:         types.BoolType,
+				Computed:            true,
+				MarkdownDescription: "Custom tool enablement overrides reported by `/api/v2/extendedAgent/toolSettings/custom`. Tools using their defaults are absent.",
 			},
 			"skill_statuses": dschema.MapAttribute{
 				ElementType:         types.BoolType,

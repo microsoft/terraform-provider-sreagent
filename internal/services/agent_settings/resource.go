@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -120,13 +121,50 @@ func (r *AgentSettingsResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	state, d := fromAPIEnvelope(ctx, updated, plan, false, nil)
+	scoped, sd := r.patchScopedToolStatuses(ctx, plan)
+	resp.Diagnostics.Append(sd...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	state, d := fromAPIEnvelope(ctx, updated, plan, false, nil, scoped)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *AgentSettingsResource) patchScopedToolStatuses(ctx context.Context, plan AgentSettingsResourceModel) (scopedToolReadData, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var scoped scopedToolReadData
+
+	mcpOverrides, d := boolMapToGo(ctx, plan.MCPToolStatuses)
+	diags.Append(d...)
+	customOverrides, d := boolMapToGo(ctx, plan.CustomToolStatuses)
+	diags.Append(d...)
+	if diags.HasError() {
+		return scoped, diags
+	}
+
+	if len(mcpOverrides) > 0 {
+		entries, err := r.client.PatchToolSettingsEnablement(ctx, client.ToolSettingsScopeMCP, mcpOverrides)
+		if err != nil {
+			diags.AddError("Unable to Configure MCP Tool Statuses", err.Error())
+			return scoped, diags
+		}
+		scoped.mcpEntries = entries
+	}
+	if len(customOverrides) > 0 {
+		entries, err := r.client.PatchToolSettingsEnablement(ctx, client.ToolSettingsScopeCustom, customOverrides)
+		if err != nil {
+			diags.AddError("Unable to Configure Custom Tool Statuses", err.Error())
+			return scoped, diags
+		}
+		scoped.customEntries = entries
+	}
+	return scoped, diags
 }
 
 func omittedNonDefaultServerFields(plan AgentSettingsResourceModel, existing client.AgentSettingsProperties) []string {
@@ -200,13 +238,70 @@ func (r *AgentSettingsResource) Read(ctx context.Context, req resource.ReadReque
 			return
 		}
 	}
-	refreshed, d := fromAPIEnvelope(ctx, env, state, importing, defaults)
+
+	var scoped scopedToolReadData
+	if importing || !state.MCPToolStatuses.IsNull() {
+		entries, d := r.readScopedToolStatus(ctx, client.ToolSettingsScopeMCP, "MCP", state.MCPToolStatuses, importing)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		scoped.mcpEntries = entries.entries
+		scoped.mcpDefaults = entries.defaults
+	}
+	if importing || !state.CustomToolStatuses.IsNull() {
+		entries, d := r.readScopedToolStatus(ctx, client.ToolSettingsScopeCustom, "Custom", state.CustomToolStatuses, importing)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		scoped.customEntries = entries.entries
+		scoped.customDefaults = entries.defaults
+	}
+
+	refreshed, d := fromAPIEnvelope(ctx, env, state, importing, defaults, scoped)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
+}
+
+type singleScopeRead struct {
+	entries  []client.StatusEntry
+	defaults map[string]bool
+}
+
+func (r *AgentSettingsResource) readScopedToolStatus(
+	ctx context.Context,
+	scope, label string,
+	tracked types.Map,
+	importing bool,
+) (singleScopeRead, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	entries, err := r.client.GetToolSettingsOverrides(ctx, scope)
+	if err != nil {
+		if importing && (client.IsNotFound(err) || errors.Is(err, client.ErrRouteUnavailable)) {
+			return singleScopeRead{}, diags
+		}
+		diags.AddError(fmt.Sprintf("Unable to Read %s Tool Statuses", label), err.Error())
+		return singleScopeRead{}, diags
+	}
+	var defaults map[string]bool
+	if !importing && missingToolStatus(tracked, entries) {
+		defaults, err = r.client.ToolInventoryDefaults(ctx, scope)
+		if client.IsNotFound(err) || errors.Is(err, client.ErrRouteUnavailable) {
+			diags.AddWarning(
+				fmt.Sprintf("%s Tool Inventory Unavailable", label),
+				fmt.Sprintf("Terraform kept the previous status of %s tools missing from the settings response. It cannot detect resets to defaults on this agent.", strings.ToLower(label)),
+			)
+		} else if err != nil {
+			diags.AddError(fmt.Sprintf("Unable to Read %s Tool Inventory", label), err.Error())
+			return singleScopeRead{}, diags
+		}
+	}
+	return singleScopeRead{entries: entries, defaults: defaults}, diags
 }
 
 func missingToolStatus(tracked types.Map, entries []client.StatusEntry) bool {
@@ -246,7 +341,13 @@ func (r *AgentSettingsResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	newState, d := fromAPIEnvelope(ctx, updated, plan, false, nil)
+	scoped, sd := r.patchScopedToolStatuses(ctx, plan)
+	resp.Diagnostics.Append(sd...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	newState, d := fromAPIEnvelope(ctx, updated, plan, false, nil, scoped)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return

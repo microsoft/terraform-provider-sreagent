@@ -413,6 +413,66 @@ func TestAgentSettingsClient_RawSnapshotRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAgentSettingsClient_ScopedToolSettingsAndInventory(t *testing.T) {
+	t.Parallel()
+
+	var patchBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/extendedAgent/toolSettings/mcp":
+			_, _ = w.Write([]byte(`{"properties":{"overrides":[{"name":"learn_docs_search","enablement":"enabled"},{"name":"perm_only","permission":"allow"},{"name":"learn_fetch","enablement":"disabled"}]}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/v2/extendedAgent/toolSettings/mcp":
+			buf := &bytes.Buffer{}
+			_, _ = buf.ReadFrom(r.Body)
+			patchBody = buf.String()
+			_, _ = w.Write([]byte(`{"properties":{"overrides":[{"name":"learn_docs_search","enablement":"enabled"},{"name":"learn_fetch","enablement":"disabled"}]}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/extendedAgent/toolInventories/custom":
+			_, _ = w.Write([]byte(`{"properties":{"tools":[{"name":"CheckHealth","defaultMode":"disabled"},{"name":"AlwaysOn","defaultMode":"always"}]}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	c := mustTestClient(t, srv.URL)
+
+	got, err := c.GetToolSettingsOverrides(context.Background(), ToolSettingsScopeMCP)
+	if err != nil {
+		t.Fatalf("GetToolSettingsOverrides(mcp) error: %v", err)
+	}
+	if len(got) != 2 || got[0] != (StatusEntry{Name: "learn_docs_search", Enabled: true}) || got[1] != (StatusEntry{Name: "learn_fetch", Enabled: false}) {
+		t.Fatalf("GetToolSettingsOverrides(mcp) = %+v, want only explicit enablement entries", got)
+	}
+
+	patched, err := c.PatchToolSettingsEnablement(context.Background(), ToolSettingsScopeMCP, map[string]bool{
+		"learn_fetch":       false,
+		"learn_docs_search": true,
+	})
+	if err != nil {
+		t.Fatalf("PatchToolSettingsEnablement(mcp) error: %v", err)
+	}
+	if len(patched) != 2 {
+		t.Fatalf("PatchToolSettingsEnablement(mcp) = %+v, want 2 entries", patched)
+	}
+	wantBody := `{"properties":{"overrides":[{"name":"learn_docs_search","enablement":"enabled"},{"name":"learn_fetch","enablement":"disabled"}]}}`
+	if strings.TrimSpace(patchBody) != wantBody {
+		t.Fatalf("PATCH body = %s, want %s", patchBody, wantBody)
+	}
+
+	defaults, err := c.ToolInventoryDefaults(context.Background(), ToolSettingsScopeCustom)
+	if err != nil {
+		t.Fatalf("ToolInventoryDefaults(custom) error: %v", err)
+	}
+	if defaults["checkhealth"] != false || defaults["alwayson"] != true {
+		t.Fatalf("ToolInventoryDefaults(custom) = %+v, want checkhealth=false, alwayson=true", defaults)
+	}
+
+	if _, err := c.GetToolSettingsOverrides(context.Background(), "invalid"); err == nil {
+		t.Fatal("expected error for invalid tool settings scope")
+	}
+}
+
 func mustTestClient(t *testing.T, endpoint string) *Client {
 	t.Helper()
 	c, err := New(Options{

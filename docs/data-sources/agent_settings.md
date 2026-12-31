@@ -31,7 +31,9 @@ output "agent_tool_statuses" {
 
 - `approval_expiration` (Attributes) Automatic expiration configuration for pending tool-approval requests (`properties.approvalExpirationSetting`). (see [below for nested schema](#nestedatt--approval_expiration))
 - `custom_instructions` (String) Agent-wide custom instructions applied across conversations (`properties.customInstructions`).
+- `custom_tool_statuses` (Map of Boolean) Custom tool enablement overrides reported by `/api/v2/extendedAgent/toolSettings/custom`. Tools using their defaults are absent.
 - `id` (String) Singleton settings identifier. Always `default`.
+- `mcp_tool_statuses` (Map of Boolean) MCP tool enablement overrides reported by `/api/v2/extendedAgent/toolSettings/mcp`. Tools using their defaults are absent.
 - `skill_statuses` (Map of Boolean) Built-in skill status overrides reported by the agent. Skills using their defaults are absent.
 - `tool_permissions` (Attributes) Agent-wide tool execution permission lists (`allow`, `ask`, and `deny`). (see [below for nested schema](#nestedatt--tool_permissions))
 - `tool_statuses` (Map of Boolean) Built-in tool status overrides reported by the agent. Tools using their defaults are absent.
