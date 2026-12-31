@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.4",
+  "version": "v0.1.6",
   "provider": {
     "attributes": {
       "agent_name": {
@@ -559,6 +559,10 @@
         "created_at": {
           "type": "string",
           "computed": true
+        },
+        "description": {
+          "type": "string",
+          "optional": true
         },
         "file_name": {
           "type": "string",
@@ -1128,6 +1132,64 @@
             "set",
             "string"
           ],
+          "optional": true
+        },
+        "service_now": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "assignment_groups": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "optional": true
+              },
+              "caller_id": {
+                "type": "string",
+                "optional": true
+              },
+              "category": {
+                "type": "string",
+                "optional": true
+              },
+              "configuration_item": {
+                "type": "string",
+                "optional": true
+              },
+              "custom_fields": {
+                "type": [
+                  "map",
+                  "string"
+                ],
+                "optional": true
+              },
+              "impact": {
+                "type": "string",
+                "optional": true
+              },
+              "location": {
+                "type": "string",
+                "optional": true
+              },
+              "severity": {
+                "type": "string",
+                "optional": true
+              },
+              "state": {
+                "type": "string",
+                "optional": true
+              },
+              "subcategory": {
+                "type": "string",
+                "optional": true
+              },
+              "urgency": {
+                "type": "string",
+                "optional": true
+              }
+            }
+          },
           "optional": true
         },
         "target_resource": {
@@ -2091,6 +2153,10 @@
           "type": "string",
           "computed": true
         },
+        "description": {
+          "type": "string",
+          "computed": true
+        },
         "file_name": {
           "type": "string",
           "computed": true
@@ -2369,6 +2435,10 @@
           "type": "string",
           "computed": true
         },
+        "clone_error": {
+          "type": "string",
+          "computed": true
+        },
         "clone_operation_id": {
           "type": "string",
           "computed": true
@@ -2503,6 +2573,10 @@
           "type": "string",
           "computed": true
         },
+        "error_message": {
+          "type": "string",
+          "computed": true
+        },
         "last_successful_sync": {
           "type": "string",
           "computed": true
@@ -2518,6 +2592,10 @@
         "name": {
           "type": "string",
           "required": true
+        },
+        "scan_pull_request_url": {
+          "type": "string",
+          "computed": true
         },
         "scan_status": {
           "type": "string",
@@ -2609,6 +2687,64 @@
             "set",
             "string"
           ],
+          "computed": true
+        },
+        "service_now": {
+          "nested": {
+            "nesting_mode": "single",
+            "attributes": {
+              "assignment_groups": {
+                "type": [
+                  "set",
+                  "string"
+                ],
+                "computed": true
+              },
+              "caller_id": {
+                "type": "string",
+                "computed": true
+              },
+              "category": {
+                "type": "string",
+                "computed": true
+              },
+              "configuration_item": {
+                "type": "string",
+                "computed": true
+              },
+              "custom_fields": {
+                "type": [
+                  "map",
+                  "string"
+                ],
+                "computed": true
+              },
+              "impact": {
+                "type": "string",
+                "computed": true
+              },
+              "location": {
+                "type": "string",
+                "computed": true
+              },
+              "severity": {
+                "type": "string",
+                "computed": true
+              },
+              "state": {
+                "type": "string",
+                "computed": true
+              },
+              "subcategory": {
+                "type": "string",
+                "computed": true
+              },
+              "urgency": {
+                "type": "string",
+                "computed": true
+              }
+            }
+          },
           "computed": true
         },
         "target_resource": {
