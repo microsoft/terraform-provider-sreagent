@@ -81,6 +81,11 @@ and conformance tests, `terraform fmt`, `tfplugindocs` drift checks, and
 `terraform validate` across `examples/`. The full gate also compares the
 provider schema with `schema/baseline.json` (`providertool schema-diff`), and
 the static checks validate changelog fragments in `.changes/unreleased/`.
+Pull requests that modify `main.go` or `internal/` must include a
+`.changes/unreleased/<name>.md` fragment (or carry the `no-changelog` label);
+CI fails otherwise. After each published release, `.github/workflows/post-release.yml`
+pushes a `chore/post-release-<tag>` branch with the refreshed
+`schema/baseline.json` and batched `.changes/<tag>.md`.
 
 For the inner loop, run `go run -C tools ./cmd/providertool check -quick`
 (`make check-quick`). It runs the static checks, `go build`, `go vet`,

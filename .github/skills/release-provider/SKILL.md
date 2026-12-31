@@ -34,9 +34,11 @@ description: Procedure for cutting and publishing a SemVer release of registry.t
    and `_manifest.json`, with no `.sbom.json` entries), `_SHA256SUMS.sig`,
    `_manifest.json`, and SBOMs, then publish the draft release so the
    Terraform Public Registry indexes `vX.Y.Z`.
-8. Refresh the schema compatibility baseline from the new tag, delete any
-   entries in `schema/exceptions.json` that the check reports as stale, and
-   merge the result:
+8. Open and merge the `chore/post-release-vX.Y.Z` pull request from the branch
+   pushed automatically by `.github/workflows/post-release.yml` (link in its
+   Actions job summary). If running manually, refresh the schema compatibility
+   baseline from the new tag, delete any stale entries in
+   `schema/exceptions.json`, and merge the result:
    ```sh
    go run -C tools ./cmd/providertool schema-diff -write -ref vX.Y.Z
    go run -C tools ./cmd/providertool schema-diff
