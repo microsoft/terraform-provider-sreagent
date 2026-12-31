@@ -344,6 +344,10 @@ func TestToolsClient_CreatePreFlightAndUpdatePreservesUnmodeledKeys(t *testing.T
 					"timeoutSeconds": 120,
 					"authEnabled": false,
 					"toolMode": "Auto",
+					"parameters": [
+						{"name": "region", "type": "string", "value": "westus"},
+						{"name": "removed", "type": "string", "value": "old"}
+					],
 					"connector": "portal-connector",
 					"attributes": {"category": "diagnostics"},
 					"sourcePluginInstallation": "should-not-copy",
@@ -396,6 +400,7 @@ func TestToolsClient_CreatePreFlightAndUpdatePreservesUnmodeledKeys(t *testing.T
 		AuthEnabled:    boolPtr(true),
 		AuthScopes:     []string{"https://management.azure.com/.default"},
 		ToolMode:       stringPtr("Manual"),
+		Parameters:     []ToolParameter{{Name: "region", Type: stringPtr("int")}, {Name: "added", Type: stringPtr("string")}},
 	})
 	if err != nil {
 		t.Fatalf("UpdateTool() error: %v", err)
@@ -410,6 +415,17 @@ func TestToolsClient_CreatePreFlightAndUpdatePreservesUnmodeledKeys(t *testing.T
 	}
 	if props["connector"] != "portal-connector" {
 		t.Fatalf("PUT properties.connector = %v, want portal-connector preserved", props["connector"])
+	}
+	params, _ := props["parameters"].([]any)
+	if len(params) != 2 {
+		t.Fatalf("PUT parameters = %+v, want region and added", props["parameters"])
+	}
+	region, _ := params[0].(map[string]any)
+	if region["value"] != "westus" || region["type"] != "int" {
+		t.Fatalf("PUT region parameter = %+v, want the new type and the existing value", region)
+	}
+	if added, _ := params[1].(map[string]any); added["value"] != nil {
+		t.Fatalf("PUT added parameter = %+v, want no value", added)
 	}
 	if _, hasAttrs := props["attributes"]; !hasAttrs {
 		t.Fatalf("PUT properties missing preserved unmodeled key 'attributes': %+v", props)

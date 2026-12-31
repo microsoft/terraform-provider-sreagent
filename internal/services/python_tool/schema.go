@@ -24,11 +24,13 @@ const (
 	defaultPythonParameterType        = "string"
 	defaultPythonTimeoutSeconds int64 = 120
 	minPythonTimeoutSeconds     int64 = 1
+	minEffectiveTimeoutSeconds  int64 = 5
+	maxEffectiveTimeoutSeconds  int64 = 900
 )
 
 func pythonToolNameValidators() []validator.String {
 	return []validator.String{
-		validators.ExtensionName("python tool"),
+		validators.StrictName("python tool"),
 	}
 }
 
@@ -41,11 +43,11 @@ func nonBlankStringSetValidators() []validator.Set {
 func pythonToolResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages a custom Python function tool (`PythonFunctionTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in `function_code` because Terraform stores it in plaintext in state.",
+		MarkdownDescription: "Manages a custom Python function tool (`PythonFunctionTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in `function_code` because Terraform stores it in plaintext in state. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\\`, or `..`). Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Python tool to be created.",
+				MarkdownDescription: "Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must contain 1 to 128 letters, digits, underscores, or hyphens. Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Python tool to be created.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -103,7 +105,7 @@ func pythonToolResourceSchema() rschema.Schema {
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(defaultPythonTimeoutSeconds),
-				MarkdownDescription: "Execution timeout in seconds (must be at least `1`). Defaults to `120`.",
+				MarkdownDescription: "Execution timeout in seconds. Defaults to `120`. The agent runs the tool with a timeout between 5 and 900 seconds, so a value outside that range is adjusted at run time.",
 				Validators: []validator.Int64{
 					int64validator.AtLeast(minPythonTimeoutSeconds),
 				},

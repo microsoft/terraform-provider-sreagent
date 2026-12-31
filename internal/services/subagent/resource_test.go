@@ -326,7 +326,7 @@ resource "sreagent_subagent" "investigator" {
   handoff_description       = "Use for read-only Azure health, log, and deployment investigation."
   tools                     = ["RunAzCliReadCommands", "ReadFile"]
   mcp_tools                 = ["kusto_query"]
-  common_tools              = ["SearchDocs"]
+  common_tools              = ["RCAAgentTools"]
   allowed_skills            = ["incident-triage", "deployment-correlation"]
   allow_parallel_tool_calls = false
   allow_as_top_level_agent  = false
@@ -670,6 +670,7 @@ resource "sreagent_subagent" "portal" {
     pre_tool_use = [
       {
         type    = "command"
+        matcher = "RunInTerminal"
         command = "echo check"
       },
     ]
@@ -1118,6 +1119,11 @@ resource "sreagent_subagent" "invalid" {
 			wantError: `Invalid Hook Script Shebang`,
 		},
 		{
+			name:      "pre_tool_use missing matcher",
+			hooksHCL:  `pre_tool_use = [{ type = "command", command = "echo x" }]`,
+			wantError: `Missing Matcher for PreToolUse Hook`,
+		},
+		{
 			name:      "post_tool_use missing matcher",
 			hooksHCL:  `post_tool_use = [{ type = "prompt", prompt = "Inspect output." }]`,
 			wantError: `Missing Matcher for PostToolUse Hook`,
@@ -1161,7 +1167,7 @@ func TestUnit_SubagentResource_ImportInvalidID(t *testing.T) {
 		"../escape",
 		"dir/subagent",
 		`dir\subagent`,
-		"-leading-hyphen",
+		"has.dot",
 		"has space",
 	}
 

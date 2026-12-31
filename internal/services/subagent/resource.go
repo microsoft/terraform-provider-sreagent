@@ -173,11 +173,11 @@ func validateSubagentHookEntries(
 			)
 		}
 
-		if eventType == "PostToolUse" && entry.Matcher.IsNull() {
+		if (eventType == "PreToolUse" || eventType == "PostToolUse") && entry.Matcher.IsNull() {
 			diags.AddAttributeError(
 				entryPath.AtName("matcher"),
-				"Missing Matcher for PostToolUse Hook",
-				`Attribute "matcher" is required on hooks.post_tool_use entries. Set it to a tool-name regular expression (for example "RunAzCli.*") or "*" to match all tools.`,
+				fmt.Sprintf("Missing Matcher for %s Hook", eventType),
+				fmt.Sprintf(`Attribute "matcher" is required on hooks.%s entries, because the hook never runs without it. Set it to a tool-name regular expression (for example "RunAzCli.*") or "*" to match all tools.`, attrName),
 			)
 		}
 		if eventType != "Stop" && !entry.MaxRejections.IsNull() && !entry.MaxRejections.IsUnknown() {
@@ -349,7 +349,7 @@ func (r *SubagentResource) Delete(ctx context.Context, req resource.DeleteReques
 }
 
 func (r *SubagentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "subagent"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "subagent"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

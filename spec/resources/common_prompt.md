@@ -40,7 +40,7 @@ in [README.md](README.md).
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Case-preserving in state when server casing differs. |
+| `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Path key. Case-preserving in state when server casing differs. |
 | `prompt` | `string` | Required | None | Non-blank | Reusable prompt text (`properties.prompt`). Use `file("${path.module}/...")` to load longer fragments from disk. |
 
 ## Data Source Schema

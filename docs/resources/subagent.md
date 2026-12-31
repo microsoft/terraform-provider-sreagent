@@ -82,9 +82,9 @@ resource "sreagent_subagent" "incident_investigator" {
 
 ### Required
 
-- `handoff_description` (String) Concise description explaining to the main agent when to delegate work to this subagent.
-- `instructions` (String) System instructions defining the subagent's role, scope, and workflow. Must be non-blank and at least 50 characters long.
-- `name` (String) Unique subagent identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Subagent names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new subagent to be created.
+- `handoff_description` (String) Concise description explaining to the main agent when to delegate work to this subagent. At most 500 characters.
+- `instructions` (String) System instructions defining the subagent's role, scope, and workflow. Must be non-blank and between 50 and 60,000 characters long.
+- `name` (String) Unique subagent identifier used in the data-plane API path. Must contain 1 to 128 letters, digits, underscores, or hyphens. Subagent names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new subagent to be created.
 
 ### Optional
 
@@ -93,14 +93,14 @@ resource "sreagent_subagent" "incident_investigator" {
 - `allow_parallel_tool_calls` (Boolean) Whether the subagent may invoke multiple tools in parallel. When omitted, adopts the server default.
 - `allowed_skills` (Set of String) Unordered set of skill names (`sreagent_skill.name`) that this subagent is permitted to use.
 - `common_prompts` (Set of String) Unordered set of common prompt names (`sreagent_common_prompt.name`) attached to the subagent. Referenced prompts must exist before creating or updating the subagent.
-- `common_tools` (Set of String) Unordered set of common tool names enabled for the subagent.
+- `common_tools` (Set of String) Unordered set of common tools list names enabled for the subagent (for example `RCAAgentTools`). Each value names a list of tools, so put individual tool names in `tools`. The server rejects a list that does not exist.
 - `connectors` (Set of String) Unordered set of connector names enabled for the subagent.
 - `enable_skills` (Boolean) Whether skills are enabled for this subagent. When omitted, adopts the server default.
 - `hooks` (Attributes) Optional per-subagent lifecycle hooks grouped by event (`start`, `pre_tool_use`, `post_tool_use`, and `stop`). Entries within each event execute in list order. Omit to clear all subagent hooks. (see [below for nested schema](#nestedatt--hooks))
 - `llm_model_name` (String) Optional LLM model name override for the subagent.
-- `mcp_tools` (Set of String) Unordered set of MCP tool names enabled for the subagent.
+- `mcp_tools` (Set of String) Unordered set of MCP tool names enabled for the subagent. A tool from `sreagent_mcp_server` is named `<server name>_<tool name>`.
 - `temperature` (Number) Optional sampling temperature override for the subagent (between `0` and `2`).
-- `tools` (Set of String) Unordered set of built-in or custom tool names enabled for the subagent (for example `RunAzCliReadCommands`).
+- `tools` (Set of String) Unordered set of built-in or custom tool names enabled for the subagent (for example `RunAzCliReadCommands`). The agent ignores a name it does not recognize and does not report an error.
 
 <a id="nestedatt--hooks"></a>
 ### Nested Schema for `hooks`
@@ -108,7 +108,7 @@ resource "sreagent_subagent" "incident_investigator" {
 Optional:
 
 - `post_tool_use` (Attributes List) Ordered list of `PostToolUse` hooks executed after this subagent invokes a tool. Each entry requires `matcher`. (see [below for nested schema](#nestedatt--hooks--post_tool_use))
-- `pre_tool_use` (Attributes List) Ordered list of `PreToolUse` hooks executed before this subagent invokes a tool. (see [below for nested schema](#nestedatt--hooks--pre_tool_use))
+- `pre_tool_use` (Attributes List) Ordered list of `PreToolUse` hooks executed before this subagent invokes a tool. Each entry requires `matcher`. (see [below for nested schema](#nestedatt--hooks--pre_tool_use))
 - `start` (Attributes List) Ordered list of `Start` hooks executed when this subagent begins a session. (see [below for nested schema](#nestedatt--hooks--start))
 - `stop` (Attributes List) Ordered list of `Stop` hooks executed before this subagent completes a turn. (see [below for nested schema](#nestedatt--hooks--stop))
 

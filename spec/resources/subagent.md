@@ -69,12 +69,12 @@ to `/api/v2/extendedAgent/subagents` return an HTML fallback page.
 
 | Attribute | Type | Requirement | Modifiers | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key. Case-preserving in state when server casing differs. |
-| `instructions` | `string` | Required | None | Non-blank; `>= 50` chars | System instructions defining role and workflow. |
-| `handoff_description` | `string` | Required | None | Non-blank | Explains to the main agent when to delegate to this subagent. |
+| `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Path key. Case-preserving in state when server casing differs. |
+| `instructions` | `string` | Required | None | 50 to 60,000 characters | System instructions defining role and workflow. |
+| `handoff_description` | `string` | Required | None | Non-blank; at most 500 characters | Explains to the main agent when to delegate to this subagent. |
 | `tools` | `set(string)` | Optional | None | Non-blank elements | Built-in or custom tool names. |
 | `mcp_tools` | `set(string)` | Optional | None | Non-blank elements | MCP tool names. |
-| `common_tools` | `set(string)` | Optional | None | Non-blank elements | Common tool names. |
+| `common_tools` | `set(string)` | Optional | None | Non-blank elements | Common tools list names (for example `RCAAgentTools`), not tool names. |
 | `common_prompts` | `set(string)` | Optional | None | Non-blank elements | Common prompt names (`sreagent_common_prompt.name`). Server validates existence on `PUT`. |
 | `connectors` | `set(string)` | Optional | None | Non-blank elements | Connector names enabled for this subagent. |
 | `allowed_skills` | `set(string)` | Optional | None | Non-blank elements | Skill names (`sreagent_skill.name`). |
@@ -116,7 +116,7 @@ Each lifecycle event attribute (`start`, `pre_tool_use`, `post_tool_use`,
 | `prompt` | `string` | Optional | None | Non-blank | Required for `prompt` hooks; disallowed for `command`. |
 | `command` | `string` | Optional | None | Non-blank | Shell command for `command` hooks; mutually exclusive with `script`. |
 | `script` | `string` | Optional | None | Non-blank; shebang `#!/bin/bash` or `#!/usr/bin/env python3` | Inline script for `command` hooks; mutually exclusive with `command`. |
-| `matcher` | `string` | Optional | None | Non-blank | Tool-name regex or `*`. Required for `post_tool_use` hooks. |
+| `matcher` | `string` | Optional | None | Non-blank | Tool-name regex or `*`. Required for `pre_tool_use` and `post_tool_use` hooks. |
 | `fail_mode` | `string` | Optional | None | Case-insensitive `Allow`, `Block` | Behavior when the hook itself errors or times out. |
 | `timeout` | `int64` | Optional, Computed | `30` | `>= 1` | Execution timeout in seconds (static constant default). |
 | `max_rejections` | `int64` | Optional | None | `1..25` | Allowed only in `stop` hooks. |

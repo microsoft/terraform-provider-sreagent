@@ -19,16 +19,18 @@ import (
 )
 
 const (
-	minInstructionsLength       = 50
-	defaultHookTimeout    int64 = 30
-	minHookTimeout        int64 = 1
-	minHookMaxRejections  int64 = 1
-	maxHookMaxRejections  int64 = 25
+	minInstructionsLength             = 50
+	maxInstructionsLength             = 60000
+	maxHandoffDescriptionLength       = 500
+	defaultHookTimeout          int64 = 30
+	minHookTimeout              int64 = 1
+	minHookMaxRejections        int64 = 1
+	maxHookMaxRejections        int64 = 25
 )
 
 func subagentNameValidators() []validator.String {
 	return []validator.String{
-		validators.ExtensionName("subagent"),
+		validators.StrictName("subagent"),
 	}
 }
 
@@ -121,7 +123,7 @@ func subagentResourceSchema() rschema.Schema {
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Unique subagent identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\\`, or `..`). Subagent names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new subagent to be created.",
+				MarkdownDescription: "Unique subagent identifier used in the data-plane API path. Must contain 1 to 128 letters, digits, underscores, or hyphens. Subagent names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new subagent to be created.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -129,35 +131,36 @@ func subagentResourceSchema() rschema.Schema {
 			},
 			"instructions": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "System instructions defining the subagent's role, scope, and workflow. Must be non-blank and at least 50 characters long.",
+				MarkdownDescription: "System instructions defining the subagent's role, scope, and workflow. Must be non-blank and between 50 and 60,000 characters long.",
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(minInstructionsLength),
+					stringvalidator.UTF8LengthBetween(minInstructionsLength, maxInstructionsLength),
 					validators.NonBlankString(),
 				},
 			},
 			"handoff_description": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Concise description explaining to the main agent when to delegate work to this subagent.",
+				MarkdownDescription: "Concise description explaining to the main agent when to delegate work to this subagent. At most 500 characters.",
 				Validators: []validator.String{
+					stringvalidator.UTF8LengthAtMost(maxHandoffDescriptionLength),
 					validators.NonBlankString(),
 				},
 			},
 			"tools": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Unordered set of built-in or custom tool names enabled for the subagent (for example `RunAzCliReadCommands`).",
+				MarkdownDescription: "Unordered set of built-in or custom tool names enabled for the subagent (for example `RunAzCliReadCommands`). The agent ignores a name it does not recognize and does not report an error.",
 				Validators:          nonBlankStringSetValidators(),
 			},
 			"mcp_tools": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Unordered set of MCP tool names enabled for the subagent.",
+				MarkdownDescription: "Unordered set of MCP tool names enabled for the subagent. A tool from `sreagent_mcp_server` is named `<server name>_<tool name>`.",
 				Validators:          nonBlankStringSetValidators(),
 			},
 			"common_tools": rschema.SetAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Unordered set of common tool names enabled for the subagent.",
+				MarkdownDescription: "Unordered set of common tools list names enabled for the subagent (for example `RCAAgentTools`). Each value names a list of tools, so put individual tool names in `tools`. The server rejects a list that does not exist.",
 				Validators:          nonBlankStringSetValidators(),
 			},
 			"common_prompts": rschema.SetAttribute{
@@ -237,7 +240,7 @@ func subagentResourceSchema() rschema.Schema {
 					},
 					"pre_tool_use": rschema.ListNestedAttribute{
 						Optional:            true,
-						MarkdownDescription: "Ordered list of `PreToolUse` hooks executed before this subagent invokes a tool.",
+						MarkdownDescription: "Ordered list of `PreToolUse` hooks executed before this subagent invokes a tool. Each entry requires `matcher`.",
 						NestedObject: rschema.NestedAttributeObject{
 							Attributes: subagentHookEntryResourceAttributes(),
 						},

@@ -53,7 +53,7 @@ the data plane.
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
+| `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
 | `description` | `string` | Optional | None | Non-blank | Human-readable summary of when the agent should use the tool. |
 | `template` | `string` | Required | None | Non-blank | URL template with optional `{parameter}` placeholders. |
 | `parameters` | `map(object)` | Optional | None | Non-blank map keys | Parameter definitions keyed by parameter name matching a placeholder in `template`. |
@@ -78,6 +78,8 @@ the data plane.
 - Serializes `parameters` map entries into the wire `parameters` array sorted
   deterministically by parameter name, and validates that map keys are
   non-blank.
+- `Update` keeps keys that the provider does not model on an existing parameter,
+  such as a fixed `value`, by matching the parameter name.
 - Uses static schema defaults for `tool_mode` (`"Auto"`),
   `parameters.<name>.type` (`"string"`), and `parameters.<name>.required`
   (`false`), and preserves prior `name` casing when `env.Name` matches

@@ -207,7 +207,7 @@ func (r *LinkToolResource) Delete(ctx context.Context, req resource.DeleteReques
 }
 
 func (r *LinkToolResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "link tool"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "link tool"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

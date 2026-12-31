@@ -13,7 +13,7 @@ import (
 
 func commonPromptNameValidators() []validator.String {
 	return []validator.String{
-		validators.ExtensionName("common prompt"),
+		validators.StrictName("common prompt"),
 	}
 }
 
@@ -25,7 +25,7 @@ func commonPromptResourceSchema() rschema.Schema {
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Unique common prompt identifier used in the data-plane API path. Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\\`, or `..`). Common prompt names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new common prompt to be created.",
+				MarkdownDescription: "Unique common prompt identifier used in the data-plane API path. Must contain 1 to 128 letters, digits, underscores, or hyphens. Common prompt names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new common prompt to be created.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

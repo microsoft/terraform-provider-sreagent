@@ -292,7 +292,7 @@ resource "sreagent_common_prompt" "cased" {
 `
 
 	providertest.ExpectConfigError(t, providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource), blankPromptCfg, regexp.MustCompile(`Invalid Blank Value`))
-	providertest.ExpectConfigError(t, providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource), invalidNameCfg, regexp.MustCompile(`must not contain`))
+	providertest.ExpectConfigError(t, providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource), invalidNameCfg, regexp.MustCompile(`must contain 1 to 128 ASCII letters`))
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: providertest.ProviderFactories(common_prompt.NewResource, common_prompt.NewDataSource),

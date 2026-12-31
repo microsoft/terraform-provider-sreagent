@@ -22,18 +22,18 @@ const (
 
 func kustoToolNameValidators() []validator.String {
 	return []validator.String{
-		validators.ExtensionName("kusto tool"),
+		validators.StrictName("kusto tool"),
 	}
 }
 
 func kustoToolResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Kusto tools, link tools, Python tools, and other extended agent tools.",
+		MarkdownDescription: "Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Kusto tools, link tools, Python tools, and other extended agent tools.\n\nSet `connector` or `cluster_uri` so the tool has a cluster to query. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\\`, or `..`). Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Kusto tool to be created.",
+				MarkdownDescription: "Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must contain 1 to 128 letters, digits, underscores, or hyphens. Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Kusto tool to be created.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
