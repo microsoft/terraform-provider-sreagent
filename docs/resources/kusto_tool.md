@@ -4,11 +4,14 @@ page_title: "sreagent_kusto_tool Resource - sreagent"
 subcategory: ""
 description: |-
   Manages a custom Azure Data Explorer (Kusto) query tool (KustoTool) on an Azure SRE Agent data-plane instance. All tool resources share the /api/v2/extendedAgent/tools name namespace, so tool names must be unique across Kusto tools, link tools, Python tools, and other extended agent tools.
+  Set connector or cluster_uri so the tool has a cluster to query. Changes require a role that can write agent configuration and approve agent actions, such as SRE Agent Administrator.
 ---
 
 # sreagent_kusto_tool (Resource)
 
 Manages a custom Azure Data Explorer (Kusto) query tool (`KustoTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Kusto tools, link tools, Python tools, and other extended agent tools.
+
+Set `connector` or `cluster_uri` so the tool has a cluster to query. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.
 
 ## Example Usage
 
@@ -42,7 +45,7 @@ resource "sreagent_kusto_tool" "recent_errors" {
 ### Required
 
 - `database` (String) Target Azure Data Explorer database name against which `query` executes.
-- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Kusto tool to be created.
+- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must contain 1 to 128 letters, digits, underscores, or hyphens. Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Kusto tool to be created.
 - `query` (String) KQL query string with optional `{parameter}` placeholders. Use Terraform's `file("${path.module}/...")` function to load queries from disk.
 
 ### Optional

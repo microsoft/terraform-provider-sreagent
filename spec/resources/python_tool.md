@@ -58,7 +58,7 @@ the data plane.
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
+| `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
 | `description` | `string` | Optional | None | Non-blank | Human-readable summary of when the agent should use the tool. |
 | `function_code` | `string` | Required | None | Non-blank | Python source code. Load from disk with `file("${path.module}/...")`. Do not hardcode secrets because Terraform state stores this value in plaintext. |
 | `parameters` | `map(object)` | Optional | None | Non-blank map keys | Parameter definitions keyed by parameter name passed to the Python function. |
@@ -90,6 +90,11 @@ the data plane.
   non-blank.
 - `ValidateConfig` rejects non-empty `auth_scopes` when `auth_enabled` is
   `false` or omitted.
+- `Update` keeps keys that the provider does not model on an existing parameter,
+  such as a fixed `value`, by matching the parameter name.
+- `ValidateConfig` warns when `timeout_seconds` is below 5 or above 900, because
+  the agent stores the value but runs the tool within that range. It also warns
+  when `function_code` defines no `main` function, which the agent calls.
 - Uses static schema defaults for `timeout_seconds` (`120`), `auth_enabled`
   (`false`), `tool_mode` (`"Auto"`), `parameters.<name>.type` (`"string"`), and
   `parameters.<name>.required` (`false`), and preserves prior `name` casing

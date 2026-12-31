@@ -6,6 +6,7 @@ package python_tool
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -22,6 +23,8 @@ var (
 	_ resource.ResourceWithValidateConfig = (*PythonToolResource)(nil)
 	_ resource.ResourceWithImportState    = (*PythonToolResource)(nil)
 )
+
+var mainFunctionPattern = regexp.MustCompile(`(?m)^(async\s+)?def\s+main\s*\(`)
 
 // PythonToolResource manages sreagent_python_tool resources on the SRE Agent data plane.
 type PythonToolResource struct {
@@ -63,6 +66,24 @@ func (r *PythonToolResource) ValidateConfig(ctx context.Context, req resource.Va
 				`Attribute "auth_scopes" cannot be non-empty unless "auth_enabled" is set to true.`,
 			)
 		}
+	}
+
+	if !config.TimeoutSeconds.IsNull() && !config.TimeoutSeconds.IsUnknown() {
+		if timeout := config.TimeoutSeconds.ValueInt64(); timeout < minEffectiveTimeoutSeconds || timeout > maxEffectiveTimeoutSeconds {
+			resp.Diagnostics.AddAttributeWarning(
+				path.Root("timeout_seconds"),
+				"Timeout Outside the Supported Range",
+				fmt.Sprintf("The agent stores %d but runs the tool with a timeout between %d and %d seconds.", timeout, minEffectiveTimeoutSeconds, maxEffectiveTimeoutSeconds),
+			)
+		}
+	}
+
+	if !config.FunctionCode.IsNull() && !config.FunctionCode.IsUnknown() && !mainFunctionPattern.MatchString(config.FunctionCode.ValueString()) {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("function_code"),
+			"No main Function Found",
+			"The agent calls a function named `main`. It accepts this code, but the tool fails when it runs unless the code defines `main`.",
+		)
 	}
 }
 
@@ -227,7 +248,7 @@ func (r *PythonToolResource) Delete(ctx context.Context, req resource.DeleteRequ
 }
 
 func (r *PythonToolResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "python tool"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "python tool"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

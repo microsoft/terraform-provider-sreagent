@@ -3,12 +3,12 @@
 page_title: "sreagent_python_tool Resource - sreagent"
 subcategory: ""
 description: |-
-  Manages a custom Python function tool (PythonFunctionTool) on an Azure SRE Agent data-plane instance. All tool resources share the /api/v2/extendedAgent/tools name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in function_code because Terraform stores it in plaintext in state.
+  Manages a custom Python function tool (PythonFunctionTool) on an Azure SRE Agent data-plane instance. All tool resources share the /api/v2/extendedAgent/tools name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in function_code because Terraform stores it in plaintext in state. Changes require a role that can write agent configuration and approve agent actions, such as SRE Agent Administrator.
 ---
 
 # sreagent_python_tool (Resource)
 
-Manages a custom Python function tool (`PythonFunctionTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in `function_code` because Terraform stores it in plaintext in state.
+Manages a custom Python function tool (`PythonFunctionTool`) on an Azure SRE Agent data-plane instance. All tool resources share the `/api/v2/extendedAgent/tools` name namespace, so tool names must be unique across Python tools, link tools, and other extended agent tools. Do not hardcode secrets, tokens, or passwords in `function_code` because Terraform stores it in plaintext in state. Changes require a role that can write agent configuration and approve agent actions, such as `SRE Agent Administrator`.
 
 ## Example Usage
 
@@ -61,7 +61,7 @@ resource "sreagent_python_tool" "arm_summary" {
 ### Required
 
 - `function_code` (String) Inline Python source code executed by the tool. Use Terraform's `file("${path.module}/...")` function to load code from disk. Do not hardcode secrets, tokens, or passwords in `function_code` because Terraform state stores this attribute in plaintext.
-- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Python tool to be created.
+- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must contain 1 to 128 letters, digits, underscores, or hyphens. Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new Python tool to be created.
 
 ### Optional
 
@@ -70,7 +70,7 @@ resource "sreagent_python_tool" "arm_summary" {
 - `dependencies` (Set of String) Optional unordered set of pip package requirements installed for the Python function (for example `requests>=2.31.0` or `pyyaml`).
 - `description` (String) Optional human-readable description explaining when the agent should use this Python tool.
 - `parameters` (Attributes Map) Map of input parameters keyed by parameter name, accepted by the Python function. (see [below for nested schema](#nestedatt--parameters))
-- `timeout_seconds` (Number) Execution timeout in seconds (must be at least `1`). Defaults to `120`.
+- `timeout_seconds` (Number) Execution timeout in seconds. Defaults to `120`. The agent runs the tool with a timeout between 5 and 900 seconds, so a value outside that range is adjusted at run time.
 - `tool_mode` (String) Invocation approval mode: `Auto` (invoke automatically) or `Manual` (require user approval). Defaults to `Auto`.
 
 <a id="nestedatt--parameters"></a>

@@ -78,6 +78,7 @@ type extensionClient[P any] struct {
 	normalize        func(P) P
 	validateExisting func(name string, rawExisting []byte, normalized P) error
 	modeledKeys      func(P) map[string]struct{}
+	mergeExisting    func(rawExisting []byte, outProps map[string]json.RawMessage) error
 }
 
 func validateExtensionPathSegment(name, noun string) error {
@@ -259,6 +260,11 @@ func (e extensionClient[P]) put(ctx context.Context, name string, props P, prese
 			mergedProps, mergeErr := mergeUnmodeledPropertiesWithKeys(rawExisting, normalized, modeled)
 			if mergeErr != nil {
 				return nil, fmt.Errorf("merging unmodeled %s properties for %q: %w", e.noun, name, mergeErr)
+			}
+			if e.mergeExisting != nil {
+				if mergeErr := e.mergeExisting(rawExisting, mergedProps); mergeErr != nil {
+					return nil, fmt.Errorf("merging existing %s properties for %q: %w", e.noun, name, mergeErr)
+				}
 			}
 			reqPayload = rawExtensionEnvelope{
 				Name:       name,

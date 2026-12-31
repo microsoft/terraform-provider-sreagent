@@ -40,6 +40,11 @@ external-ownership protection, and retry rules are defined in
 | Create / Update | `PUT /api/v2/azuredevops/orgs/{name}` (followed by `GET` refetch) |
 | Delete | `DELETE /api/v2/azuredevops/orgs/{name}` (or `DELETE /api/v2/azuredevops/orgs?org={name}` when `name` contains `/`) |
 
+`GET` needs the `Microsoft.App/agents/memory/read` data action. `PUT` and
+`DELETE` need `Microsoft.App/agents/memory/write`. GitHub authentication uses
+the `Microsoft.App/agents/extendedagents/*` data actions instead, so a custom
+role that covers both resources needs both sets.
+
 ### JSON Payload Shapes
 
 Managed Identity authentication:

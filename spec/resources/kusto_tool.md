@@ -56,7 +56,7 @@ the data plane.
 
 | Attribute | Type | Requirement | Modifiers / Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `name` | `string` | Required | `RequiresReplace()` | `ExtensionName` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
+| `name` | `string` | Required | `RequiresReplace()` | `^[A-Za-z0-9_-]{1,128}$` | Path key shared across all tool types. Case-preserving in state when server casing differs. |
 | `description` | `string` | Optional | None | Non-blank | Human-readable summary of when the agent should use the tool. |
 | `connector` | `string` | Optional | None | Non-blank | Name of a Kusto data connector configured on the SRE Agent instance. |
 | `cluster_uri` | `string` | Optional | None | Non-blank | Optional direct Azure Data Explorer cluster URI (for example `https://help.kusto.windows.net`). |
@@ -88,6 +88,10 @@ the data plane.
 - Serializes `parameters` map entries into the wire `parameters` array sorted
   deterministically by parameter name, and validates that map keys are
   non-blank.
+- `Update` keeps keys that the provider does not model on an existing parameter,
+  such as a fixed `value`, by matching the parameter name.
+- `ValidateConfig` warns when neither `connector` nor `cluster_uri` is set. The
+  server accepts that tool, but the tool has no cluster to query.
 - Uses static schema defaults for `tool_mode` (`"Auto"`),
   `parameters.<name>.type` (`"string"`), and `parameters.<name>.required`
   (`false`), and preserves prior `name` casing when `env.Name` matches

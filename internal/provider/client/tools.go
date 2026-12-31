@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 )
 
 const toolsBasePath = "/api/v2/extendedAgent/tools"
@@ -159,6 +160,7 @@ func (c *Client) tools() extensionClient[ToolProperties] {
 			}
 			return nil
 		},
+		mergeExisting: mergeToolParameters,
 		modeledKeys: func(p ToolProperties) map[string]struct{} {
 			switch {
 			case IsLinkToolType(p.Type):
@@ -172,6 +174,48 @@ func (c *Client) tools() extensionClient[ToolProperties] {
 			}
 		},
 	}
+}
+
+var toolParameterModeledKeys = modeledJSONKeysForType(reflect.TypeFor[ToolParameter]())
+
+// mergeToolParameters copies keys the provider does not model (such as a fixed value) from each
+// existing parameter to the outgoing parameter with the same name.
+func mergeToolParameters(rawExisting []byte, outProps map[string]json.RawMessage) error {
+	var existing struct {
+		Properties struct {
+			Parameters []map[string]json.RawMessage `json:"parameters"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(rawExisting), &existing); err != nil {
+		return fmt.Errorf("decoding existing parameters: %w", err)
+	}
+	rawOutgoing, ok := outProps["parameters"]
+	if !ok || len(existing.Properties.Parameters) == 0 {
+		return nil
+	}
+	var outgoing []map[string]json.RawMessage
+	if err := json.Unmarshal(rawOutgoing, &outgoing); err != nil {
+		return fmt.Errorf("decoding outgoing parameters: %w", err)
+	}
+
+	byName := make(map[string]map[string]json.RawMessage, len(existing.Properties.Parameters))
+	for _, param := range existing.Properties.Parameters {
+		byName[string(param["name"])] = param
+	}
+	for _, param := range outgoing {
+		for k, v := range byName[string(param["name"])] {
+			if _, modeled := toolParameterModeledKeys[strings.ToLower(k)]; !modeled {
+				param[k] = v
+			}
+		}
+	}
+
+	merged, err := json.Marshal(outgoing)
+	if err != nil {
+		return fmt.Errorf("encoding merged parameters: %w", err)
+	}
+	outProps["parameters"] = merged
+	return nil
 }
 
 // ListTools returns all extended agent tools of all types configured on the SRE Agent instance.

@@ -131,7 +131,7 @@ func (m preserveExpiresOnWhenCredentialUnchanged) PlanModifyString(ctx context.C
 func azureDevOpsAuthResourceSchema() rschema.Schema {
 	return rschema.Schema{
 		Version:             0,
-		MarkdownDescription: "Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer `ManagedIdentity` (with optional workload identity federation) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.",
+		MarkdownDescription: "Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer `ManagedIdentity` (with optional workload identity federation) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.\n\nThe deployment identity needs the `Microsoft.App/agents/memory/read` and `Microsoft.App/agents/memory/write` data actions for this resource. `SRE Agent Administrator` includes them; a custom role that grants only `Microsoft.App/agents/extendedagents/*` does not.",
 		Attributes: map[string]rschema.Attribute{
 			"name": rschema.StringAttribute{
 				Required:            true,

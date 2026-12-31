@@ -4,11 +4,14 @@ page_title: "sreagent_azure_devops_auth Resource - sreagent"
 subcategory: ""
 description: |-
   Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer ManagedIdentity (with optional workload identity federation) for production and CI/CD workloads; Pat authentication is not recommended and is provided only for legacy workflows. When Pat is used, Terraform 1.11+ write-only attributes (pat_wo paired with pat_wo_version) prevent Personal Access Tokens from being written to Terraform plan or state.
+  The deployment identity needs the Microsoft.App/agents/memory/read and Microsoft.App/agents/memory/write data actions for this resource. SRE Agent Administrator includes them; a custom role that grants only Microsoft.App/agents/extendedagents/* does not.
 ---
 
 # sreagent_azure_devops_auth (Resource)
 
 Manages an Azure DevOps organization authentication credential on an Azure SRE Agent data-plane instance. Prefer `ManagedIdentity` (with optional workload identity federation) for production and CI/CD workloads; `Pat` authentication is not recommended and is provided only for legacy workflows. When `Pat` is used, Terraform 1.11+ write-only attributes (`pat_wo` paired with `pat_wo_version`) prevent Personal Access Tokens from being written to Terraform plan or state.
+
+The deployment identity needs the `Microsoft.App/agents/memory/read` and `Microsoft.App/agents/memory/write` data actions for this resource. `SRE Agent Administrator` includes them; a custom role that grants only `Microsoft.App/agents/extendedagents/*` does not.
 
 ## Example Usage
 

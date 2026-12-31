@@ -167,7 +167,7 @@ func (r *CommonPromptResource) Delete(ctx context.Context, req resource.DeleteRe
 }
 
 func (r *CommonPromptResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "common prompt"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "common prompt"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

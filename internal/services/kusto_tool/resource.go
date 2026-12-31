@@ -16,10 +16,11 @@ import (
 )
 
 var (
-	_ resource.Resource                = (*KustoToolResource)(nil)
-	_ resource.ResourceWithConfigure   = (*KustoToolResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*KustoToolResource)(nil)
-	_ resource.ResourceWithImportState = (*KustoToolResource)(nil)
+	_ resource.Resource                   = (*KustoToolResource)(nil)
+	_ resource.ResourceWithConfigure      = (*KustoToolResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*KustoToolResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*KustoToolResource)(nil)
+	_ resource.ResourceWithImportState    = (*KustoToolResource)(nil)
 )
 
 // KustoToolResource manages sreagent_kusto_tool resources on the SRE Agent data plane.
@@ -43,6 +44,21 @@ func (r *KustoToolResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 func (r *KustoToolResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if c := providerdata.ClientFromProviderData(req.ProviderData, "Resource", &resp.Diagnostics); c != nil {
 		r.client = c
+	}
+}
+
+func (r *KustoToolResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config KustoToolResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if config.Connector.IsNull() && config.ClusterURI.IsNull() {
+		resp.Diagnostics.AddWarning(
+			"No Kusto Data Source",
+			"Neither `connector` nor `cluster_uri` is set. The agent accepts the tool, but it has no cluster to query when it runs.",
+		)
 	}
 }
 
@@ -207,7 +223,7 @@ func (r *KustoToolResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *KustoToolResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if err := validators.ValidateExtensionName(req.ID, "kusto tool"); err != nil {
+	if err := validators.ValidateStrictName(req.ID, "kusto tool"); err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			err.Error(),

@@ -882,3 +882,21 @@ resource "sreagent_python_tool" "bad" {
 		})
 	}
 }
+
+func TestUnit_PythonToolResource_WarningsDoNotBlockApply(t *testing.T) {
+	srv := newMockToolServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: providerBlock(srv.url()) + `
+resource "sreagent_python_tool" "warned" {
+  name            = "warned"
+  function_code   = "print('no entry point')"
+  timeout_seconds = 1000
+}
+`,
+			Check: resource.TestCheckResourceAttr("sreagent_python_tool.warned", "timeout_seconds", "1000"),
+		}},
+	})
+}

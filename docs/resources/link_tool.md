@@ -39,7 +39,7 @@ resource "sreagent_link_tool" "service_runbook" {
 
 ### Required
 
-- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must start with an alphanumeric character and contain only letters, digits, dots, underscores, or hyphens (no `/`, `\`, or `..`). Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new link tool to be created.
+- `name` (String) Unique tool identifier used in the `/api/v2/extendedAgent/tools` API path (shared across all tool types). Must contain 1 to 128 letters, digits, underscores, or hyphens. Tool names are matched case-insensitively server-side, so use lowercase canonical names to avoid replace diffs after import. Changing this forces a new link tool to be created.
 - `template` (String) URL template with optional `{parameter}` placeholders (for example `https://docs.contoso.com/runbooks/{service}?region={region}`).
 
 ### Optional
