@@ -24,7 +24,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - name: Resolve release tag
         id: tag
@@ -84,10 +83,11 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Open post-release pull request
+      - name: Push post-release branch
         if: steps.update.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
@@ -99,12 +99,12 @@ jobs:
           git commit -m "chore: refresh schema baseline and batch ${TAG} changelog"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" push --force-with-lease origin "HEAD:${branch}"
-          if ! gh pr list --head "$branch" --state open --json number --jq 'length' | grep -qx '0'; then
-            echo "Pull request for $branch already exists."
-            exit 0
-          fi
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "chore: refresh schema baseline and batch ${TAG} changelog" \
-            --body "Automated post-release housekeeping for \`${TAG}\`:\n\n- Refreshes \`schema/baseline.json\` from tag \`${TAG}\`.\n- Batches \`.changes/unreleased/\` into \`.changes/${TAG}.md\` when unreleased fragments are present."
+          pr_url="https://github.com/${REPO}/compare/main...${branch}?expand=1"
+          {
+            echo "### Post-release branch ready for \`${TAG}\`"
+            echo
+            echo "Branch \`${branch}\` refreshes \`schema/baseline.json\` and batches \`.changes/${TAG}.md\`."
+            echo
+            echo "[Open pull request](${pr_url})"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Open PR: ${pr_url}"
