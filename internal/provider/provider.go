@@ -21,6 +21,7 @@ import (
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/client_config"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/common_prompt"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/github_auth"
+	"github.com/microsoft/terraform-provider-sreagent/internal/services/gitlab_auth"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/hook"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/http_trigger"
 	"github.com/microsoft/terraform-provider-sreagent/internal/services/knowledge_file"
@@ -86,6 +87,7 @@ func resources() []func() resource.Resource {
 		builtin_agent.NewResource,
 		common_prompt.NewResource,
 		github_auth.NewResource,
+		gitlab_auth.NewResource,
 		hook.NewResource,
 		http_trigger.NewResource,
 		knowledge_file.NewResource,
@@ -115,6 +117,7 @@ func dataSources() []func() datasource.DataSource {
 		client_config.NewDataSource,
 		common_prompt.NewDataSource,
 		github_auth.NewDataSource,
+		gitlab_auth.NewDataSource,
 		hook.NewDataSource,
 		http_trigger.NewDataSource,
 		knowledge_file.NewDataSource,
